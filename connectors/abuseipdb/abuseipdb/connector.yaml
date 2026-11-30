@@ -1,0 +1,147 @@
+apiVersion: v0.0.1
+kind: Connector
+name: Unofficial_AbuseIPDB
+tags: []
+categories:
+    - Generic
+title: AbuseIPDB (unofficial)
+description: Looks up how often an IP address has been reported to AbuseIPDB, read only. It never reports an address. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos or AbuseIPDB.
+documentation: |
+    # Overview
+    Calls the AbuseIPDB API v2 check endpoint to read an IP address's abuse confidence score (0 to 100), how many reports it has and from how many people, and its network details. It only reads. It never reports an address or touches your AbuseIPDB blocklists. API guide: https://docs.abuseipdb.com/
+
+    This connector comes from the Unofficial Sophos Fusion XDR and SIEM Library. Sophos and AbuseIPDB don't make, maintain or support it.
+
+    # Connection
+    | Field | Value |
+    | ----- | ----- |
+    | Authentication | API Key |
+    | Header | `Key` |
+    | Key | Your AbuseIPDB API v2 key |
+
+    The free plan allows 1,000 checks a day, and AbuseIPDB's terms keep free plans to non-commercial use. A business or MSP needs a paid plan.
+
+    # Functions
+    | Function | What it does |
+    | -------- | ------------ |
+    | validate | Checks one IP address, to test the key |
+    | checkIp | Reads an IP address's abuse confidence score and reports |
+method: http
+version: 1.0.0
+vendorName: AbuseIPDB
+vendorProduct: AbuseIPDB
+actions:
+    - name: validate
+      description: Test the key by checking one IP address
+      outputs:
+        properties:
+            found:
+                description: True when AbuseIPDB answered
+                type: boolean
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) && status.code == 429 ? 'AbuseIPDB daily limit reached (429)' :
+                has(status.code) ? 'AbuseIPDB API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the AbuseIPDB API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            found: ${body.?data.ipAddress.hasValue()}
+        url: https://api.abuseipdb.com/api/v2/check?ipAddress=198.51.100.1&maxAgeInDays=30
+    - name: checkIp
+      description: Read an IP address's abuse confidence score and reports
+      inputs:
+        properties:
+            ip:
+                description: The IPv4 or IPv6 address
+                title: IP address
+                type: string
+            max_age_days:
+                default: 90
+                description: Only count reports from the last this many days, 1 to 365
+                title: Report age in days
+                type: integer
+        required:
+            - ip
+        type: object
+      outputs:
+        properties:
+            country:
+                description: The country code
+                type: string
+            distinct_users:
+                description: How many different people reported it
+                type: integer
+            domain:
+                description: The domain of the network owner
+                type: string
+            found:
+                description: True when AbuseIPDB answered
+                type: boolean
+            is_public:
+                description: False for private and reserved addresses
+                type: boolean
+            is_tor:
+                description: True for a Tor exit node
+                type: boolean
+            is_whitelisted:
+                description: True when AbuseIPDB lists it as a known good service
+                type: boolean
+            isp:
+                description: The network owner
+                type: string
+            last_reported:
+                description: When it was last reported, or empty
+                type: string
+            reports:
+                description: Reports in the period
+                type: integer
+            score:
+                description: Abuse confidence score, 0 to 100
+                type: integer
+            usage_type:
+                description: Such as Data Center/Web Hosting/Transit or Fixed Line ISP
+                type: string
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) && status.code == 429 ? 'AbuseIPDB daily limit reached (429)' :
+                has(status.code) && status.code == 422 ? 'AbuseIPDB refused the address (422): ' + toString(body.?errors[0].detail.orValue('')) :
+                has(status.code) ? 'AbuseIPDB API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the AbuseIPDB API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            country: "${cel.bind(v, body.?data.countryCode.orValue(''), v == null ? '' : string(v))}"
+            distinct_users: "${cel.bind(v, body.?data.numDistinctUsers.orValue(0), v == null ? 0 : int(v))}"
+            domain: "${cel.bind(v, body.?data.domain.orValue(''), v == null ? '' : string(v))}"
+            found: ${body.?data.ipAddress.hasValue()}
+            is_public: ${body.?data.isPublic.orValue(true) == true}
+            is_tor: ${body.?data.isTor.orValue(false) == true}
+            is_whitelisted: ${body.?data.isWhitelisted.orValue(false) == true}
+            isp: "${cel.bind(v, body.?data.isp.orValue(''), v == null ? '' : string(v))}"
+            last_reported: "${cel.bind(v, body.?data.lastReportedAt.orValue(''), v == null ? '' : string(v))}"
+            reports: "${cel.bind(v, body.?data.totalReports.orValue(0), v == null ? 0 : int(v))}"
+            score: "${cel.bind(v, body.?data.abuseConfidenceScore.orValue(0), v == null ? 0 : int(v))}"
+            usage_type: "${cel.bind(v, body.?data.usageType.orValue(''), v == null ? '' : string(v))}"
+        url: https://api.abuseipdb.com/api/v2/check?ipAddress=${inputs.ip.trim().toURLQuery()}&maxAgeInDays=${string(inputs.?max_age_days.orValue(90))}
+authTypes:
+    - APIKey
+authDefaults:
+    apiKeyAuth:
+        header: Key
+        param: ""
+        value: <API-Key>

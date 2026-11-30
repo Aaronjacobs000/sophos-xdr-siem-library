@@ -1,0 +1,28 @@
+{
+  "title": "VirusTotal (unofficial)",
+  "vendor": "VirusTotal",
+  "product": "VirusTotal",
+  "auth": "API key in the x-apikey header",
+  "functions": {
+    "validate": "lookup",
+    "lookupIp": "lookup",
+    "lookupDomain": "lookup",
+    "lookupUrl": "lookup",
+    "lookupFile": "lookup"
+  },
+  "license": "MIT",
+  "tested": {
+    "validated": "2026-12-01",
+    "tenant": {
+      "date": "2026-12-01",
+      "region": "us01"
+    }
+  },
+  "author": "Aaronjacobs000",
+  "docs": [
+    "https://docs.virustotal.com/reference/overview",
+    "https://docs.virustotal.com/reference/public-vs-premium-api"
+  ],
+  "summary": "This connector lets Sophos Fusion playbooks read VirusTotal's reports on an IP address, domain, URL or file hash: how many engines call it malicious or suspicious and its community reputation. It only reads, and never uploads a file or submits a URL. The connection signs in with a VirusTotal API key in the x-apikey header.",
+  "notes": "How it works:\n- Each lookup answers found false, not an error, when VirusTotal has no report. A URL is looked up by its unpadded base64 ID, so only a URL VirusTotal has analysed before is found.\n- A rate limit (429) or any other error fails the call with the reason, so a playbook can carry on without it.\n\nSetup:\n- The free public API allows 4 lookups a minute and 500 a day, and VirusTotal's terms keep it out of commercial products and business workflows. A business or MSP needs a premium key.\n\nTesting:\n- On 2026-12-01 a renamed copy imported into a Sophos Fusion tenant (us01) and every function ran there against the live API with a free key: an IP, a domain, the EICAR test file hash, and an unknown URL, which answered found false. Run inside a playbook, 11 lookups in a minute all answered; no 429 was seen, so the rate limit path was not run. Everything made for the test was deleted."
+}

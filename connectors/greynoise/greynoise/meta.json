@@ -1,0 +1,24 @@
+{
+  "title": "GreyNoise Community (unofficial)",
+  "vendor": "GreyNoise",
+  "product": "GreyNoise",
+  "auth": "API key in the key header, or None for GreyNoise's keyless allowance",
+  "functions": {
+    "validate": "lookup",
+    "lookupIp": "lookup"
+  },
+  "license": "MIT",
+  "tested": {
+    "validated": "2026-12-01",
+    "tenant": {
+      "date": "2026-12-01",
+      "region": "us01"
+    }
+  },
+  "author": "Aaronjacobs000",
+  "docs": [
+    "https://docs.greynoise.io/docs/using-the-greynoise-community-api"
+  ],
+  "summary": "This connector lets Sophos Fusion playbooks look up an IP address in the GreyNoise Community API: whether it scans the internet, whether it belongs to a known business service, and whether GreyNoise calls it benign or malicious. It only reads. The connection signs in with a GreyNoise API key in the key header, or with no key for the small keyless allowance.",
+  "notes": "How it works:\n- An address GreyNoise has never seen answers found false, not an error. A lookup limit (429) fails with that reason.\n- It looks up IPv4 addresses only.\n\nSetup:\n- Without a key, GreyNoise allowed 25 lookups a week from the tenant's address when tested, shared with everyone else calling from it. A free account with a business email gets 50 a week. GreyNoise's terms keep free access to non-commercial use, so a business or MSP needs a paid plan.\n\nTesting:\n- On 2026-12-01 a renamed copy imported into a Sophos Fusion tenant (us01) with a keyless connection, and lookupIp ran there against the live API: a known scanner (benign, noise) and a documentation address, which answered found false. Everything made for the test was deleted.\n\nKnown gaps:\n- A connection with an API key was not tested: there was no key to test with."
+}

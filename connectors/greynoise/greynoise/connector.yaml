@@ -1,0 +1,124 @@
+apiVersion: v0.0.1
+kind: Connector
+name: Unofficial_GreyNoise
+tags: []
+categories:
+    - Generic
+title: GreyNoise Community (unofficial)
+description: Looks up an IP address in the GreyNoise Community API, read only, to tell internet background noise and known business services from targeted activity. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos or GreyNoise.
+documentation: |
+    # Overview
+    Calls the GreyNoise Community API to read whether an IP address has been seen scanning the internet (noise), whether it belongs to a known business service such as a cloud provider or CDN (riot), and GreyNoise's classification: benign, malicious or unknown. It only reads. API guide: https://docs.greynoise.io/docs/using-the-greynoise-community-api
+
+    This connector comes from the Unofficial Sophos Fusion XDR and SIEM Library. Sophos and GreyNoise don't make, maintain or support it.
+
+    # Connection
+    | Field | Value |
+    | ----- | ----- |
+    | Authentication | API Key, or None |
+    | Header | `key` |
+    | Key | Your GreyNoise API key |
+
+    Without a key GreyNoise allows a few lookups a day from the tenant's address, shared with everyone else on it. A free account with a business email gets 50 a week. GreyNoise's terms keep free access to non-commercial use, so a business or MSP needs a paid plan.
+
+    # Functions
+    | Function | What it does |
+    | -------- | ------------ |
+    | validate | Looks up one IP address, to test the connection |
+    | lookupIp | Reads an IP address's noise, riot and classification |
+
+    An address GreyNoise has never seen answers found false, not an error.
+method: http
+version: 1.0.0
+vendorName: GreyNoise
+vendorProduct: GreyNoise Community
+actions:
+    - name: validate
+      description: Test the connection by looking up one IP address
+      outputs:
+        properties:
+            found:
+                description: True when GreyNoise has seen the address
+                type: boolean
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && (status.code == 200 || status.code == 404) ? '' :
+                has(status.code) && status.code == 429 ? 'GreyNoise lookup limit reached (429)' :
+                has(status.code) ? 'GreyNoise API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the GreyNoise API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            found: ${body.?classification.hasValue()}
+        url: https://api.greynoise.io/v3/community/203.0.113.1
+    - name: lookupIp
+      description: Read an IP address's noise, riot and classification
+      inputs:
+        properties:
+            ip:
+                description: The IPv4 address
+                title: IP address
+                type: string
+        required:
+            - ip
+        type: object
+      outputs:
+        properties:
+            classification:
+                description: benign, malicious or unknown, or empty when GreyNoise has not seen it
+                type: string
+            found:
+                description: True when GreyNoise has seen the address
+                type: boolean
+            last_seen:
+                description: When GreyNoise last saw it, or empty
+                type: string
+            message:
+                description: GreyNoise's message, such as IP not observed scanning the internet
+                type: string
+            name:
+                description: The owner or service name GreyNoise knows it by
+                type: string
+            noise:
+                description: True when it was seen scanning the internet in the last 90 days
+                type: boolean
+            riot:
+                description: True when it belongs to a known business service
+                type: boolean
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && (status.code == 200 || status.code == 404) ? '' :
+                has(status.code) && status.code == 429 ? 'GreyNoise lookup limit reached (429)' :
+                has(status.code) ? 'GreyNoise API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the GreyNoise API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            classification: "${cel.bind(v, body.?classification.orValue(''), v == null ? '' : string(v))}"
+            found: ${body.?classification.hasValue()}
+            last_seen: "${cel.bind(v, body.?last_seen.orValue(''), v == null ? '' : string(v))}"
+            message: "${cel.bind(v, body.?message.orValue(''), v == null ? '' : string(v))}"
+            name: "${cel.bind(v, body.?name.orValue(''), v == null ? '' : string(v))}"
+            noise: ${body.?noise.orValue(false) == true}
+            riot: ${body.?riot.orValue(false) == true}
+        url: https://api.greynoise.io/v3/community/${inputs.ip.trim().toURLQuery()}
+authTypes:
+    - APIKey
+    - None
+authDefaults:
+    apiKeyAuth:
+        header: key
+        param: ""
+        value: <API-Key>

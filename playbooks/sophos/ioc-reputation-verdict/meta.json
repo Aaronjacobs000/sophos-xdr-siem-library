@@ -1,0 +1,39 @@
+{
+  "title": "IOC reputation verdict",
+  "vendor": "Sophos",
+  "product": "Sophos Fusion",
+  "use_case": "Check IP addresses, domains, URLs and file hashes in VirusTotal, AbuseIPDB, GreyNoise and urlscan.io and give each one verdict, with every source's evidence, for other playbooks to branch on. Run from a case or an entity, it comments the verdicts and adds them to the key findings.",
+  "trigger": "None of its own when another playbook runs it: import it and the calling playbook's configured playbook supplies the connections. To run it by hand, User Initiated: a Response Action on Case, IP Address, Domain Name, URL or File Hash.",
+  "connections": [
+    "Unofficial_VirusTotal 1.0.0, Unofficial_AbuseIPDB 1.0.0, Unofficial_GreyNoise 1.0.0 and Unofficial_Urlscan 1.0.0, the library's reputation connectors: one connection each",
+    "Taegis.Case 1.0.5 and Taegis.Alert 1.3.6, the case and detection connectors Sophos manages, to read a case's detections and record the verdicts"
+  ],
+  "requires": "API keys for VirusTotal, AbuseIPDB and urlscan.io (GreyNoise works without one), paid plans for business or MSP use, and Sophos Fusion playbooks under Security Operations > Automations",
+  "license": "MIT",
+  "risk_tier": "reversible action",
+  "mdr_note": "Sophos MDR doesn't run or watch this playbook, and it doesn't change what Sophos MDR does. It comments on any case it runs on, which Sophos MDR analysts can see, and changes key findings only on self-managed cases.",
+  "rollback": "Delete its comment, and remove the IOC reputation (unofficial) section from the key findings. Nothing in the reputation sources changes: it only reads them.",
+  "tested": {
+    "validated": "2026-12-01",
+    "tenant": {
+      "date": "2026-12-01",
+      "region": "us01"
+    }
+  },
+  "connector": [
+    "connectors/virustotal/virustotal",
+    "connectors/abuseipdb/abuseipdb",
+    "connectors/greynoise/greynoise",
+    "connectors/urlscan-io/urlscan-io"
+  ],
+  "author": "Aaronjacobs000",
+  "docs": [
+    "https://docs.virustotal.com/reference/overview",
+    "https://docs.abuseipdb.com/",
+    "https://docs.greynoise.io/docs/using-the-greynoise-community-api",
+    "https://docs.urlscan.io/pages/api-intro",
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Automations/Playbooks/"
+  ],
+  "summary": "This playbook checks IP addresses, domains, URLs and file hashes in VirusTotal, AbuseIPDB, GreyNoise and urlscan.io and gives each one verdict: malicious, suspicious, clean or unknown, with every source's evidence. Other playbooks run it and branch on the verdict, or an analyst runs it on a case or an entity, and then it comments the verdicts and adds them to the case's key findings. It needs the library's four reputation connectors and their API keys, and only reads them.",
+  "notes": "Setup:\n- Sophos Fusion wants a connection for every connector a template lists, including through a playbook that runs it. For a source you don't have a key for, add its connection with any key and take it off Sources.\n- All four free tiers are for non-commercial use. A business or MSP needs a paid key from each source it uses.\n- With a free VirusTotal key (4 lookups a minute), set Pause between lookups to 15.\n\nHow it works:\n- From a case it reads the IP, domain, URL and hash entities of the case's detections. It never sends private, reserved or internal addresses and names, or anything on Never look up, to a source.\n- A source that fails, such as on a rate limit or a wrong key, is named in the evidence and left out of the verdict. The run ends PARTIAL instead of failing.\n- Known good beats weak evidence: a GreyNoise benign or business service answer, or an AbuseIPDB allowlist entry, turns suspicious into clean and malicious into suspicious.\n- The key findings keep one line per indicator, and a new check replaces that indicator's line. Sophos Fusion only changes the key findings of an open case.\n\nTesting:\n- On 2026-12-01 the dsl passed playbookValidateDSLV2 with no errors or warnings in us01 and eu02. Renamed copies ran 7 times in us01 and 3 times in eu02 against the live sources: the EICAR hash (malicious), a reported scanner GreyNoise calls benign (suspicious), a public DNS address (clean), example.com and its URL (clean), private, internal and unknown values (not checked), an IP entity from a response action, a wrong VirusTotal key (PARTIAL, verdict from the others) and a case's detections.\n- On a test case it commented and added to the key findings, and a second run replaced only the lines it rechecked. A closed case refused the key findings write, so it now skips them. Every comment and key findings change was reverted. No run log held an API key.\n\nKnown gaps:\n- The response action menu runs were not tested (the API refuses User Initiated runs); the entity input was copied from a real Block IP run.\n- No rate limit answer was seen, so that path ran only as a wrong key."
+}

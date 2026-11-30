@@ -1,0 +1,25 @@
+{
+  "title": "AbuseIPDB (unofficial)",
+  "vendor": "AbuseIPDB",
+  "product": "AbuseIPDB",
+  "auth": "API key (v2) in the Key header",
+  "functions": {
+    "validate": "lookup",
+    "checkIp": "lookup"
+  },
+  "license": "MIT",
+  "tested": {
+    "validated": "2026-12-01",
+    "tenant": {
+      "date": "2026-12-01",
+      "region": "us01"
+    }
+  },
+  "author": "Aaronjacobs000",
+  "docs": [
+    "https://docs.abuseipdb.com/",
+    "https://www.abuseipdb.com/pricing"
+  ],
+  "summary": "This connector lets Sophos Fusion playbooks read an IP address's AbuseIPDB abuse confidence score, report count, allowlist and Tor flags, and network owner. It only reads, and never reports an address. The connection signs in with an AbuseIPDB API v2 key in the Key header.",
+  "notes": "How it works:\n- checkIp counts reports from the last 90 days unless Report age in days says otherwise.\n- An address AbuseIPDB refuses, such as text that isn't an IP address, fails with its 422 reason. A daily limit (429) fails with that reason.\n\nSetup:\n- The free plan allows 1,000 checks a day, and AbuseIPDB's terms keep free plans to non-commercial use. A business or MSP needs a paid plan.\n\nTesting:\n- On 2026-12-01 a renamed copy imported into a Sophos Fusion tenant (us01) and both functions ran there against the live API with a free key: an address with a score of 100, an allowlisted public DNS address, and text that isn't an address, which failed with the 422 reason. Everything made for the test was deleted."
+}

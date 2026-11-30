@@ -1,0 +1,27 @@
+{
+  "title": "urlscan.io (unofficial)",
+  "vendor": "urlscan.io",
+  "product": "urlscan.io",
+  "auth": "API key in the API-Key header",
+  "functions": {
+    "validate": "lookup",
+    "searchDomain": "lookup",
+    "searchUrl": "lookup",
+    "getResult": "lookup"
+  },
+  "license": "MIT",
+  "tested": {
+    "validated": "2026-12-01",
+    "tenant": {
+      "date": "2026-12-01",
+      "region": "us01"
+    }
+  },
+  "author": "Aaronjacobs000",
+  "docs": [
+    "https://docs.urlscan.io/pages/api-intro",
+    "https://urlscan.io/docs/api/"
+  ],
+  "summary": "This connector lets Sophos Fusion playbooks find scans other people have already run on urlscan.io of a domain or URL, and read a scan's verdicts: malicious or not, categories, imitated brands and engine detections. It only reads, and never submits a scan. The connection signs in with a urlscan.io API key in the API-Key header.",
+  "notes": "How it works:\n- searchDomain and searchUrl return the newest scans first. getResult reads one scan's verdicts, and answers found false for a scan that doesn't exist.\n- It never submits a URL, so a domain or URL nobody has scanned has no result. Searching verdicts directly needs a paid plan, so a playbook reads the newest scan's result instead.\n\nSetup:\n- urlscan.io's terms keep the free service to personal, non-commercial use. A business or MSP needs a commercial plan.\n\nTesting:\n- On 2026-12-01 a renamed copy imported into a Sophos Fusion tenant (us01) and every function ran there against the live API with a free key, including a scan ID that doesn't exist. Everything made for the test was deleted."
+}

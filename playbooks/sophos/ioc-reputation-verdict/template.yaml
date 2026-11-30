@@ -1,0 +1,489 @@
+apiVersion: v0.0.1
+kind: Playbook
+name: Unofficial_IOC_Reputation_Verdict
+version: 1.0.0
+title: IOC reputation verdict (unofficial)
+description: Looks up IP addresses, domains, URLs and file hashes in VirusTotal, AbuseIPDB, GreyNoise and urlscan.io and gives each one verdict (malicious, suspicious, clean or unknown) with the evidence from every source. Other playbooks run it and branch on the verdict. On a case it comments the verdicts and adds them to the key findings. Lookups only. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
+documentation: |
+    # Overview
+    Checks indicators against four reputation sources through the library's connectors and gives each one verdict, with the evidence from each source:
+
+    - IP addresses: VirusTotal, AbuseIPDB and GreyNoise.
+    - Domains and URLs: VirusTotal and urlscan.io (the verdict of the newest existing scan).
+    - File hashes (MD5, SHA-1, SHA-256): VirusTotal.
+
+    The verdict is malicious, suspicious, clean or unknown. A source that is off, rate limited or down is left out and named, and the run carries on with the rest. Another playbook runs it as a sub-playbook with Indicators and reads the verdict and results outputs. Run from a case, it checks the IOCs in the case's detections. Run on an IP address, domain, URL or file hash entity, it checks that one. Sophos doesn't make, maintain or support this playbook.
+
+    # Safety
+    - Lookups only. It never uploads a file, submits a URL for scanning or reports anything to a source.
+    - Private, reserved and internal addresses and names (.local, .lan, .internal, .corp, .home.arpa) are never sent to a source, nor is anything on Never look up.
+    - It checks at most Max indicators per run (10) and lists the rest as not checked.
+    - On a case it adds a comment and, on a self-managed case, a section in the key findings. It never changes a Sophos MDR case's key findings.
+
+    # How the verdict works
+    | Verdict | When |
+    | ------- | ---- |
+    | malicious | VirusTotal engines at or above Malicious engines, AbuseIPDB score at or above Malicious abuse score, GreyNoise malicious, or a malicious urlscan.io verdict, and no source calls it a known good service |
+    | suspicious | Fewer VirusTotal detections, an AbuseIPDB score at or above Suspicious abuse score or an urlscan.io engine detection, with no source calling it known good; or malicious from one source and known good from another |
+    | clean | A source has data and none calls it bad, or a known good service (AbuseIPDB allowlist, GreyNoise benign or business service) has only weak detections |
+    | unknown | No source has data, or every source failed |
+changeNotes: First version
+tags:
+    - Type:Enrichment
+connectorCategories:
+    - Generic
+connectors:
+    - Unofficial_VirusTotal:1.0.0
+    - Unofficial_AbuseIPDB:1.0.0
+    - Unofficial_GreyNoise:1.0.0
+    - Unofficial_Urlscan:1.0.0
+    - Taegis.Case:1.0.5
+    - Taegis.Alert:1.3.6
+playbooks:
+    - Taegis.GetCaseDetections:1.0.0
+triggerHints:
+    - isProactiveResponse: false
+      type: actions
+      config:
+        category: response
+        context: case
+        name: IOC reputation (unofficial)
+    - isProactiveResponse: false
+      type: actions
+      config:
+        category: response
+        context: IpAddress
+        name: IOC reputation (unofficial)
+    - isProactiveResponse: false
+      type: actions
+      config:
+        category: response
+        context: DomainName
+        name: IOC reputation (unofficial)
+    - isProactiveResponse: false
+      type: actions
+      config:
+        category: response
+        context: URL
+        name: IOC reputation (unofficial)
+    - isProactiveResponse: false
+      type: actions
+      config:
+        category: response
+        context: FileHash
+        name: IOC reputation (unofficial)
+inputs:
+    properties:
+        case_id:
+            description: When another playbook runs this one, the case to record the verdicts on. Leave it empty to only return them.
+            title: Case ID
+            type: string
+        configuration:
+            properties:
+                abuse_malicious:
+                    default: 75
+                    description: An AbuseIPDB abuse confidence score at or above this is malicious, 1 to 100
+                    title: Malicious abuse score
+                    type: integer
+                abuse_suspicious:
+                    default: 25
+                    description: An AbuseIPDB abuse confidence score at or above this is suspicious, 1 to 100
+                    title: Suspicious abuse score
+                    type: integer
+                comment:
+                    default: true
+                    description: Comment the verdicts on the case
+                    title: Comment on the case
+                    type: boolean
+                key_findings:
+                    default: true
+                    description: Add the verdicts to the key findings of a self-managed case, replacing this playbook's earlier section
+                    title: Add to key findings
+                    type: boolean
+                lookup_pause:
+                    default: 0
+                    description: Seconds to wait after each indicator, 0 to 60. Use 15 with a free VirusTotal key, which allows 4 lookups a minute.
+                    title: Pause between lookups
+                    type: integer
+                max_indicators:
+                    default: 10
+                    description: Check at most this many indicators in a run, 1 to 25
+                    title: Max indicators per run
+                    type: integer
+                never_look_up:
+                    description: IP addresses, domains (with their subdomains) and file hashes never to send to a source, such as your own domains
+                    items:
+                        type: string
+                    title: Never look up
+                    type: array
+                sources:
+                    default:
+                        - virustotal
+                        - abuseipdb
+                        - greynoise
+                        - urlscan
+                    description: The sources to ask. Each needs its connection.
+                    items:
+                        enum:
+                            - virustotal
+                            - abuseipdb
+                            - greynoise
+                            - urlscan
+                        type: string
+                    title: Sources
+                    type: array
+                vt_malicious:
+                    default: 3
+                    description: This many VirusTotal engines calling it malicious makes it malicious; fewer makes it suspicious
+                    title: Malicious engines
+                    type: integer
+            title: Playbook settings
+            type: object
+        indicators:
+            description: When another playbook runs this one, or a run by hand, the IP addresses, domains, URLs and file hashes to check
+            items:
+                type: string
+            title: Indicators
+            type: array
+    type: object
+outputs:
+    properties:
+        case_id:
+            description: The case the verdicts were recorded on, or empty
+            type: string
+        malicious:
+            description: The indicators with the verdict malicious
+            type: array
+        results:
+            description: Each indicator with its type (ip, domain, url, hash), verdict (malicious, suspicious, clean, unknown, or not checked with a reason) and each source's answer
+            type: array
+        status:
+            description: SUCCESS, PARTIAL when a source failed or the case write failed, or FAIL when no source answered
+            type: string
+        suspicious:
+            description: The indicators with the verdict suspicious
+            type: array
+        verdict:
+            description: The worst verdict across the indicators checked, or none when nothing was checked
+            type: string
+    type: object
+dsl:
+    name: Unofficial_IOC_Reputation_Verdict
+    description: Looks up indicators in four reputation sources and gives each one verdict, then records them on the case.
+    outcomeStatus: finish.variables.status
+    outcomeMessage: finish.variables.message
+    outputs:
+        case_id: finish.variables.case_id
+        malicious: finish.variables.malicious
+        results: collect.variables.results
+        status: finish.variables.status
+        suspicious: finish.variables.suspicious
+        verdict: finish.variables.verdict
+    tasks:
+        # The settings, and where the run came from: another playbook or a hand run (Indicators), a case, or an entity.
+        - name: setup
+          let:
+            sources: "cel.bind(s, inputs.?configuration.sources.orValue(['virustotal', 'abuseipdb', 'greynoise', 'urlscan']), s == null ? ['virustotal', 'abuseipdb', 'greynoise', 'urlscan'] : s).map(s, string(s).trim().lowerAscii())"
+            cap: "cel.bind(n, int(inputs.?configuration.max_indicators.orValue(10)), n < 1 ? 1 : n > 25 ? 25 : n)"
+            vt_malicious: "cel.bind(n, int(inputs.?configuration.vt_malicious.orValue(3)), n < 1 ? 1 : n)"
+            abuse_malicious: "cel.bind(n, int(inputs.?configuration.abuse_malicious.orValue(75)), n < 1 ? 1 : n > 100 ? 100 : n)"
+            abuse_suspicious: "cel.bind(n, int(inputs.?configuration.abuse_suspicious.orValue(25)), n < 1 ? 1 : n > 100 ? 100 : n)"
+            pause: "cel.bind(n, int(inputs.?configuration.lookup_pause.orValue(0)), n < 0 ? 0 : n > 60 ? 60 : n)"
+            comment: "inputs.?configuration.comment.orValue(true) != false"
+            key_findings: "inputs.?configuration.key_findings.orValue(true) != false"
+            never: "cel.bind(l, inputs.?configuration.never_look_up.orValue([]), l == null ? [] : l).map(n, string(n).trim().lowerAscii()).filter(n, n != '')"
+            from_case: "type(caseId(inputs)) == type('') && caseId(inputs) != ''"
+            case_id: "type(caseId(inputs)) == type('') && caseId(inputs) != '' ? caseId(inputs) : cel.bind(c, inputs.?case_id.orValue(''), c == null ? '' : string(c).trim())"
+            tenant_id: "type(caseTenantId(inputs)) == type('') && caseTenantId(inputs) != '' ? caseTenantId(inputs) : string(TDR.tenant)"
+            given: "cel.bind(l, inputs.?indicators.orValue([]), l == null ? [] : type(l) == type([]) ? l : [l]).filter(x, x != null).map(x, string(x).trim()).filter(x, x != '')"
+            entity: "cel.bind(p, inputs.?entity.properties.orValue([]), p == null || type(p) != type([]) ? [] : p).filter(p, p != null && string(p.?name.orValue('')) in ['ip_address', 'domain_name', 'full_url', 'hash_value']).map(p, cel.bind(v, p.?values.orValue([]), v == null ? [] : type(v) == type([]) ? v : [v]))"
+        # From a case, the IOCs its detections name.
+        - name: case_detections
+          condition: "setup.variables.from_case && size(setup.variables.given) == 0"
+          exec: Taegis.GetCaseDetections
+          optional: true
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            case_id: setup.variables.case_id
+            fields: 'id metadata { title severity } entities { entities }'
+            limit: 200
+        - name: gather
+          let:
+            raw: >-
+                unique(setup.variables.given + flatten(setup.variables.entity).filter(x, x != null).map(x, string(x).trim()) +
+                flatten(case_detections.?outputs.detections.orValue([]).filter(d, d != null).map(d, cel.bind(e, d.?entities.entities.orValue(null), e != null && type(e) == type([]) ? e : cel.bind(f, detectionEntities(d), type(f) == type([]) ? f : []))
+                  .filter(e, string(e).matches('^(ipAddress|sourceIpAddress|destIpAddress|destinationIpAddress|remoteIpAddress|domainName|url|fullUrl|fileSha256|sha256|fileSha1|sha1|fileMd5|md5|hashValue):'))
+                  .map(e, string(e).substring(string(e).indexOf(':') + 1).trim())))).filter(x, x != '')
+        # What each one is, and whether it may go to a source.
+        - name: classify
+          let:
+            items: >-
+                gather.variables.raw.map(x, cel.bind(v, x.lowerAscii(), cel.bind(t,
+                  isIP(x) ? 'ip' : x.matches('^([0-9a-fA-F]{32}|[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$') ? 'hash' :
+                  v.matches('^(https?|ftp)://[^/\\s?#]+') ? 'url' :
+                  v.matches('^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{1,62}$') ? 'domain' : 'other',
+                  cel.bind(h, t == 'url' ? v.split('/')[2].split('@')[size(v.split('/')[2].split('@')) - 1].split(':')[0] : v,
+                  {'value': t == 'hash' ? v : x, 'type': t, 'skip':
+                    t == 'other' ? 'not an IP address, domain, URL or file hash' :
+                    t == 'ip' && (v.matches('^(0|10|127)\\.|^169\\.254\\.|^192\\.168\\.|^172\\.(1[6-9]|2[0-9]|3[01])\\.|^100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.|^(22[4-9]|23[0-9]|24[0-9]|25[0-5])\\.') ||
+                      v.matches('^(::1?$|fe[89ab][0-9a-f]:|f[cd][0-9a-f]{0,2}:|ff[0-9a-f]{0,2}:)')) ? 'a private or reserved address' :
+                    (t == 'domain' || t == 'url') && ['.local', '.lan', '.internal', '.corp', '.home.arpa', '.localdomain', '.localhost'].exists(s, h.endsWith(s)) ? 'an internal name' :
+                    (t == 'url' && h.matches('^[0-9.]+$') && h.matches('^(0|10|127)\\.|^169\\.254\\.|^192\\.168\\.|^172\\.(1[6-9]|2[0-9]|3[01])\\.')) ? 'a URL on a private address' :
+                    setup.variables.never.exists(n, v == n || h == n || h.endsWith('.' + n)) ? 'on Never look up' : ''}))))
+        - name: plan
+          let:
+            todo: "classify.variables.items.filter(i, i.skip == '')"
+            skipped: "classify.variables.items.filter(i, i.skip != '')"
+        - name: pick
+          let:
+            run: "lists.range(size(plan.variables.todo)).filter(i, i < setup.variables.cap).map(i, plan.variables.todo[i])"
+            over: "lists.range(size(plan.variables.todo)).filter(i, i >= setup.variables.cap).map(i, plan.variables.todo[i])"
+        # Each indicator: ask the sources that know its type, then weigh their answers.
+        - name: look
+          condition: "size(pick.variables.run) > 0"
+          range: pick.variables.run
+          variables:
+            results: []
+          for:
+            - name: use
+              let:
+                vt: "'virustotal' in setup.variables.sources"
+                ab: "'abuseipdb' in setup.variables.sources && look.value.type == 'ip'"
+                gn: "'greynoise' in setup.variables.sources && look.value.type == 'ip' && !look.value.value.contains(':')"
+                scan: "'urlscan' in setup.variables.sources && look.value.type in ['domain', 'url']"
+            - name: vt_ip
+              condition: "use.variables.vt && look.value.type == 'ip'"
+              action: Unofficial_VirusTotal.lookupIp
+              optional: true
+              retry: 1
+              inputs:
+                ip: look.value.value
+            - name: vt_domain
+              condition: "use.variables.vt && look.value.type == 'domain'"
+              action: Unofficial_VirusTotal.lookupDomain
+              optional: true
+              retry: 1
+              inputs:
+                domain: look.value.value
+            - name: vt_url
+              condition: "use.variables.vt && look.value.type == 'url'"
+              action: Unofficial_VirusTotal.lookupUrl
+              optional: true
+              retry: 1
+              inputs:
+                url: look.value.value
+            - name: vt_file
+              condition: "use.variables.vt && look.value.type == 'hash'"
+              action: Unofficial_VirusTotal.lookupFile
+              optional: true
+              retry: 1
+              inputs:
+                hash: look.value.value
+            - name: ab_ip
+              condition: "use.variables.ab"
+              action: Unofficial_AbuseIPDB.checkIp
+              optional: true
+              retry: 1
+              inputs:
+                ip: look.value.value
+                max_age_days: 90
+            - name: gn_ip
+              condition: "use.variables.gn"
+              action: Unofficial_GreyNoise.lookupIp
+              optional: true
+              retry: 1
+              inputs:
+                ip: look.value.value
+            - name: us_domain
+              condition: "use.variables.scan && look.value.type == 'domain'"
+              action: Unofficial_Urlscan.searchDomain
+              optional: true
+              retry: 1
+              inputs:
+                domain: look.value.value
+                size: 1
+            - name: us_url
+              condition: "use.variables.scan && look.value.type == 'url'"
+              action: Unofficial_Urlscan.searchUrl
+              optional: true
+              retry: 1
+              inputs:
+                url: look.value.value
+                size: 1
+            - name: us_scan
+              let:
+                found: "!use.variables.scan ? {} : cel.bind(s, look.value.type == 'domain' ? us_domain.?outputs.scans.orValue([]) : us_url.?outputs.scans.orValue([]), s == null || size(s) == 0 ? {} : s[0])"
+                error: >-
+                    !use.variables.scan ? '' : cel.bind(e, look.value.type == 'domain' ? us_domain.?status.error.orValue('') : us_url.?status.error.orValue(''),
+                      e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))
+            - name: us_result
+              condition: "use.variables.scan && us_scan.variables.error == '' && string(us_scan.variables.found.?uuid.orValue('')) != ''"
+              action: Unofficial_Urlscan.getResult
+              optional: true
+              retry: 1
+              inputs:
+                uuid: string(us_scan.variables.found.uuid)
+            # Each source's answer for this indicator, read only from the tasks that ran for it.
+            - name: got
+              let:
+                vt: >-
+                    !use.variables.vt ? {} : cel.bind(o, look.value.type == 'ip' ? vt_ip.?outputs.orValue({}) : look.value.type == 'domain' ? vt_domain.?outputs.orValue({}) :
+                      look.value.type == 'url' ? vt_url.?outputs.orValue({}) : vt_file.?outputs.orValue({}), o == null ? {} : o)
+                vt_error: >-
+                    !use.variables.vt ? '' : cel.bind(e, look.value.type == 'ip' ? vt_ip.?status.error.orValue('') : look.value.type == 'domain' ? vt_domain.?status.error.orValue('') :
+                      look.value.type == 'url' ? vt_url.?status.error.orValue('') : vt_file.?status.error.orValue(''), e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))
+                ab: "!use.variables.ab ? {} : cel.bind(o, ab_ip.?outputs.orValue({}), o == null ? {} : o)"
+                ab_error: "!use.variables.ab ? '' : cel.bind(e, ab_ip.?status.error.orValue(''), e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))"
+                gn: "!use.variables.gn ? {} : cel.bind(o, gn_ip.?outputs.orValue({}), o == null ? {} : o)"
+                gn_error: "!use.variables.gn ? '' : cel.bind(e, gn_ip.?status.error.orValue(''), e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))"
+                scan: "!use.variables.scan || us_scan.variables.error != '' || string(us_scan.variables.found.?uuid.orValue('')) == '' ? {} : cel.bind(o, us_result.?outputs.orValue({}), o == null ? {} : o)"
+                scan_error: >-
+                    !use.variables.scan ? '' : us_scan.variables.error != '' ? us_scan.variables.error : string(us_scan.variables.found.?uuid.orValue('')) == '' ? '' :
+                      cel.bind(e, us_result.?status.error.orValue(''), e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))
+            - name: say
+              let:
+                sources: >-
+                    (!use.variables.vt ? [] : [got.variables.vt_error != '' ? {'source': 'VirusTotal', 'status': 'failed', 'signal': '', 'text': 'VirusTotal did not answer (' + got.variables.vt_error + ')'} :
+                      got.variables.vt.?found.orValue(false) != true ? {'source': 'VirusTotal', 'status': 'not found', 'signal': '', 'text': 'VirusTotal has no report'} :
+                      cel.bind(m, int(got.variables.vt.?malicious.orValue(0)), cel.bind(s, int(got.variables.vt.?suspicious.orValue(0)),
+                        {'source': 'VirusTotal', 'status': 'ok', 'signal': m >= setup.variables.vt_malicious ? 'malicious' : m + s > 0 ? 'suspicious' : 'clean',
+                         'text': 'VirusTotal: ' + string(m) + ' of ' + string(m + s + int(got.variables.vt.?harmless.orValue(0)) + int(got.variables.vt.?undetected.orValue(0))) + ' engines malicious' +
+                           (s > 0 ? ', ' + string(s) + ' suspicious' : '') + (string(got.variables.vt.?label.orValue('')) != '' ? ', ' + string(got.variables.vt.label) : '') +
+                           (string(got.variables.vt.?owner.orValue('')) != '' ? ' (' + string(got.variables.vt.owner) + ')' : '')}))]) +
+                    (!use.variables.ab ? [] : [got.variables.ab_error != '' ? {'source': 'AbuseIPDB', 'status': 'failed', 'signal': '', 'text': 'AbuseIPDB did not answer (' + got.variables.ab_error + ')'} :
+                      got.variables.ab.?found.orValue(false) != true ? {'source': 'AbuseIPDB', 'status': 'not found', 'signal': '', 'text': 'AbuseIPDB has no record'} :
+                      cel.bind(sc, int(got.variables.ab.?score.orValue(0)),
+                        {'source': 'AbuseIPDB', 'status': 'ok',
+                         'signal': got.variables.ab.?is_whitelisted.orValue(false) == true ? 'benign' : sc >= setup.variables.abuse_malicious ? 'malicious' : sc >= setup.variables.abuse_suspicious ? 'suspicious' : 'clean',
+                         'text': 'AbuseIPDB: score ' + string(sc) + ' from ' + string(int(got.variables.ab.?reports.orValue(0))) + ' reports' +
+                           (got.variables.ab.?is_whitelisted.orValue(false) == true ? ', on its allowlist' : '') + (got.variables.ab.?is_tor.orValue(false) == true ? ', Tor exit node' : '') +
+                           (string(got.variables.ab.?isp.orValue('')) != '' ? ' (' + string(got.variables.ab.isp) + ')' : '')})]) +
+                    (!use.variables.gn ? [] : [got.variables.gn_error != '' ? {'source': 'GreyNoise', 'status': 'failed', 'signal': '', 'text': 'GreyNoise did not answer (' + got.variables.gn_error + ')'} :
+                      got.variables.gn.?found.orValue(false) != true ? {'source': 'GreyNoise', 'status': 'not found', 'signal': '', 'text': 'GreyNoise has not seen it scanning'} :
+                      cel.bind(c, string(got.variables.gn.?classification.orValue('')), cel.bind(nm, string(got.variables.gn.?name.orValue('')),
+                        {'source': 'GreyNoise', 'status': 'ok',
+                         'signal': got.variables.gn.?riot.orValue(false) == true || c == 'benign' ? 'benign' : c == 'malicious' ? 'malicious' : '',
+                         'text': 'GreyNoise: ' + (got.variables.gn.?riot.orValue(false) == true ? 'known business service' : c != '' ? c : 'seen') +
+                           (got.variables.gn.?noise.orValue(false) == true ? ', scanning the internet' : '') + (nm != '' && nm != 'unknown' ? ' (' + nm + ')' : '')}))]) +
+                    (!use.variables.scan ? [] : [got.variables.scan_error != '' ? {'source': 'urlscan.io', 'status': 'failed', 'signal': '', 'text': 'urlscan.io did not answer (' + got.variables.scan_error + ')'} :
+                      got.variables.scan.?found.orValue(false) != true ? {'source': 'urlscan.io', 'status': 'not found', 'signal': '', 'text': 'urlscan.io has no scan'} :
+                      {'source': 'urlscan.io', 'status': 'ok',
+                       'signal': got.variables.scan.?malicious.orValue(false) == true ? 'malicious' : int(got.variables.scan.?engines_malicious.orValue(0)) > 0 ? 'suspicious' : 'clean',
+                       'text': 'urlscan.io: newest scan ' + cel.bind(tm, string(got.variables.scan.?time.orValue('')), size(tm) >= 10 ? tm.substring(0, 10) : 'of unknown date') + ' ' + (got.variables.scan.?malicious.orValue(false) == true ? 'malicious' : 'not malicious') +
+                         (string(got.variables.scan.?categories.orValue('')) != '' ? ', ' + string(got.variables.scan.categories) : '') +
+                         (string(got.variables.scan.?brands.orValue('')) != '' ? ', imitates ' + string(got.variables.scan.brands) : '') +
+                         (int(got.variables.scan.?engines_malicious.orValue(0)) > 0 ? ', ' + string(int(got.variables.scan.engines_malicious)) + ' engines malicious' : '')}])
+            - name: weigh
+              let:
+                verdict: >-
+                    cel.bind(l, say.variables.sources,
+                      l.exists(r, r.signal == 'malicious') ? (l.exists(r, r.signal == 'benign') ? 'suspicious' : 'malicious') :
+                      l.exists(r, r.signal == 'suspicious') && !l.exists(r, r.signal == 'benign') ? 'suspicious' :
+                      l.exists(r, r.status == 'ok') ? 'clean' : 'unknown')
+            - name: keep
+              let:
+                results: >-
+                    append(look.variables.results, {'indicator': look.value.value, 'type': look.value.type, 'verdict': weigh.variables.verdict,
+                      'sources': say.variables.sources.map(r, {'source': r.source, 'status': r.status, 'signal': r.signal, 'text': r.text}),
+                      'evidence': say.variables.sources.map(r, r.text).join('; ')})
+            - name: pause
+              condition: "setup.variables.pause > 0"
+              sleep: "string(setup.variables.pause) + 's'"
+        - name: collect
+          let:
+            results: >-
+                look.?variables.results.orValue([]) +
+                pick.variables.over.map(i, {'indicator': i.value, 'type': i.type, 'verdict': 'not checked', 'sources': [], 'evidence': 'over Max indicators per run'}) +
+                plan.variables.skipped.map(i, {'indicator': i.value, 'type': i.type, 'verdict': 'not checked', 'sources': [], 'evidence': i.skip})
+        # Record the verdicts on the case: a comment, and a section in a self-managed case's key findings.
+        - name: case_info
+          condition: "setup.variables.case_id != '' && (setup.variables.comment || setup.variables.key_findings) && size(collect.variables.results) > 0"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id shortId managedBy primaryStatus { isClosed } keyFindings { content documentType documentVersion }'
+        - name: words
+          let:
+            items: >-
+                collect.variables.results.map(r, {'checked': r.verdict != 'not checked', 'indicator': r.indicator,
+                  'line': '- ' + r.indicator + ' (' + {'ip': 'IP address', 'domain': 'domain', 'url': 'URL', 'hash': 'file hash', 'other': 'unknown type'}[r.type] + '): **' + r.verdict + '**' +
+                    (r.evidence != '' ? '. ' + r.evidence : '') + '.'})
+            when: "string(now()).substring(0, 16).replace('T', ' ') + ' UTC'"
+        - name: texts
+          let:
+            comment: "'**IOC reputation (unofficial playbook)**\\nChecked ' + words.variables.when + ' with ' + setup.variables.sources.join(', ') + '.\\n\\n' + words.variables.items.map(i, i.line).join('\\n')"
+            mark: "'## IOC reputation (unofficial)'"
+        - name: comment
+          condition: "setup.variables.comment && has(case_info, 'outputs.case.id') && string(case_info.outputs.case.id) != ''"
+          action: Taegis.Case.addComment
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            caseId: setup.variables.case_id
+            comment: texts.variables.comment
+        # The key findings keep this playbook's section, one line per indicator: a new check replaces that indicator's line.
+        - name: kf_old
+          let:
+            text: "cel.bind(c, case_info.?outputs.case.keyFindings.content.orValue(''), c == null ? '' : string(c))"
+        - name: kf_parts
+          let:
+            head: "kf_old.variables.text.indexOf(texts.variables.mark) < 0 ? kf_old.variables.text.trim() : kf_old.variables.text.substring(0, kf_old.variables.text.indexOf(texts.variables.mark)).trim()"
+            section: >-
+                kf_old.variables.text.indexOf(texts.variables.mark) < 0 ? '' :
+                cel.bind(t, kf_old.variables.text.substring(kf_old.variables.text.indexOf(texts.variables.mark) + size(texts.variables.mark)), t.indexOf('\n## ') < 0 ? t : t.substring(0, t.indexOf('\n## ')))
+            tail: >-
+                kf_old.variables.text.indexOf(texts.variables.mark) < 0 ? '' :
+                cel.bind(t, kf_old.variables.text.substring(kf_old.variables.text.indexOf(texts.variables.mark) + size(texts.variables.mark)), t.indexOf('\n## ') < 0 ? '' : t.substring(t.indexOf('\n## ') + 1).trim())
+        - name: kf_plan
+          let:
+            why: >-
+                !setup.variables.key_findings || setup.variables.case_id == '' || !words.variables.items.exists(i, i.checked) ? 'off' :
+                !has(case_info, 'outputs.case.id') || string(case_info.outputs.case.id) == '' ? 'The case could not be read, so the key findings were not changed.' :
+                string(case_info.outputs.case.?managedBy.orValue('')) != 'CUSTOMER' ? 'Sophos MDR manages this case, so its key findings were not changed.' :
+                case_info.outputs.case.?primaryStatus.isClosed.orValue(false) == true ? 'The case is closed, and Sophos Fusion only changes the key findings of an open case.' :
+                cel.bind(t, case_info.outputs.case.?keyFindings.documentType.orValue('MARKDOWN'), t != null && string(t) != 'MARKDOWN') ? 'The key findings are not Markdown, so they were not changed.' : ''
+            content: >-
+                (kf_parts.variables.head == '' ? '' : kf_parts.variables.head + '\n\n') + texts.variables.mark + '\n\nThe newest check of each indicator by the IOC reputation verdict playbook.\n\n' +
+                (kf_parts.variables.section.split('\n').filter(l, l.startsWith('- ') && !words.variables.items.exists(i, i.checked && l.startsWith('- ' + i.indicator + ' ('))) +
+                  words.variables.items.filter(i, i.checked).map(i, i.line + ' Checked ' + words.variables.when.substring(0, 10) + '.')).join('\n') +
+                (kf_parts.variables.tail == '' ? '' : '\n\n' + kf_parts.variables.tail)
+            version: "cel.bind(v, case_info.?outputs.case.keyFindings.documentVersion.orValue('1.0'), v == null || string(v) == '' ? '1.0' : string(v))"
+        - name: kf_write
+          condition: "kf_plan.variables.why == ''"
+          action: Taegis.Case.update
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            case:
+                id: setup.variables.case_id
+                keyFindings:
+                    documentType: 'MARKDOWN'
+                    documentVersion: kf_plan.variables.version
+                    content: kf_plan.variables.content
+        - name: finish
+          let:
+            case_id: "setup.variables.case_id"
+            verdict: >-
+                cel.bind(c, collect.variables.results.filter(r, r.verdict != 'not checked'),
+                  size(c) == 0 ? 'none' : c.exists(r, r.verdict == 'malicious') ? 'malicious' : c.exists(r, r.verdict == 'suspicious') ? 'suspicious' :
+                  c.all(r, r.verdict == 'clean') ? 'clean' : 'unknown')
+            malicious: "collect.variables.results.filter(r, r.verdict == 'malicious').map(r, r.indicator)"
+            suspicious: "collect.variables.results.filter(r, r.verdict == 'suspicious').map(r, r.indicator)"
+            status: >-
+                cel.bind(c, collect.variables.results.filter(r, r.verdict != 'not checked'),
+                  size(c) > 0 && c.all(r, r.sources.all(s, s.status == 'failed')) ? 'FAIL' :
+                  c.exists(r, r.sources.exists(s, s.status == 'failed')) || size(pick.variables.over) > 0 ||
+                  (setup.variables.comment && has(case_info, 'outputs.case.id') && !has(comment, 'outputs.comment.id')) ||
+                  ((setup.variables.comment || setup.variables.key_findings) && setup.variables.case_id != '' && size(collect.variables.results) > 0 && !has(case_info, 'outputs.case.id')) ||
+                  (kf_plan.variables.why == '' && !has(kf_write, 'outputs.case.id')) ? 'PARTIAL' : 'SUCCESS')
+            message: >-
+                size(collect.variables.results) == 0 ? 'No IP address, domain, URL or file hash to look up.' :
+                collect.variables.results.map(r, r.indicator + ': ' + r.verdict + (r.evidence != '' ? ' (' + r.evidence + ')' : '')).join('. ') + '.' +
+                (setup.variables.case_id == '' || !(setup.variables.comment || setup.variables.key_findings) ? '' : !has(case_info, 'outputs.case.id') ? ' The case could not be read, so nothing was recorded on it.' :
+                  (setup.variables.comment ? (has(comment, 'outputs.comment.id') ? ' Commented on the case.' : ' Commenting on the case failed.') : '') +
+                  (kf_plan.variables.why == 'off' ? '' : kf_plan.variables.why != '' ? ' ' + kf_plan.variables.why : has(kf_write, 'outputs.case.id') ? ' Added to the key findings.' : ' Updating the key findings failed.'))
