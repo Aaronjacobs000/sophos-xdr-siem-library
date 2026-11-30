@@ -1,0 +1,215 @@
+apiVersion: v0.0.1
+kind: Connector
+name: Unofficial_Urlscan
+tags: []
+categories:
+    - Generic
+title: urlscan.io (unofficial)
+description: Finds existing urlscan.io scans of a domain or URL and reads their verdicts, read only. It never submits a scan. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos or urlscan.io.
+documentation: |
+    # Overview
+    Calls the urlscan.io Search and Result APIs to find scans other people have already run of a domain or URL, and to read a scan's verdicts: whether urlscan.io and its engines call the page malicious, and the brands it imitates. It only reads. It never submits a URL for scanning, so nothing from your tenant is sent to urlscan.io beyond the domain or URL you search for. API guide: https://docs.urlscan.io/pages/api-intro
+
+    This connector comes from the Unofficial Sophos Fusion XDR and SIEM Library. Sophos and urlscan.io don't make, maintain or support it.
+
+    # Connection
+    | Field | Value |
+    | ----- | ----- |
+    | Authentication | API Key |
+    | Header | `API-Key` |
+    | Key | Your urlscan.io API key |
+
+    urlscan.io's terms keep the free service to personal, non-commercial use. A business or MSP needs a commercial plan.
+
+    # Functions
+    | Function | What it does |
+    | -------- | ------------ |
+    | validate | Runs one search, to test the key |
+    | searchDomain | Finds the newest scans of pages on a domain |
+    | searchUrl | Finds the newest scans of an exact URL |
+    | getResult | Reads a scan's verdicts |
+method: http
+version: 1.0.0
+vendorName: urlscan.io
+vendorProduct: urlscan.io
+actions:
+    - name: validate
+      description: Test the key by running one search
+      outputs:
+        properties:
+            total:
+                description: How many scans matched
+                type: integer
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) && status.code == 429 ? 'urlscan.io rate limit reached (429)' :
+                has(status.code) ? 'urlscan.io API error (' + string(status.code) + '): ' + toString(body.?message.orValue(body)) :
+                'Could not reach the urlscan.io API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            total: "${cel.bind(v, body.?total.orValue(0), v == null ? 0 : int(v))}"
+        url: https://urlscan.io/api/v1/search/?q=date%3A%3Enow-7d&size=1
+    - name: searchDomain
+      description: Find the newest scans of pages on a domain
+      inputs:
+        properties:
+            domain:
+                description: The domain, such as example.com
+                title: Domain
+                type: string
+            size:
+                default: 3
+                description: The most scans to return, 1 to 10
+                title: Scans
+                type: integer
+        required:
+            - domain
+        type: object
+      outputs:
+        properties:
+            scans:
+                description: The newest scans, each with uuid, time, url, domain, ip, status and title
+                type: array
+            total:
+                description: How many scans matched
+                type: integer
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) && status.code == 429 ? 'urlscan.io rate limit reached (429)' :
+                has(status.code) ? 'urlscan.io API error (' + string(status.code) + '): ' + toString(body.?message.orValue(body)) :
+                'Could not reach the urlscan.io API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            scans: "${body.?results.orValue([]).map(r, {'uuid': cel.bind(v, r.?task.uuid.orValue(''), v == null ? '' : string(v)), 'time': cel.bind(v, r.?task.time.orValue(''), v == null ? '' : string(v)), 'url': cel.bind(v, r.?page.url.orValue(r.?task.url.orValue('')), v == null ? '' : string(v)), 'domain': cel.bind(v, r.?page.domain.orValue(''), v == null ? '' : string(v)), 'ip': cel.bind(v, r.?page.ip.orValue(''), v == null ? '' : string(v)), 'status': cel.bind(v, r.?page.status.orValue(''), v == null ? '' : string(v)), 'title': cel.bind(v, r.?page.title.orValue(''), v == null ? '' : string(v))})}"
+            total: "${cel.bind(v, body.?total.orValue(0), v == null ? 0 : int(v))}"
+        url: https://urlscan.io/api/v1/search/?q=${('page' + '.domain:' + inputs.domain.trim().lowerAscii()).toURLQuery()}&size=${string(inputs.?size.orValue(3))}
+    - name: searchUrl
+      description: Find the newest scans of an exact URL
+      inputs:
+        properties:
+            size:
+                default: 3
+                description: The most scans to return, 1 to 10
+                title: Scans
+                type: integer
+            url:
+                description: The full URL
+                title: URL
+                type: string
+        required:
+            - url
+        type: object
+      outputs:
+        properties:
+            scans:
+                description: The newest scans, each with uuid, time, url, domain, ip, status and title
+                type: array
+            total:
+                description: How many scans matched
+                type: integer
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) && status.code == 429 ? 'urlscan.io rate limit reached (429)' :
+                has(status.code) ? 'urlscan.io API error (' + string(status.code) + '): ' + toString(body.?message.orValue(body)) :
+                'Could not reach the urlscan.io API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            scans: "${body.?results.orValue([]).map(r, {'uuid': cel.bind(v, r.?task.uuid.orValue(''), v == null ? '' : string(v)), 'time': cel.bind(v, r.?task.time.orValue(''), v == null ? '' : string(v)), 'url': cel.bind(v, r.?page.url.orValue(r.?task.url.orValue('')), v == null ? '' : string(v)), 'domain': cel.bind(v, r.?page.domain.orValue(''), v == null ? '' : string(v)), 'ip': cel.bind(v, r.?page.ip.orValue(''), v == null ? '' : string(v)), 'status': cel.bind(v, r.?page.status.orValue(''), v == null ? '' : string(v)), 'title': cel.bind(v, r.?page.title.orValue(''), v == null ? '' : string(v))})}"
+            total: "${cel.bind(v, body.?total.orValue(0), v == null ? 0 : int(v))}"
+        url: https://urlscan.io/api/v1/search/?q=${('page.url:"' + inputs.url.trim().replace('\\', '\\\\').replace('"', '\\"') + '"').toURLQuery()}&size=${string(inputs.?size.orValue(3))}
+    - name: getResult
+      description: Read a scan's verdicts
+      inputs:
+        properties:
+            uuid:
+                description: The scan's UUID, from a search
+                title: Scan UUID
+                type: string
+        required:
+            - uuid
+        type: object
+      outputs:
+        properties:
+            brands:
+                description: Brands the page imitates
+                type: string
+            categories:
+                description: Verdict categories, such as phishing
+                type: string
+            engines_malicious:
+                description: Engines that call it malicious
+                type: integer
+            engines_total:
+                description: Engines that gave a verdict
+                type: integer
+            found:
+                description: True when the scan result exists
+                type: boolean
+            malicious:
+                description: True when urlscan.io's overall verdict is malicious
+                type: boolean
+            score:
+                description: urlscan.io's overall score, -100 (benign) to 100 (malicious)
+                type: integer
+            time:
+                description: When the scan ran
+                type: string
+            url:
+                description: The page the scan ended on
+                type: string
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && (status.code == 200 || status.code == 404) ? '' :
+                has(status.code) && status.code == 429 ? 'urlscan.io rate limit reached (429)' :
+                has(status.code) ? 'urlscan.io API error (' + string(status.code) + '): ' + toString(body.?message.orValue(body)) :
+                'Could not reach the urlscan.io API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            brands: "${body.?verdicts.overall.brands.orValue([]).map(b, type(b) == type('') ? b : string(b.?name.orValue(''))).join(', ')}"
+            categories: ${body.?verdicts.overall.categories.orValue([]).map(c, string(c)).join(', ')}
+            engines_malicious: "${cel.bind(v, body.?verdicts.engines.maliciousTotal.orValue(0), v == null ? 0 : int(v))}"
+            engines_total: "${cel.bind(v, body.?verdicts.engines.enginesTotal.orValue(0), v == null ? 0 : int(v))}"
+            found: ${body.?verdicts.overall.hasValue()}
+            malicious: ${body.?verdicts.overall.malicious.orValue(false) == true}
+            score: "${cel.bind(v, body.?verdicts.overall.score.orValue(0), v == null ? 0 : int(v))}"
+            time: "${cel.bind(v, body.?task.time.orValue(''), v == null ? '' : string(v))}"
+            url: "${cel.bind(v, body.?page.url.orValue(''), v == null ? '' : string(v))}"
+        url: https://urlscan.io/api/v1/result/${inputs.uuid.trim().toURLQuery()}/
+authTypes:
+    - APIKey
+authDefaults:
+    apiKeyAuth:
+        header: API-Key
+        param: ""
+        value: <API-Key>

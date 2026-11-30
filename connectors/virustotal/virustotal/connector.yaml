@@ -1,0 +1,313 @@
+apiVersion: v0.0.1
+kind: Connector
+name: Unofficial_VirusTotal
+tags: []
+categories:
+    - Generic
+title: VirusTotal (unofficial)
+description: Looks up the VirusTotal reputation of an IP address, domain, URL or file hash, read only. It never uploads a file or submits a URL. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos or VirusTotal.
+documentation: |
+    # Overview
+    Calls the VirusTotal API v3 to read what VirusTotal already knows about an IP address, a domain, a URL or a file hash: how many engines call it malicious or suspicious, its community reputation and when it was last analysed. It only reads. It never uploads a file, submits a URL for scanning or votes. API guide: https://docs.virustotal.com/reference/overview
+
+    This connector comes from the Unofficial Sophos Fusion XDR and SIEM Library. Sophos and VirusTotal don't make, maintain or support it.
+
+    # Connection
+    | Field | Value |
+    | ----- | ----- |
+    | Authentication | API Key |
+    | Header | `x-apikey` |
+    | Key | Your VirusTotal API key |
+
+    The free public API allows 4 lookups a minute and 500 a day, and VirusTotal's terms keep it out of commercial products and business workflows. A business or MSP needs a premium key.
+
+    # Functions
+    | Function | What it does |
+    | -------- | ------------ |
+    | validate | Looks up one IP address, to test the key |
+    | lookupIp | Reads an IP address report |
+    | lookupDomain | Reads a domain report |
+    | lookupUrl | Reads a URL report, if VirusTotal has analysed that URL before |
+    | lookupFile | Reads a file report by MD5, SHA-1 or SHA-256 hash |
+
+    Each lookup answers found false, not an error, when VirusTotal has no report.
+method: http
+version: 1.0.0
+vendorName: VirusTotal
+vendorProduct: VirusTotal
+actions:
+    - name: validate
+      description: Test the key by looking up one IP address
+      outputs:
+        properties:
+            found:
+                description: True when VirusTotal answered with a report
+                type: boolean
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) && status.code == 429 ? 'VirusTotal rate limit or quota reached (429)' :
+                has(status.code) ? 'VirusTotal API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the VirusTotal API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            found: ${body.?data.id.hasValue()}
+        url: https://www.virustotal.com/api/v3/ip_addresses/192.0.2.1
+    - name: lookupIp
+      description: Read the VirusTotal report for an IP address
+      inputs:
+        properties:
+            ip:
+                description: The IPv4 or IPv6 address
+                title: IP address
+                type: string
+        required:
+            - ip
+        type: object
+      outputs:
+        properties:
+            found:
+                description: True when VirusTotal has a report
+                type: boolean
+            harmless:
+                description: Engines that call it harmless
+                type: integer
+            last_analysis_date:
+                description: When VirusTotal last analysed it, in Unix seconds, or 0
+                type: integer
+            malicious:
+                description: Engines that call it malicious
+                type: integer
+            owner:
+                description: The network owner (as_owner) and country
+                type: string
+            reputation:
+                description: VirusTotal's community reputation score; below 0 is bad
+                type: integer
+            suspicious:
+                description: Engines that call it suspicious
+                type: integer
+            undetected:
+                description: Engines with no opinion
+                type: integer
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && (status.code == 200 || status.code == 404) ? '' :
+                has(status.code) && status.code == 429 ? 'VirusTotal rate limit or quota reached (429)' :
+                has(status.code) ? 'VirusTotal API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the VirusTotal API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            found: ${body.?data.id.hasValue()}
+            harmless: "${cel.bind(v, body.?data.attributes.last_analysis_stats.harmless.orValue(0), v == null ? 0 : int(v))}"
+            last_analysis_date: "${cel.bind(v, body.?data.attributes.last_analysis_date.orValue(0), v == null ? 0 : int(v))}"
+            malicious: "${cel.bind(v, body.?data.attributes.last_analysis_stats.malicious.orValue(0), v == null ? 0 : int(v))}"
+            owner: "${cel.bind(o, body.?data.attributes.as_owner.orValue(''), cel.bind(c, body.?data.attributes.country.orValue(''), (o == null ? '' : string(o)) + (c == null || c == '' ? '' : ', ' + string(c))))}"
+            reputation: "${cel.bind(v, body.?data.attributes.reputation.orValue(0), v == null ? 0 : int(v))}"
+            suspicious: "${cel.bind(v, body.?data.attributes.last_analysis_stats.suspicious.orValue(0), v == null ? 0 : int(v))}"
+            undetected: "${cel.bind(v, body.?data.attributes.last_analysis_stats.undetected.orValue(0), v == null ? 0 : int(v))}"
+        url: https://www.virustotal.com/api/v3/ip_addresses/${inputs.ip.trim().toURLQuery()}
+    - name: lookupDomain
+      description: Read the VirusTotal report for a domain
+      inputs:
+        properties:
+            domain:
+                description: The domain, such as example.com
+                title: Domain
+                type: string
+        required:
+            - domain
+        type: object
+      outputs:
+        properties:
+            categories:
+                description: The categories web filtering vendors give it
+                type: string
+            found:
+                description: True when VirusTotal has a report
+                type: boolean
+            harmless:
+                description: Engines that call it harmless
+                type: integer
+            last_analysis_date:
+                description: When VirusTotal last analysed it, in Unix seconds, or 0
+                type: integer
+            malicious:
+                description: Engines that call it malicious
+                type: integer
+            reputation:
+                description: VirusTotal's community reputation score; below 0 is bad
+                type: integer
+            suspicious:
+                description: Engines that call it suspicious
+                type: integer
+            undetected:
+                description: Engines with no opinion
+                type: integer
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && (status.code == 200 || status.code == 404) ? '' :
+                has(status.code) && status.code == 429 ? 'VirusTotal rate limit or quota reached (429)' :
+                has(status.code) ? 'VirusTotal API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the VirusTotal API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            categories: ${unique(body.?data.attributes.categories.orValue({}).map(k, string(body.data.attributes.categories[k]))).join(', ')}
+            found: ${body.?data.id.hasValue()}
+            harmless: "${cel.bind(v, body.?data.attributes.last_analysis_stats.harmless.orValue(0), v == null ? 0 : int(v))}"
+            last_analysis_date: "${cel.bind(v, body.?data.attributes.last_analysis_date.orValue(0), v == null ? 0 : int(v))}"
+            malicious: "${cel.bind(v, body.?data.attributes.last_analysis_stats.malicious.orValue(0), v == null ? 0 : int(v))}"
+            reputation: "${cel.bind(v, body.?data.attributes.reputation.orValue(0), v == null ? 0 : int(v))}"
+            suspicious: "${cel.bind(v, body.?data.attributes.last_analysis_stats.suspicious.orValue(0), v == null ? 0 : int(v))}"
+            undetected: "${cel.bind(v, body.?data.attributes.last_analysis_stats.undetected.orValue(0), v == null ? 0 : int(v))}"
+        url: https://www.virustotal.com/api/v3/domains/${inputs.domain.trim().lowerAscii().toURLQuery()}
+    - name: lookupUrl
+      description: Read the VirusTotal report for a URL it has analysed before
+      inputs:
+        properties:
+            url:
+                description: The full URL, as it was seen
+                title: URL
+                type: string
+        required:
+            - url
+        type: object
+      outputs:
+        properties:
+            found:
+                description: True when VirusTotal has a report for this exact URL
+                type: boolean
+            harmless:
+                description: Engines that call it harmless
+                type: integer
+            last_analysis_date:
+                description: When VirusTotal last analysed it, in Unix seconds, or 0
+                type: integer
+            malicious:
+                description: Engines that call it malicious
+                type: integer
+            reputation:
+                description: VirusTotal's community reputation score; below 0 is bad
+                type: integer
+            suspicious:
+                description: Engines that call it suspicious
+                type: integer
+            undetected:
+                description: Engines with no opinion
+                type: integer
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && (status.code == 200 || status.code == 404) ? '' :
+                has(status.code) && status.code == 429 ? 'VirusTotal rate limit or quota reached (429)' :
+                has(status.code) ? 'VirusTotal API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the VirusTotal API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            found: ${body.?data.id.hasValue()}
+            harmless: "${cel.bind(v, body.?data.attributes.last_analysis_stats.harmless.orValue(0), v == null ? 0 : int(v))}"
+            last_analysis_date: "${cel.bind(v, body.?data.attributes.last_analysis_date.orValue(0), v == null ? 0 : int(v))}"
+            malicious: "${cel.bind(v, body.?data.attributes.last_analysis_stats.malicious.orValue(0), v == null ? 0 : int(v))}"
+            reputation: "${cel.bind(v, body.?data.attributes.reputation.orValue(0), v == null ? 0 : int(v))}"
+            suspicious: "${cel.bind(v, body.?data.attributes.last_analysis_stats.suspicious.orValue(0), v == null ? 0 : int(v))}"
+            undetected: "${cel.bind(v, body.?data.attributes.last_analysis_stats.undetected.orValue(0), v == null ? 0 : int(v))}"
+        url: https://www.virustotal.com/api/v3/urls/${base64.encode(bytes(inputs.url.trim())).replace('+', '-').replace('/', '_').replace('=', '')}
+    - name: lookupFile
+      description: Read the VirusTotal report for a file hash
+      inputs:
+        properties:
+            hash:
+                description: The file's MD5, SHA-1 or SHA-256 hash
+                title: File hash
+                type: string
+        required:
+            - hash
+        type: object
+      outputs:
+        properties:
+            found:
+                description: True when VirusTotal has a report
+                type: boolean
+            harmless:
+                description: Engines that call it harmless
+                type: integer
+            label:
+                description: VirusTotal's suggested threat label, or empty
+                type: string
+            last_analysis_date:
+                description: When VirusTotal last analysed it, in Unix seconds, or 0
+                type: integer
+            malicious:
+                description: Engines that call it malicious
+                type: integer
+            name:
+                description: The file's most common name
+                type: string
+            reputation:
+                description: VirusTotal's community reputation score; below 0 is bad
+                type: integer
+            suspicious:
+                description: Engines that call it suspicious
+                type: integer
+            undetected:
+                description: Engines with no opinion
+                type: integer
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && (status.code == 200 || status.code == 404) ? '' :
+                has(status.code) && status.code == 429 ? 'VirusTotal rate limit or quota reached (429)' :
+                has(status.code) ? 'VirusTotal API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the VirusTotal API'
+            }
+        headers:
+            - name: Accept
+              value: application/json
+        method: GET
+        outputs:
+            found: ${body.?data.id.hasValue()}
+            harmless: "${cel.bind(v, body.?data.attributes.last_analysis_stats.harmless.orValue(0), v == null ? 0 : int(v))}"
+            label: "${cel.bind(v, body.?data.attributes.popular_threat_classification.suggested_threat_label.orValue(''), v == null ? '' : string(v))}"
+            last_analysis_date: "${cel.bind(v, body.?data.attributes.last_analysis_date.orValue(0), v == null ? 0 : int(v))}"
+            malicious: "${cel.bind(v, body.?data.attributes.last_analysis_stats.malicious.orValue(0), v == null ? 0 : int(v))}"
+            name: "${cel.bind(v, body.?data.attributes.meaningful_name.orValue(''), v == null ? '' : string(v))}"
+            reputation: "${cel.bind(v, body.?data.attributes.reputation.orValue(0), v == null ? 0 : int(v))}"
+            suspicious: "${cel.bind(v, body.?data.attributes.last_analysis_stats.suspicious.orValue(0), v == null ? 0 : int(v))}"
+            undetected: "${cel.bind(v, body.?data.attributes.last_analysis_stats.undetected.orValue(0), v == null ? 0 : int(v))}"
+        url: https://www.virustotal.com/api/v3/files/${inputs.hash.trim().lowerAscii().toURLQuery()}
+authTypes:
+    - APIKey
+authDefaults:
+    apiKeyAuth:
+        header: x-apikey
+        param: ""
+        value: <API-Key>
