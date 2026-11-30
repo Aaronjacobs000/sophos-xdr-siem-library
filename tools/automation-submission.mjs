@@ -114,7 +114,11 @@ const build = {
   mdr_note: () => line(values.mdr_note),
   rollback: () => line(values.rollback),
   tested,
-  connector: () => line(values.connector).replace(/\/+$/, '') || null,
+  // One path, or several separated by commas or spaces, which become a list.
+  connector: () => {
+    const c = line(values.connector).split(/[\s,]+/).map((x) => x.replace(/\/+$/, '')).filter(Boolean);
+    return c.length > 1 ? c : c[0] || null;
+  },
   author: () => author,
   docs: () => list(values.docs),
   summary: () => line(values.summary),

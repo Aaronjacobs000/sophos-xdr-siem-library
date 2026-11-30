@@ -24,7 +24,7 @@ import { loadLibrary, loadEntryFromDir, listBridges } from './lib/fs-library.mjs
 import { reviewReasons } from './lib/merge-rules.mjs';
 import { validateEntry, vendorNames } from '../studio/core/library.js';
 import { loadAutomation, loadAllowedHosts, connectorMap, ALLOWED_HOSTS } from './lib/fs-automation.mjs';
-import { validateAutomation, checkAllowedHosts } from './lib/automation.mjs';
+import { validateAutomation, checkAllowedHosts, connectorPaths } from './lib/automation.mjs';
 import { loadRules, loadCoverage } from './lib/fs-rules.mjs';
 import { validateRuleEntry, crossLibraryProblems, COVERAGE } from './lib/rules.mjs';
 
@@ -79,7 +79,7 @@ if (changedFile) {
     else if (!report.entries.some((e) => e.id === id)) report.entries.push({ id, status: 'deleted', ok: true, problems: [] });
   }
   // A changed connector checks again the playbooks that call it.
-  for (const pb of automation.playbooks) if (pb.meta && typeof pb.meta.connector === 'string' && autoIds.has(pb.meta.connector)) autoIds.add(`playbooks/${pb.id}`);
+  for (const pb of automation.playbooks) if (connectorPaths(pb.meta).some((c) => autoIds.has(c))) autoIds.add(`playbooks/${pb.id}`);
   autoTargets = autoTargets.filter((e) => autoIds.has(`${e.folder}/${e.id}`));
   // Rule entries: rules/<vendor>/<name>/<file>, and the coverage snapshot.
   const ruleIds = new Set();

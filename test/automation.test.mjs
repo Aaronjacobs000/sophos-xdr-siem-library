@@ -363,6 +363,27 @@ test('checks: dependencies match the entry\'s own connector, its functions and t
   assert.ok(has(check(playbookEntry({ yaml: TEMPLATE.replace('        - name: wait\n', '        - name: other\n          exec: Taegis.CaseWorkNote\n        - name: wait\n') })), 'dependency', /isn't in playbooks/));
 });
 
+test('checks: a playbook can need several library connectors, each listed at its version and called only for functions it has', () => {
+  // A second connector, Acme_Gadget, beside Acme_Widget.
+  const gadget = connectorEntry({ yaml: CONNECTOR.replace('name: Acme_Widget\n', 'name: Acme_Gadget\n'), meta: { product: 'Acme Gadget', title: 'Acme Gadget (unofficial)' } });
+  gadget.id = 'acme/acme-gadget';
+  const both = (entry) => validateAutomation(entry, { allowedHosts: HOSTS, connectors: new Map([
+    ['acme/acme-widget', connectorInfo(connectorEntry(), { allowedHosts: HOSTS })], ['acme/acme-gadget', connectorInfo(gadget, { allowedHosts: HOSTS })]]) });
+  const yaml = TEMPLATE.replace('    - Acme_Widget:1.2.0\n', '    - Acme_Widget:1.2.0\n    - Acme_Gadget:1.2.0\n')
+    .replace('        - name: wait\n', '        - name: gadget\n          action: Acme_Gadget.getWidget\n          optional: true\n          inputs:\n            id: setup.variables.id\n        - name: wait\n');
+  const paths = ['connectors/acme/acme-widget', 'connectors/acme/acme-gadget'];
+  assert.deepEqual(errors(both(playbookEntry({ yaml, meta: { connector: paths } }))), []);
+  // Each one named in meta.json must be listed, at its version.
+  assert.ok(has(both(playbookEntry({ yaml: yaml.replace('    - Acme_Gadget:1.2.0\n', ''), meta: { connector: paths } })), 'connector', /Acme_Gadget:1\.2\.0, the connector in connectors\/acme\/acme-gadget/));
+  assert.ok(has(both(playbookEntry({ yaml: yaml.replace('Acme_Gadget:1.2.0', 'Acme_Gadget:1.1.0'), meta: { connector: paths } })), 'connector', /acme-gadget is version 1\.2\.0/));
+  // A library connector the template lists but meta.json doesn't name is refused, and so is a function it lacks.
+  assert.ok(has(both(playbookEntry({ yaml, meta: { connector: paths[0] } })), 'connector', /Acme_Gadget is neither/));
+  assert.ok(has(both(playbookEntry({ yaml: yaml.replace('Acme_Gadget.getWidget', 'Acme_Gadget.getThing'), meta: { connector: paths } })), 'dependency', /Acme_Gadget has no function getThing/));
+  // The list holds two or more different paths; one path stays a string.
+  for (const bad of [[paths[0]], [paths[0], paths[0]], [paths[0], 'acme-gadget'], []]) assert.ok(has(both(playbookEntry({ yaml, meta: { connector: bad } })), 'meta', /list of two or more different paths/), JSON.stringify(bad));
+  assert.ok(has(both(playbookEntry({ yaml, meta: { connector: [paths[0], 'connectors/acme/missing'] } })), 'connector', /connectors\/acme\/missing, which isn't in the library/));
+});
+
 test('checks: expressions parse and read only tasks, inputs, TDR and tenant; a bare word must be quoted to be text', () => {
   const plain = check(playbookEntry({ yaml: TEMPLATE.replace("state: 'started'", 'state: started') }));
   assert.ok(has(plain, 'reference', /started is not a task.*single-quote it: 'started'/));
