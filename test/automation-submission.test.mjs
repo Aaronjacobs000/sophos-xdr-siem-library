@@ -284,6 +284,14 @@ test('automation submission tool: empty optional fields leave notes and README.m
   assert.deepEqual(meta.docs, ['https://example.com/a', 'https://example.com/b']);
 });
 
+test('automation submission tool: several library connectors, separated by commas, become a list; one stays a path', async () => {
+  const pb = valuesOf(library.playbooks[0]);
+  const two = await submit('playbook', await issueBody('playbook', { ...pb, connector: 'connectors/acme/acme-widget/, connectors/acme/acme-gadget' }));
+  assert.deepEqual(JSON.parse(two.files['meta.json']).connector, ['connectors/acme/acme-widget', 'connectors/acme/acme-gadget']);
+  const one = await submit('playbook', await issueBody('playbook', { ...pb, connector: 'connectors/acme/acme-widget/' }));
+  assert.equal(JSON.parse(one.files['meta.json']).connector, 'connectors/acme/acme-widget');
+});
+
 test('automation submission tool: a resubmission keeps the entry\'s example.png, and an emptied field removes its file', async () => {
   const e = library.playbooks.find((x) => x.files.some((f) => f.path === 'README.md')) || library.playbooks[0];
   const at = (root) => path.join(root, e.folder, ...e.id.split('/'));

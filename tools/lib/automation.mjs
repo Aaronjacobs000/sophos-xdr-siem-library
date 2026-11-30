@@ -29,6 +29,12 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 export const CONNECTOR_FILES = ['connector.yaml', 'meta.json', 'README.md'];
 const REQUIRED = { playbook: ['template.yaml', 'meta.json', 'SETUP.md'], connector: ['connector.yaml', 'meta.json', 'README.md'] };
 export const CONNECTOR_PATH = /^connectors\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// The library connectors a playbook's meta.json names: none, one path, or a list of paths.
+export function connectorPaths(meta) {
+  const c = meta && typeof meta === 'object' ? meta.connector : null;
+  if (typeof c === 'string') return [c];
+  return Array.isArray(c) ? c.filter((x) => typeof x === 'string') : [];
+}
 
 // Functions of Sophos-managed connectors that library entries call, with the tier of what they do.
 // Any other Sophos-managed function, interface or playbook counts as a reversible action, so an
@@ -41,6 +47,8 @@ export const KNOWN_TIERS = {
   'Taegis.Case.queryCustom': 'lookup',
   // Renders a case event as text and returns it; it writes nothing.
   'Taegis.CaseWorkNote': 'lookup',
+  // Sophos's sub-playbook that reads a case's detections; it writes nothing.
+  'Taegis.GetCaseDetections': 'lookup',
   // An interface: posts a message through the chat playbooks (Teams, Slack, Google Chat) chosen for it
   // when the playbook is configured.
   'Taegis.SendNotificationMessage': 'notify',
@@ -230,7 +238,11 @@ function checkPlaybookMeta(r, meta) {
   text('rollback', 800);
   if (!Array.isArray(meta.connections) || !meta.connections.length || meta.connections.some((c) => typeof c !== 'string' || !c.trim() || c.length > 200)) err('connections must list each connection the playbook needs, as text');
   if (!TIERS.includes(meta.risk_tier)) err(`risk_tier must be one of: ${TIERS.join(', ')}`);
-  if (meta.connector !== null && !(typeof meta.connector === 'string' && CONNECTOR_PATH.test(meta.connector))) err('connector must be null or the path of the library connector the playbook needs, such as "connectors/sophos/sophos-mobile"');
+  const paths = connectorPaths(meta);
+  const okPath = (c) => typeof c === 'string' && CONNECTOR_PATH.test(c);
+  if (meta.connector !== null && !(okPath(meta.connector) || (Array.isArray(meta.connector) && meta.connector.length > 1 && meta.connector.every(okPath) && new Set(paths).size === paths.length))) {
+    err('connector must be null, the path of the library connector the playbook needs, such as "connectors/sophos/sophos-mobile", or a list of two or more different paths when it needs several');
+  }
   const known = ['title', 'vendor', 'product', 'use_case', 'trigger', 'connections', 'requires', 'license', 'risk_tier', 'mdr_note', 'rollback', 'tested', 'connector', 'author', 'docs', 'summary', 'notes'];
   for (const k of Object.keys(meta)) if (!known.includes(k)) err(`"${k}" is not a playbook meta.json field`);
 }
@@ -421,17 +433,21 @@ export function checkTemplateYaml(r, root, meta, opts = {}) {
       deps[k].set(refName(item.text), item);
     }
   }
-  const own = opts.connector || null;
-  if (meta && meta.connector) {
-    if (!own) r.error('connector', `meta.json names ${meta.connector}, which isn't in the library`, null, 'meta.json');
-    else if (own.name && own.version) {
-      const ref = deps.connectors && deps.connectors.get(own.name);
-      if (!ref) r.error('connector', `connectors must list ${own.name}:${own.version}, the connector in ${meta.connector}`, get(root, 'connectors') ? get(root, 'connectors').line : root.line, name);
-      else if (ref.text !== `${own.name}:${own.version}`) r.error('connector', `connectors lists ${ref.text}, but ${meta.connector} is version ${own.version}`, ref.line, name);
-    }
+  // The entry's own library connectors, by connector name. opts.connectors maps each meta.json path to its
+  // parsed connector, or null when the library doesn't have it; opts.connector is the single-connector form.
+  const ownBy = new Map();
+  const given = opts.connectors || (opts.connector ? new Map([[connectorPaths(meta)[0] || '', opts.connector]]) : new Map());
+  for (const p of connectorPaths(meta)) {
+    const own = given.get(p) || null;
+    if (!own) { r.error('connector', `meta.json names ${p}, which isn't in the library`, null, 'meta.json'); continue; }
+    if (!own.name || !own.version) continue;
+    ownBy.set(own.name, own);
+    const ref = deps.connectors && deps.connectors.get(own.name);
+    if (!ref) r.error('connector', `connectors must list ${own.name}:${own.version}, the connector in ${p}`, get(root, 'connectors') ? get(root, 'connectors').line : root.line, name);
+    else if (ref.text !== `${own.name}:${own.version}`) r.error('connector', `connectors lists ${ref.text}, but ${p} is version ${own.version}`, ref.line, name);
   }
   for (const [n, item] of deps.connectors || []) {
-    if (!n.startsWith('Taegis.') && !(own && n === own.name)) r.error('connector', `${n} is neither a Sophos-managed connector nor this entry's own; name it in meta.json "connector"`, item.line, name);
+    if (!n.startsWith('Taegis.') && !ownBy.has(n)) r.error('connector', `${n} is neither a Sophos-managed connector nor this entry's own; name it in meta.json "connector"`, item.line, name);
   }
 
   const dsl = get(root, 'dsl');
@@ -486,7 +502,8 @@ export function checkTemplateYaml(r, root, meta, opts = {}) {
       const s = splitAction(action);
       if (!s) { r.error('task', `${n}: action ${action} must be Connector.function`, get(t, 'action').line, name); continue; }
       if (!deps.connectors || !deps.connectors.has(s.connector)) r.error('dependency', `${n}: ${s.connector} isn't in connectors`, get(t, 'action').line, name);
-      if (own && s.connector === own.name && own.functions && !own.functions.has(s.fn)) r.error('dependency', `${n}: ${own.name} has no function ${s.fn}`, get(t, 'action').line, name);
+      const own = ownBy.get(s.connector);
+      if (own && own.functions && !own.functions.has(s.fn)) r.error('dependency', `${n}: ${own.name} has no function ${s.fn}`, get(t, 'action').line, name);
       called.push({ task: n, kind: 'action', id: action, connector: s.connector, fn: s.fn, line: get(t, 'action').line });
     }
     for (const [k, dep] of [['exec', 'playbooks'], ['call', 'interfaces']]) {
@@ -633,14 +650,15 @@ export function checkTemplateYaml(r, root, meta, opts = {}) {
     const why = [];
     for (const c of called) {
       let tier;
-      if (c.kind === 'action' && own && c.connector === own.name) tier = own.tiers[c.fn];
+      const own = c.kind === 'action' ? ownBy.get(c.connector) : null;
+      if (own) tier = own.tiers[c.fn];
       else tier = KNOWN_TIERS[c.id];
       if (c.kind === 'action' && ANY_ADDRESS.has(c.connector)) {
         r.warn('review', `${c.task}: ${c.id} sends data to an address set in the connection. Review what it sends.`, c.line, name);
         tier = tier || 'notify';
       }
       if (c.kind === 'action' && WIPE.test(c.fn)) r.error('wipe', `${c.task}: ${c.id} wipes or resets a device. The library refuses wipe-type actions for now: there is no undo.`, c.line, name);
-      if (c.kind === 'action' && own && c.connector === own.name && own.functions && own.functions.get(c.fn) && own.functions.get(c.fn).paths.some((p) => WIPE.test(p))) r.error('wipe', `${c.task}: ${c.id} calls a wipe endpoint. The library refuses wipe-type actions for now.`, c.line, name);
+      if (own && own.functions && own.functions.get(c.fn) && own.functions.get(c.fn).paths.some((p) => WIPE.test(p))) r.error('wipe', `${c.task}: ${c.id} calls a wipe endpoint. The library refuses wipe-type actions for now.`, c.line, name);
       tier = tier || 'reversible action';
       if (rank(tier) > rank(least)) least = tier;
       if (rank(tier) > rank('notify')) why.push(`${c.id} (${tier})`);
@@ -692,12 +710,8 @@ export function validateAutomation(entry, opts = {}) {
       yamlSecrets(r, root, yamlName);
       if (kind === 'connector') parsed = checkConnectorYaml(r, root, meta, { allowedHosts: opts.allowedHosts, vendor: vendorSlug });
       else {
-        let connector = null;
-        if (meta && typeof meta.connector === 'string' && opts.connectors) {
-          const c = opts.connectors.get(meta.connector.replace(/^connectors\//, ''));
-          if (c) connector = c;
-        }
-        checkTemplateYaml(r, root, meta, { connector, allowedHosts: opts.allowedHosts });
+        const connectors = new Map(connectorPaths(meta).map((p) => [p, (opts.connectors && opts.connectors.get(p.replace(/^connectors\//, ''))) || null]));
+        checkTemplateYaml(r, root, meta, { connectors, allowedHosts: opts.allowedHosts });
       }
     }
   }

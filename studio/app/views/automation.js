@@ -143,7 +143,8 @@ function drawPlaybook(root, e) {
   root.append(h('div', { class: 'libhead' }, h('div', {}, h('span', { class: 'sub', text: `${m.vendor} · ${m.product}` }), h('h1', { text: m.title })),
     h('div', { class: 'actions' }, tierPill(m.risk_tier), testedPill(m.tested), starSlot(`playbooks/${e.id}`, m.title))));
   root.append(readFirst('playbooks'));
-  const connector = m.connector ? (state.library.connectors || []).find((c) => `connectors/${c.id}` === m.connector) : null;
+  const needs = typeof m.connector === 'string' ? [m.connector] : Array.isArray(m.connector) ? m.connector.filter((c) => typeof c === 'string') : [];
+  const libLink = (p) => { const c = (state.library.connectors || []).find((x) => `connectors/${x.id}` === p); return c ? h('a', { href: `#/${p}`, text: c.meta.title }) : p; };
   const grid = h('div', { class: 'grid g-entry' });
   root.append(grid);
   const left = h('section', { class: 'panel' }, h('h2', { text: 'About this playbook' }), summaryView(m), kv([
@@ -151,7 +152,7 @@ function drawPlaybook(root, e) {
     ['Risk tier', h('span', {}, tierPill(m.risk_tier), ' ', TIERS[m.risk_tier] || '')],
     ['Trigger to set', m.trigger],
     ['Connections', Array.isArray(m.connections) ? h('ul', { class: 'plain' }, ...m.connections.map((c) => h('li', { text: c }))) : null],
-    ['Library connector', m.connector ? (connector ? h('a', { href: `#/${m.connector}`, text: connector.meta.title }) : m.connector) : 'None'],
+    [needs.length > 1 ? 'Library connectors' : 'Library connector', needs.length ? h('span', {}, ...needs.flatMap((p, i) => [i ? ', ' : '', libLink(p)])) : 'None'],
     ['Requires', m.requires],
     ['MDR', m.mdr_note],
     ['Rollback', m.rollback],
@@ -163,7 +164,8 @@ function drawPlaybook(root, e) {
   if (typeof m.notes === 'string' && m.notes.trim()) left.append(notesView(m.notes));
   left.append(h('p', { class: 'sub' }, ext(githubUrl(`/tree/main/playbooks/${e.id}`), 'View the files on GitHub')));
   const right = h('section', { class: 'panel' }, h('h2', { text: 'Import it' }), steps([
-    m.connector ? 'Import the library connector it needs under Security Operations > Automations > Connectors > Connector Library > Import, then add a connection to it.' : 'Check you have a connection for each connector it lists.',
+    needs.length > 1 ? 'Import the library connectors it needs under Security Operations > Automations > Connectors > Connector Library > Import, then add a connection to each.'
+      : needs.length ? 'Import the library connector it needs under Security Operations > Automations > Connectors > Connector Library > Import, then add a connection to it.' : 'Check you have a connection for each connector it lists.',
     'Download template.yaml below and import it under Security Operations > Automations > Playbooks > Templates > Import.',
     'Choose Use this Template, set it up as the steps below say, and leave the playbook off.',
     /^\s*dry_run:/m.test(e.texts['template.yaml'] || '')
@@ -184,7 +186,7 @@ function drawConnector(root, e) {
   root.append(readFirst('connectors'));
   const fns = h('table', { class: 'rec fntable' });
   for (const [f, t] of Object.entries(m.functions || {})) fns.append(h('tr', {}, h('td', { text: f }), h('td', {}, tierPill(t))));
-  const usedBy = (state.library.playbooks || []).filter((p) => p.meta.connector === `connectors/${e.id}`);
+  const usedBy = (state.library.playbooks || []).filter((p) => p.meta.connector === `connectors/${e.id}` || (Array.isArray(p.meta.connector) && p.meta.connector.includes(`connectors/${e.id}`)));
   const grid = h('div', { class: 'grid g-entry' });
   root.append(grid);
   const left = h('section', { class: 'panel' }, h('h2', { text: 'About this connector' }), summaryView(m), kv([
