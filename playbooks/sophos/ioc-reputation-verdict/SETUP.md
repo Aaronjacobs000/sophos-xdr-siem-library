@@ -21,7 +21,7 @@ Under Security Operations > Automations > Playbooks > Templates, choose Import a
 
 ## 3a. For another playbook
 
-Nothing more to do here. A playbook that runs this one lists it under its template's playbooks and needs the same six connections in its own configured playbook. It passes **Indicators**, and optionally **Case ID** and **Playbook settings**, and reads the outputs:
+Nothing more to do here. A playbook that runs this one, such as [Auto-block network IOCs](../auto-block-network-iocs/), lists it under its template's playbooks and needs the same six connections in its own configured playbook. It passes **Indicators**, and optionally **Case ID** and **Playbook settings**, and reads the outputs:
 
 | Output | What it holds |
 | --- | --- |

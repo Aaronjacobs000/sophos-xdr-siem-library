@@ -35,3 +35,7 @@ Checked 2026-11-30 22:44 UTC with virustotal, abuseipdb, greynoise, urlscan.
 - 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f (file hash): malicious. VirusTotal: 65 of 68 engines malicious, virus.eicar/test.
 - example.com (domain): clean. VirusTotal: 0 of 92 engines malicious; urlscan.io: newest scan 2026-11-30 not malicious.
 ```
+
+## Other playbooks
+
+[Auto-block network IOCs](../auto-block-network-iocs/) runs it and, by default, blocks only what comes out malicious.

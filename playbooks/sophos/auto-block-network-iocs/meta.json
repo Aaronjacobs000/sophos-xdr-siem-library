@@ -1,0 +1,38 @@
+{
+  "title": "Auto-block network IOCs",
+  "vendor": "Sophos",
+  "product": "Sophos Fusion",
+  "use_case": "On a High or Critical detection naming a command-and-control IP address, domain or URL, check its reputation and an allowlist, block it on every connected firewall or web service, comment on the case, and unblock it after a set number of hours unless an analyst keeps it.",
+  "trigger": "Platform Events, source Alert2 (detections), event create, with the Only When filter in SETUP.md. Or User Initiated, a Response Action on Case, to run it by hand from a case.",
+  "connections": [
+    "Unofficial_VirusTotal 1.0.0, Unofficial_AbuseIPDB 1.0.0, Unofficial_GreyNoise 1.0.0 and Unofficial_Urlscan 1.0.0, through IOC reputation verdict: one connection each",
+    "Taegis.Case 1.0.5 and Taegis.Alert 1.3.6, the case and detection connectors Sophos manages",
+    "The Block IP, Block Domain, Block URL, UnBlock IP, UnBlock Domain and UnBlock URL interfaces, each set to Sophos's implementation for your firewall or web service and its connection"
+  ],
+  "requires": "IOC reputation verdict and its connectors, a firewall or web service Sophos Fusion can block on (Sophos Firewall in Sophos Central needs no credential), and Sophos Fusion playbooks under Security Operations > Automations",
+  "license": "MIT",
+  "risk_tier": "reversible action",
+  "mdr_note": "Sophos MDR doesn't run or watch this playbook, and Sophos MDR may block the same IOCs through its own threat feed. A run from a case acts only on self-managed cases unless you turn on Include Sophos-managed cases. The detection trigger doesn't check who works the detection, so agree it with the Sophos MDR team first.",
+  "rollback": "The playbook unblocks after Unblock after unless an analyst keeps the block. To undo sooner, unblock by hand in each product or run Sophos Fusion's UnBlock IP, UnBlock Domain or UnBlock URL response action; the case comment names every IOC and where it was blocked.",
+  "tested": {
+    "validated": "2026-12-01",
+    "tenant": {
+      "date": "2026-12-01",
+      "region": "us01"
+    }
+  },
+  "connector": [
+    "connectors/virustotal/virustotal",
+    "connectors/abuseipdb/abuseipdb",
+    "connectors/greynoise/greynoise",
+    "connectors/urlscan-io/urlscan-io"
+  ],
+  "author": "Aaronjacobs000",
+  "docs": [
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Automations/Playbooks/",
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Automations/SupportedAutomations/",
+    "https://learn.microsoft.com/en-us/defender-endpoint/api/post-ti-indicator"
+  ],
+  "summary": "This playbook blocks the command-and-control IP addresses, domains and URLs a High or Critical detection names, after IOC reputation verdict calls them malicious, on every firewall and web service bound to Sophos Fusion's Block IP, Block Domain and Block URL interfaces. It comments on the case and unblocks them after the hours you set, unless an analyst comments keep block on the case. It needs IOC reputation verdict and its connectors, and a product to block on; dry run is on.",
+  "notes": "Setup:\n- It runs IOC reputation verdict, so it needs that template and the four reputation connections, and Sophos Fusion wants all six block and unblock interfaces bound.\n- Bind Sophos Firewall only where the tenant has Sophos Firewalls in Sophos Central. With none, Sophos's implementation fails with \"no such key\" and the call waits about 7 minutes before it returns.\n- For Microsoft Defender for Endpoint, give the app Ti.ReadWrite.All and Machine.Read.All, or Sophos's implementation waits about 7 minutes and ignores the connection's settings.\n\nHow it works:\n- It blocks only verdicts that pass Block on, never private, reserved, internal or allowlisted values or anything a source calls known good, and none when more than Max blocks per run qualify.\n- The run waits Unblock after hours, 23 at most, as Sophos's own Isolate Host Automated Action does, then reads the case comments. A comment with keep block and the block ID keeps it; otherwise it unblocks what it blocked and comments.\n\nTesting:\n- On 2026-12-01 the dsl passed playbookValidateDSLV2 with no errors or warnings in us01 and eu02.\n- In us01 renamed copies ran on alert-shaped detections against a lab Microsoft Defender for Endpoint: they blocked an IP address, a domain and a URL and unblocked them when the 1 hour window ended, a keep block comment on the case kept another block, and a run with Sophos Firewall also bound blocked in Defender after Sophos's implementation failed. In eu02 a real platform event, a case update, ran it from the case and blocked and later unblocked two IP addresses.\n- Dry runs held the default malicious-only rule, the allowlist, Max blocks per run and Minimum severity. Test IOCs were documentation addresses and example.com names; every block was removed and read back gone, and no run log held a key.\n\nKnown gaps:\n- No real detection or firewall: the detection runs used alert-shaped inputs, and neither test tenant has a Sophos Firewall, so Sophos Firewall was only seen failing. Its blocks on a tenant with firewalls come from that tenant's own Block IP history, not this playbook.\n- Unblock windows over 1 hour weren't run, and two runs on the same IOC each unblock it when their own window ends."
+}

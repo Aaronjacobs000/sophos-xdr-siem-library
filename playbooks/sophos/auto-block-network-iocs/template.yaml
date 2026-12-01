@@ -1,0 +1,528 @@
+apiVersion: v0.0.1
+kind: Playbook
+name: Unofficial_Auto_Block_Network_IOCs
+version: 1.0.0
+title: Auto-block network IOCs (unofficial)
+description: On a High or Critical detection, or by hand from a case, checks the IP addresses, domains and URLs it names with IOC reputation verdict, blocks the malicious ones on every firewall and web service bound to Sophos Fusion's Block IP, Block Domain and Block URL interfaces, comments on the case and unblocks them after the hours you set unless an analyst keeps the block. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
+documentation: |
+    # Overview
+    Runs on a detection at or above Minimum severity, or by hand from a case on the case's detections at or above Minimum severity. In order, it:
+
+    1. Collects the IP addresses, domains and URLs the detections name.
+    2. Runs IOC reputation verdict on them (VirusTotal, AbuseIPDB, GreyNoise and urlscan.io).
+    3. Blocks each one whose verdict passes Block on and that isn't on the allowlist, through the Block IP, Block Domain and Block URL interfaces: Sophos Firewall (a threat feed indicator on every Sophos Firewall managed in Sophos Central, no credential) and whatever else you bind, such as Fortinet FortiGate, Check Point, Cisco Meraki, Palo Alto Networks, Zscaler, Cloudflare or Microsoft Defender for Endpoint.
+    4. Comments on the case: what it blocked where, the evidence, when the block ends and how to keep it.
+    5. Waits Unblock after hours (1 to 23), then unblocks everything it blocked unless someone has commented keep block and the block ID on the case.
+
+    Sophos doesn't make, maintain or support this playbook.
+
+    # Safety
+    - Dry run is on until you turn it off. It records what it would block and changes nothing.
+    - Only malicious verdicts are blocked by default. Private, reserved and internal addresses and names, and anything on the allowlist, are never blocked.
+    - A run with more blockable IOCs than Max blocks per run (3) blocks none.
+    - Each run unblocks only what it blocked.
+changeNotes: First version
+tags:
+    - Category:Network
+    - Type:Response
+connectorCategories:
+    - Generic
+connectors:
+    - Unofficial_VirusTotal:1.0.0
+    - Unofficial_AbuseIPDB:1.0.0
+    - Unofficial_GreyNoise:1.0.0
+    - Unofficial_Urlscan:1.0.0
+    - Taegis.Case:1.0.5
+    - Taegis.Alert:1.3.6
+playbooks:
+    - Unofficial_IOC_Reputation_Verdict:1.0.0
+    - Taegis.GetCaseDetections:1.0.0
+interfaces:
+    - Taegis.BlockIP:1.1.0
+    - Taegis.UnBlockIP:1.1.0
+    - Taegis.BlockDomain:1.1.0
+    - Taegis.UnBlockDomain:1.1.0
+    - Taegis.BlockURL:1.0.0
+    - Taegis.UnBlockURL:1.0.1
+triggerHints:
+    - isProactiveResponse: false
+      type: platform
+      config:
+        events:
+            - create
+        source: alert2
+        filter: "detectionSeverityNice(inputs) in ['High', 'Critical']"
+    - isProactiveResponse: false
+      type: actions
+      config:
+        category: response
+        context: case
+        name: Auto-block network IOCs (unofficial)
+inputs:
+    properties:
+        configuration:
+            properties:
+                abuse_malicious:
+                    default: 75
+                    description: Passed to IOC reputation verdict. An AbuseIPDB score at or above this is malicious.
+                    title: Malicious abuse score
+                    type: integer
+                allowlist:
+                    description: IP addresses, domains (with their subdomains) and URL prefixes never to block or look up, such as your own domains, partners and cloud services you rely on
+                    items:
+                        type: string
+                    title: Allowlist
+                    type: array
+                block_on:
+                    default: malicious
+                    description: The verdicts that get blocked
+                    enum:
+                        - malicious
+                        - malicious or suspicious
+                        - any verdict
+                    title: Block on
+                    type: string
+                block_types:
+                    default:
+                        - ip
+                        - domain
+                        - url
+                    description: What to block. Each type needs its interface bound to a product that can block it.
+                    items:
+                        enum:
+                            - ip
+                            - domain
+                            - url
+                        type: string
+                    title: Block types
+                    type: array
+                case_wait_seconds:
+                    default: 60
+                    description: Detection trigger only. Seconds to wait, after blocking, for the detection's case. 0 to 300.
+                    title: Seconds to wait for the case
+                    type: integer
+                dry_run:
+                    default: true
+                    description: When on, the playbook only records what it would block
+                    title: Dry run
+                    type: boolean
+                include_sophos_managed:
+                    default: false
+                    description: Also act on cases Sophos MDR manages, in a run from a case
+                    title: Include Sophos-managed cases
+                    type: boolean
+                lookup_pause:
+                    default: 0
+                    description: Passed to IOC reputation verdict. Seconds to wait after each lookup; 15 with a free VirusTotal key.
+                    title: Pause between lookups
+                    type: integer
+                max_blocks:
+                    default: 3
+                    description: A run with more IOCs to block than this blocks none
+                    title: Max blocks per run
+                    type: integer
+                min_severity:
+                    default: High
+                    description: The lowest detection severity the playbook acts on
+                    enum:
+                        - High
+                        - Critical
+                    title: Minimum severity
+                    type: string
+                sources:
+                    default:
+                        - virustotal
+                        - abuseipdb
+                        - greynoise
+                        - urlscan
+                    description: Passed to IOC reputation verdict. The reputation sources to ask.
+                    items:
+                        enum:
+                            - virustotal
+                            - abuseipdb
+                            - greynoise
+                            - urlscan
+                        type: string
+                    title: Sources
+                    type: array
+                unblock_after:
+                    default: "12"
+                    description: Unblock after this many hours unless an analyst keeps the block. Sophos Fusion's own Isolate Host Automated Action stops at 23 hours, so this does too.
+                    oneOf:
+                        - const: "off"
+                          title: Never, keep the block
+                        - const: "1"
+                          title: 1 hour
+                        - const: "2"
+                          title: 2 hours
+                        - const: "4"
+                          title: 4 hours
+                        - const: "6"
+                          title: 6 hours
+                        - const: "8"
+                          title: 8 hours
+                        - const: "12"
+                          title: 12 hours
+                        - const: "18"
+                          title: 18 hours
+                        - const: "23"
+                          title: 23 hours
+                    title: Unblock after
+                    type: string
+                vt_malicious:
+                    default: 3
+                    description: Passed to IOC reputation verdict. This many VirusTotal engines calling it malicious makes it malicious.
+                    title: Malicious engines
+                    type: integer
+            title: Playbook settings
+            type: object
+    type: object
+outputs:
+    properties:
+        block_id:
+            description: The ID that keeps the block, in a keep block comment on the case
+            type: string
+        blocked:
+            description: Each IOC blocked, with where it was blocked and where it failed
+            type: array
+        case_id:
+            description: The case the run recorded on, or empty
+            type: string
+        kept:
+            description: True when an analyst kept the block
+            type: boolean
+        status:
+            description: SUCCESS, PARTIAL when a block or unblock failed somewhere, or FAIL when nothing it tried worked
+            type: string
+        unblocked:
+            description: Each IOC unblocked at the end of the window
+            type: array
+        verdicts:
+            description: IOC reputation verdict's results for every IOC the detections named
+            type: array
+    type: object
+dsl:
+    name: Unofficial_Auto_Block_Network_IOCs
+    description: Blocks the malicious network IOCs a detection or case names, and unblocks them after a set time unless an analyst keeps the block.
+    outcomeStatus: finish.variables.status
+    outcomeMessage: finish.variables.message
+    outputs:
+        block_id: plan.variables.id
+        blocked: blocked.variables.list
+        case_id: target.variables.case_id
+        kept: keep.variables.kept
+        status: finish.variables.status
+        unblocked: unblocked.variables.list
+        verdicts: judged.variables.results
+    tasks:
+        # The settings, and whether a case or a detection started the run.
+        - name: setup
+          let:
+            dry_run: "inputs.?configuration.dry_run.orValue(true) != false"
+            severities: "inputs.?configuration.min_severity.orValue('High') == 'Critical' ? ['Critical'] : ['High', 'Critical']"
+            types: "cel.bind(t, inputs.?configuration.block_types.orValue(['ip', 'domain', 'url']), t == null ? ['ip', 'domain', 'url'] : t).map(x, string(x).trim().lowerAscii())"
+            block_on: "cel.bind(b, inputs.?configuration.block_on.orValue('malicious'), b == null || !(string(b) in ['malicious', 'malicious or suspicious', 'any verdict']) ? 'malicious' : string(b))"
+            allow: "cel.bind(l, inputs.?configuration.allowlist.orValue([]), l == null ? [] : l).map(a, string(a).trim().lowerAscii()).filter(a, a != '')"
+            cap: "cel.bind(n, int(inputs.?configuration.max_blocks.orValue(3)), n < 1 ? 1 : n > 20 ? 20 : n)"
+            hours: "cel.bind(h, string(inputs.?configuration.unblock_after.orValue('12')), h == 'off' || (h.matches('^[0-9]{1,2}$') && int(h) >= 1 && int(h) <= 23) ? h : '12')"
+            sophos_managed: "inputs.?configuration.include_sophos_managed.orValue(false) == true"
+            wait: "cel.bind(n, int(inputs.?configuration.case_wait_seconds.orValue(60)), n < 0 ? 0 : n > 300 ? 300 : n)"
+            source: "type(caseId(inputs)) == type('') && caseId(inputs) != '' ? 'case' : has(inputs, 'alert2') ? 'detection' : ''"
+            case_id: "type(caseId(inputs)) == type('') ? caseId(inputs) : ''"
+            tenant_id: "type(caseTenantId(inputs)) == type('') && caseTenantId(inputs) != '' ? caseTenantId(inputs) : type(detectionTenantId(inputs)) == type('') && detectionTenantId(inputs) != '' ? detectionTenantId(inputs) : string(TDR.tenant)"
+            detection: "has(inputs, 'alert2') ? inputs.alert2 : {}"
+            started: "string(now()).substring(11, 19)"
+        # What IOC reputation verdict gets: the reputation settings, with the allowlist as Never look up and no case writes of its own.
+        - name: rep_settings
+          let:
+            configuration: >-
+                {'sources': cel.bind(s, inputs.?configuration.sources.orValue(['virustotal', 'abuseipdb', 'greynoise', 'urlscan']), s == null ? ['virustotal', 'abuseipdb', 'greynoise', 'urlscan'] : s),
+                 'vt_malicious': cel.bind(n, inputs.?configuration.vt_malicious.orValue(3), n == null ? 3 : int(n)),
+                 'abuse_malicious': cel.bind(n, inputs.?configuration.abuse_malicious.orValue(75), n == null ? 75 : int(n)),
+                 'lookup_pause': cel.bind(n, inputs.?configuration.lookup_pause.orValue(0), n == null ? 0 : int(n)),
+                 'never_look_up': setup.variables.allow, 'max_indicators': 25, 'comment': false, 'key_findings': false}
+        - name: fetch_case
+          condition: "setup.variables.source == 'case'"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id shortId managedBy primaryStatus { isClosed }'
+        - name: check
+          let:
+            stop: >-
+                setup.variables.source == '' ? 'The playbook ran without a case or a detection, so it did nothing.' :
+                setup.variables.source == 'detection' && !(detectionSeverityNice(setup.variables.detection) in setup.variables.severities) ? 'The detection ' + detectionTitle(setup.variables.detection) + ' is below Minimum severity, so nothing was done.' :
+                setup.variables.source == 'case' && !has(fetch_case, 'outputs.case.id') ? 'The case could not be read, so nothing was done.' :
+                setup.variables.source == 'case' && fetch_case.outputs.case.?primaryStatus.isClosed.orValue(false) == true ? 'The case is closed, so nothing was done.' :
+                setup.variables.source == 'case' && !setup.variables.sophos_managed && fetch_case.outputs.case.?managedBy.orValue('') != 'CUSTOMER' ? 'The case is not self-managed, so nothing was done. Include Sophos-managed cases is off.' : ''
+        - name: case_detections
+          condition: "check.variables.stop == '' && setup.variables.source == 'case'"
+          exec: Taegis.GetCaseDetections
+          optional: true
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            case_id: setup.variables.case_id
+            fields: 'id metadata { title severity } entities { entities }'
+            limit: 200
+        - name: matched
+          let:
+            list: >-
+                check.variables.stop != '' ? [] : setup.variables.source == 'detection' ? [setup.variables.detection] :
+                case_detections.?outputs.detections.orValue([]).filter(d, d != null && detectionSeverityNice(d) in setup.variables.severities)
+        # The IP addresses, domains and URLs the detections name.
+        - name: iocs
+          let:
+            values: >-
+                unique(flatten(matched.variables.list.map(d, cel.bind(e, d.?entities.entities.orValue(null), e != null && type(e) == type([]) ? e : cel.bind(f, detectionEntities(d), type(f) == type([]) ? f : []))
+                  .filter(e, string(e).matches('^(ipAddress|sourceIpAddress|destIpAddress|destinationIpAddress|remoteIpAddress|domainName|url|fullUrl):'))
+                  .map(e, string(e).substring(string(e).indexOf(':') + 1).trim())))).filter(v, v != '')
+        - name: reputation
+          condition: "check.variables.stop == '' && size(iocs.variables.values) > 0"
+          exec: Unofficial_IOC_Reputation_Verdict
+          optional: true
+          inputs:
+            indicators: iocs.variables.values
+            case_id: "''"
+            configuration: rep_settings.variables.configuration
+        - name: judged
+          let:
+            results: "cel.bind(r, reputation.?outputs.results.orValue([]), r == null || type(r) != type([]) ? [] : r)"
+            error: >-
+                check.variables.stop != '' || size(iocs.variables.values) == 0 || has(reputation, 'outputs.results') ? '' :
+                cel.bind(e, reputation.?status.error.orValue(''), e == null || e == '' ? 'IOC reputation verdict returned nothing' : type(e) == type('') ? e : toString(e))
+        # Which ones to block: a network type you block, a verdict that passes Block on, no known good evidence, not on the allowlist.
+        - name: sort
+          let:
+            items: >-
+                judged.variables.results.filter(r, r.type in ['ip', 'domain', 'url']).map(r, cel.bind(v, string(r.indicator).lowerAscii(), cel.bind(h, r.type == 'url' ? v.split('/')[2].split('@')[size(v.split('/')[2].split('@')) - 1].split(':')[0] : v,
+                  {'indicator': r.indicator, 'type': r.type, 'verdict': r.verdict, 'evidence': r.evidence, 'why':
+                    setup.variables.allow.exists(a, v == a || h == a || h.endsWith('.' + a) || (r.type == 'url' && v.startsWith(a))) ? 'on the allowlist' :
+                    r.verdict == 'not checked' ? 'not checked: ' + r.evidence :
+                    cel.bind(s, r.?sources.orValue([]), s != null && s.exists(x, x.?signal.orValue('') == 'benign')) ? 'a source calls it known good' :
+                    !(r.type in setup.variables.types) ? 'Block types leaves out ' + r.type :
+                    !(setup.variables.block_on == 'any verdict' || r.verdict == 'malicious' || (setup.variables.block_on == 'malicious or suspicious' && r.verdict == 'suspicious')) ? r.verdict + ', and Block on is ' + setup.variables.block_on : ''})))
+        - name: candidates
+          let:
+            list: "sort.variables.items.filter(i, i.why == '')"
+            left: "sort.variables.items.filter(i, i.why != '')"
+        - name: gate
+          let:
+            over: "size(candidates.variables.list) > setup.variables.cap"
+            go: "check.variables.stop == '' && judged.variables.error == '' && size(candidates.variables.list) > 0 && size(candidates.variables.list) <= setup.variables.cap"
+        - name: plan
+          let:
+            id: "'BL-' + generateString(8, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789')"
+        # Block each one on every product bound to its interface.
+        - name: blocks
+          condition: "gate.variables.go && !setup.variables.dry_run"
+          range: candidates.variables.list
+          variables:
+            list: []
+          for:
+            - name: block_ip
+              condition: "blocks.value.type == 'ip'"
+              call: Taegis.BlockIP
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                ip_to_block: blocks.value.indicator
+            - name: block_domain
+              condition: "blocks.value.type == 'domain'"
+              call: Taegis.BlockDomain
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                domain_to_block: blocks.value.indicator
+            - name: block_url
+              condition: "blocks.value.type == 'url'"
+              call: Taegis.BlockURL
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                url_to_block: blocks.value.indicator
+            - name: block_out
+              let:
+                all: >-
+                    cel.bind(o, blocks.value.type == 'ip' ? block_ip.?outputs.orValue([]) : blocks.value.type == 'domain' ? block_domain.?outputs.orValue([]) : block_url.?outputs.orValue([]),
+                      o == null || type(o) != type([]) ? [] : o.filter(x, x != null))
+                error: >-
+                    cel.bind(e, blocks.value.type == 'ip' ? block_ip.?status.error.orValue('') : blocks.value.type == 'domain' ? block_domain.?status.error.orValue('') : block_url.?status.error.orValue(''),
+                      e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))
+            - name: block_done
+              let:
+                list: >-
+                    append(blocks.variables.list, {'indicator': blocks.value.indicator, 'type': blocks.value.type, 'verdict': blocks.value.verdict, 'evidence': blocks.value.evidence,
+                      'when': string(now()).substring(11, 19),
+                      'ok': block_out.variables.all.filter(x, x.?outputs.success.orValue(false) == true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'a block playbook' : string(t))),
+                      'failed': block_out.variables.all.filter(x, x.?outputs.success.orValue(false) != true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'a block playbook' : string(t)) + ' (' +
+                        cel.bind(m, x.?outputs.error.message.orValue(''), m != null && m != '' ? string(m) : cel.bind(n, x.?outputs.message.orValue(''), n != null && n != '' ? string(n) : 'it returned no result')) + ')') +
+                        (size(block_out.variables.all) == 0 ? ['no block playbook answered' + (block_out.variables.error != '' ? ' (' + block_out.variables.error + ')' : '')] : [])})
+        - name: blocked
+          let:
+            list: "has(blocks, 'variables.list') ? blocks.variables.list : []"
+            any: "has(blocks, 'variables.list') && blocks.variables.list.exists(b, size(b.ok) > 0)"
+        # Detection trigger: find the case the detection went into, if it's in one.
+        - name: wait_for_case
+          condition: "check.variables.stop == '' && size(iocs.variables.values) > 0 && setup.variables.source == 'detection' && size(setup.variables.detection.?investigation_ids.orValue([])) == 0 && setup.variables.wait > 0"
+          sleep: "string(setup.variables.wait) + 's'"
+        - name: reread
+          condition: "check.variables.stop == '' && size(iocs.variables.values) > 0 && setup.variables.source == 'detection' && size(setup.variables.detection.?investigation_ids.orValue([])) == 0 && detectionId(inputs) != ''"
+          action: Taegis.Alert.query
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            cql_query: "'from detection where id in (\\'' + detectionId(inputs) + '\\')'"
+            limit: 1
+            offset: 0
+        - name: target
+          let:
+            case_id: >-
+                setup.variables.source == 'case' ? setup.variables.case_id :
+                setup.variables.source != 'detection' || check.variables.stop != '' ? '' :
+                (size(setup.variables.detection.?investigation_ids.orValue([])) > 0 ? setup.variables.detection.investigation_ids :
+                has(reread, 'outputs') && type(reread.outputs) == type([]) && size(reread.outputs) > 0 && has(reread.outputs[0], 'investigation_ids') && type(reread.outputs[0].investigation_ids) == type([]) ? reread.outputs[0].investigation_ids : [])
+                .map(i, type(i) == type('') ? i : has(i, 'id') ? string(i.id) : '').filter(i, i != '')[?0].orValue('')
+        - name: case_short
+          condition: "target.variables.case_id != '' && setup.variables.source != 'case'"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: target.variables.case_id
+            fields: 'id shortId'
+        # When the block ends: the hold starts right after the comment.
+        - name: timing
+          let:
+            until: "setup.variables.hours == 'off' ? '' : string(now() + duration(setup.variables.hours + 'h')).substring(0, 16).replace('T', ' ') + ' UTC'"
+        # The record on the case: what was blocked where, what wasn't and why, the evidence, and how to keep the block.
+        - name: words
+          let:
+            head: >-
+                (setup.variables.dry_run ? '**Dry run: Auto-block network IOCs (unofficial playbook)**' : '**Auto-block network IOCs (unofficial playbook)**') +
+                (setup.variables.source == 'detection' ? '\nFrom the detection ' + detectionTitle(setup.variables.detection) + ' (' + detectionSeverityNice(setup.variables.detection) + '). Times are UTC.' : '\nRun from the case on ' + string(size(matched.variables.list)) + ' detections at or above Minimum severity. Times are UTC.')
+            lines: >-
+                (size(iocs.variables.values) == 0 ? ['- The detections name no IP address, domain or URL, so nothing was blocked.'] : []) +
+                (judged.variables.error != '' ? ['- ' + setup.variables.started + ' IOC reputation verdict failed (' + judged.variables.error + '), so nothing was blocked.'] : []) +
+                (gate.variables.over ? ['- ' + setup.variables.started + ' ' + string(size(candidates.variables.list)) + ' IOCs passed, more than Max blocks per run (' + string(setup.variables.cap) + '), so none was blocked. Block them by hand: ' + candidates.variables.list.map(c, c.indicator).join(', ') + '.'] : []) +
+                (setup.variables.dry_run && gate.variables.go ? candidates.variables.list.map(c, '- ' + setup.variables.started + ' Would block ' + c.indicator + ' (' + c.type + ', ' + c.verdict + ').') : []) +
+                blocked.variables.list.map(b, '- ' + b.when + ' ' + (size(b.ok) > 0 ? 'Blocked ' + b.indicator + ' (' + b.type + ', ' + b.verdict + ') on ' + b.ok.join(', ') + '.' : 'Blocking ' + b.indicator + ' failed.') +
+                  (size(b.failed) > 0 ? ' Failed on ' + b.failed.join('; ') + '.' : '')) +
+                (size(candidates.variables.left) > 0 ? ['- Not blocked: ' + candidates.variables.left.map(l, l.indicator + ' (' + l.why + ')').join('; ') + '.'] : [])
+            evidence: "judged.variables.results.filter(r, r.verdict != 'not checked').map(r, '- ' + r.indicator + ': ' + r.verdict + '. ' + r.evidence)"
+        - name: final
+          let:
+            body: >-
+                check.variables.stop != '' || target.variables.case_id == '' ? '' :
+                words.variables.head + '\n\n' + words.variables.lines.join('\n') +
+                (size(words.variables.evidence) > 0 ? '\n\nEvidence:\n' + words.variables.evidence.join('\n') : '') +
+                (!blocked.variables.any ? '' : setup.variables.hours == 'off' ? '\n\nBlock ' + plan.variables.id + ' stays until someone unblocks it by hand.' :
+                  '\n\nBlock ' + plan.variables.id + ' ends ' + timing.variables.until + ', when this playbook unblocks it. To keep it, comment keep block ' + plan.variables.id + ' on this case before then.')
+        - name: comment
+          condition: "final.variables.body != ''"
+          action: Taegis.Case.addComment
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            caseId: target.variables.case_id
+            comment: final.variables.body
+        # Wait out the block, then unblock unless someone kept it.
+        - name: hold
+          condition: "blocked.variables.any && setup.variables.hours != 'off'"
+          sleep: "setup.variables.hours + 'h'"
+        - name: notes
+          condition: "blocked.variables.any && setup.variables.hours != 'off' && target.variables.case_id != ''"
+          action: Taegis.Case.getComments
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            caseId: target.variables.case_id
+            orderBy: 'DESCENDING'
+            perPage: 100
+            visibility: 'ALL'
+        - name: keep
+          let:
+            kept: >-
+                has(notes, 'outputs.comments') && type(notes.outputs.comments) == type([]) &&
+                notes.outputs.comments.exists(c, c != null && string(c.?id.orValue('')) != string(comment.?outputs.comment.id.orValue('-')) &&
+                  string(c.?comment.orValue('')).lowerAscii().contains('keep block ' + plan.variables.id.lowerAscii()))
+        - name: unblocks
+          condition: "blocked.variables.any && setup.variables.hours != 'off' && !keep.variables.kept"
+          range: blocked.variables.list.filter(b, size(b.ok) > 0)
+          variables:
+            list: []
+          for:
+            - name: unblock_ip
+              condition: "unblocks.value.type == 'ip'"
+              call: Taegis.UnBlockIP
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                ip_to_unblock: unblocks.value.indicator
+            - name: unblock_domain
+              condition: "unblocks.value.type == 'domain'"
+              call: Taegis.UnBlockDomain
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                domain_to_unblock: unblocks.value.indicator
+            - name: unblock_url
+              condition: "unblocks.value.type == 'url'"
+              call: Taegis.UnBlockURL
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                url_to_unblock: unblocks.value.indicator
+            - name: unblock_out
+              let:
+                all: >-
+                    cel.bind(o, unblocks.value.type == 'ip' ? unblock_ip.?outputs.orValue([]) : unblocks.value.type == 'domain' ? unblock_domain.?outputs.orValue([]) : unblock_url.?outputs.orValue([]),
+                      o == null || type(o) != type([]) ? [] : o.filter(x, x != null))
+            - name: unblock_done
+              let:
+                list: >-
+                    append(unblocks.variables.list, {'indicator': unblocks.value.indicator, 'type': unblocks.value.type, 'when': string(now()).substring(11, 19),
+                      'ok': unblock_out.variables.all.filter(x, x.?outputs.success.orValue(false) == true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'an unblock playbook' : string(t))),
+                      'failed': unblock_out.variables.all.filter(x, x.?outputs.success.orValue(false) != true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'an unblock playbook' : string(t)) + ' (' +
+                        cel.bind(m, x.?outputs.error.message.orValue(''), m != null && m != '' ? string(m) : cel.bind(n, x.?outputs.message.orValue(''), n != null && n != '' ? string(n) : 'it returned no result')) + ')') +
+                        (size(unblock_out.variables.all) == 0 ? ['no unblock playbook answered'] : [])})
+        - name: unblocked
+          let:
+            list: "has(unblocks, 'variables.list') ? unblocks.variables.list : []"
+        - name: end_note
+          let:
+            body: >-
+                !has(hold, 'name') && !(blocked.variables.any && setup.variables.hours != 'off') || target.variables.case_id == '' ? '' :
+                keep.variables.kept ? '**Auto-block network IOCs (unofficial playbook)**\nBlock ' + plan.variables.id + ' was kept, as a comment on this case asked, so nothing was unblocked. Unblock by hand when you are done: ' + blocked.variables.list.filter(b, size(b.ok) > 0).map(b, b.indicator).join(', ') + '.' :
+                '**Auto-block network IOCs (unofficial playbook)**\nBlock ' + plan.variables.id + ' ended. Times are UTC.\n\n' +
+                unblocked.variables.list.map(u, '- ' + u.when + ' ' + (size(u.ok) > 0 ? 'Unblocked ' + u.indicator + ' on ' + u.ok.join(', ') + '.' : 'Unblocking ' + u.indicator + ' failed.') + (size(u.failed) > 0 ? ' Failed on ' + u.failed.join('; ') + '. Unblock it there by hand.' : '')).join('\n')
+        - name: end_comment
+          condition: "end_note.variables.body != ''"
+          action: Taegis.Case.addComment
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            caseId: target.variables.case_id
+            comment: end_note.variables.body
+        - name: finish
+          let:
+            status: >-
+                check.variables.stop != '' ? 'SUCCESS' :
+                judged.variables.error != '' || gate.variables.over ? 'FAIL' :
+                size(blocked.variables.list) > 0 && !blocked.variables.any ? 'FAIL' :
+                blocked.variables.list.exists(b, size(b.failed) > 0) || unblocked.variables.list.exists(u, size(u.failed) > 0 || size(u.ok) == 0) ||
+                (final.variables.body != '' && !has(comment, 'outputs.comment.id')) ? 'PARTIAL' : 'SUCCESS'
+            message: >-
+                check.variables.stop != '' ? 'Skipped: ' + check.variables.stop :
+                words.variables.lines.map(l, l.substring(2)).join(' ') +
+                (size(words.variables.lines) == 0 ? 'Nothing to block: ' + (size(judged.variables.results) == 0 ? 'no IOC.' : judged.variables.results.map(r, r.indicator + ' ' + r.verdict).join(', ') + '.') : '') +
+                (!blocked.variables.any ? '' : setup.variables.hours == 'off' ? ' Block ' + plan.variables.id + ' stays.' : keep.variables.kept ? ' Block ' + plan.variables.id + ' was kept.' :
+                  ' Block ' + plan.variables.id + ' ended: ' + unblocked.variables.list.map(u, u.indicator + (size(u.ok) > 0 ? ' unblocked' : ' unblock failed')).join(', ') + '.') +
+                (target.variables.case_id == '' ? ' No case holds this, so it is only in this execution.' : final.variables.body != '' && !has(comment, 'outputs.comment.id') ? ' Recording it on the case failed.' : ' Recorded on the case.')
