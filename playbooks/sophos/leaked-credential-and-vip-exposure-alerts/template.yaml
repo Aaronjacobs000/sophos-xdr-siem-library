@@ -1,0 +1,377 @@
+apiVersion: v0.0.1
+kind: Playbook
+name: Unofficial_Leaked_Credential_VIP_Alerts
+version: 1.0.0
+title: Leaked credential and VIP exposure alerts (unofficial)
+description: On a new Sophos ITDR password leak or VIP exposure finding, posts the user and the finding to Teams, Slack or Google Chat and opens a case for your PSA's case sync. For a user who isn't a VIP it resets the password, revokes sessions and requires a new password at the next sign-in; a VIP is left for a person. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
+documentation: |
+    # Overview
+    Sophos ITDR finds leaked passwords on the dark web and VIPs whose leaked credentials put them at risk, but sends no email or chat message about a finding. This playbook runs on each new finding of those kinds and:
+
+    1. Reads the user in Microsoft Entra ID through the Microsoft Graph API connection.
+    2. Decides whether the user is a VIP: a VIP exposure finding, a name on VIP users, a member of a group on VIP groups, or an admin while Leave admins for a person is on.
+    3. For a user who isn't a VIP and is in Domains: resets the password to a random one, revokes sign-in sessions, and requires a new password at the next sign-in. A VIP is left for a person.
+    4. Posts the user, the finding and what it did through Send Notification Message: Teams, Slack or Google Chat.
+    5. Opens a self-managed case with the details, which your Autotask PSA, ConnectWise PSA, ServiceNow or other case sync turns into a ticket.
+
+    Sophos doesn't make, maintain or support this playbook.
+
+    # Safety
+    - Dry run is on until you turn it off. It posts what it would do and changes nothing, and opens no case.
+    - Only users in Domains are changed, never anyone on Excluded users, and never a VIP.
+    - Each run handles the one user in the finding that started it.
+    - Nobody sees the new password, and the reset runs with nolog so the execution log doesn't keep it. Users set their own through self-service password reset or the helpdesk.
+changeNotes: First version
+tags:
+    - Category:Identity
+    - Type:Response
+connectorCategories:
+    - Generic
+connectors:
+    - Taegis.MicrosoftGraphAPI:2.12.2
+    - Taegis.Case:1.0.5
+interfaces:
+    - Taegis.SendNotificationMessage:1.1.1
+triggerHints:
+    - isProactiveResponse: false
+      type: platform
+      config:
+        events:
+            - created
+        source: identityFindings
+        filter: "inputs.identityFindings.new.check.category in ['CREDENTIAL_LEAK', 'VIP_EXPOSURE'] && inputs.identityFindings.new.primaryReference.derivedType == 'USER'"
+inputs:
+    properties:
+        configuration:
+            properties:
+                admins_are_vips:
+                    default: true
+                    description: Treat a user ITDR marks as an admin like a VIP, so a person handles it
+                    title: Leave admins for a person
+                    type: boolean
+                case_title_prefix:
+                    default: ""
+                    description: Text put before each case title, such as a customer code
+                    title: Case title prefix
+                    type: string
+                case_type:
+                    default: ""
+                    description: The case type name to open, such as security_case or investigation. Leave it empty to use the first of those the tenant has.
+                    title: Case type
+                    type: string
+                domains:
+                    description: The user principal name domains the playbook may change users in. With none, it changes no one and only posts.
+                    items:
+                        type: string
+                    title: Domains
+                    type: array
+                dry_run:
+                    default: true
+                    description: When on, the playbook posts what it would do and changes nothing
+                    title: Dry run
+                    type: boolean
+                excluded_users:
+                    description: User principal names never to change, such as break-glass accounts
+                    items:
+                        type: string
+                    title: Excluded users
+                    type: array
+                force_password_change:
+                    default: true
+                    description: Require a new password at the next sign-in, when the reset didn't go through or is off
+                    title: Require a password change
+                    type: boolean
+                leak_titles:
+                    default:
+                        - password leak
+                    description: A password leak finding acts only when its title holds one of these. The other CREDENTIAL_LEAK findings, such as MFA method changes made for another admin, only post.
+                    items:
+                        type: string
+                    title: Leak finding titles
+                    type: array
+                open_case:
+                    default: true
+                    description: Open a self-managed case with the details, for your PSA's case sync
+                    title: Open a case
+                    type: boolean
+                password_reset:
+                    default: true
+                    description: Reset the password to a random one that nobody sees
+                    title: Reset the password
+                    type: boolean
+                post:
+                    default: true
+                    description: Post through Send Notification Message
+                    title: Post to chat
+                    type: boolean
+                revoke_sessions:
+                    default: true
+                    description: Revoke the user's sign-in sessions
+                    title: Revoke sessions
+                    type: boolean
+                vip_groups:
+                    description: Microsoft Entra ID group names whose members are VIPs
+                    items:
+                        type: string
+                    title: VIP groups
+                    type: array
+                vip_users:
+                    description: User principal names or email addresses of VIPs
+                    items:
+                        type: string
+                    title: VIP users
+                    type: array
+            title: Playbook settings
+            type: object
+    type: object
+outputs:
+    properties:
+        actions:
+            description: What it did or would do to the user
+            type: array
+        case_id:
+            description: The case it opened, or empty
+            type: string
+        status:
+            description: SUCCESS, PARTIAL when a step failed, or FAIL when nothing worked
+            type: string
+        user:
+            description: The user principal name
+            type: string
+        vip:
+            description: True when the user was left for a person, with the reason in vip_reason
+            type: boolean
+        vip_reason:
+            description: Why the user counts as a VIP, or empty
+            type: string
+    type: object
+dsl:
+    name: Unofficial_Leaked_Credential_VIP_Alerts
+    description: Posts each new ITDR password leak or VIP exposure finding, opens a case, and resets the user unless the user is a VIP.
+    outcomeStatus: finish.variables.status
+    outcomeMessage: finish.variables.message
+    outputs:
+        actions: steps.variables.list
+        case_id: opened.variables.case_id
+        status: finish.variables.status
+        user: who.variables.upn
+        vip: scope.variables.is_vip
+        vip_reason: vip.variables.reason
+    tasks:
+        - name: setup
+          let:
+            dry_run: "inputs.?configuration.dry_run.orValue(true) != false"
+            domains: "cel.bind(l, inputs.?configuration.domains.orValue([]), l == null ? [] : l).map(d, string(d).trim().toLower()).map(d, d.split('@')[size(d.split('@')) - 1]).filter(d, d != '')"
+            excluded: "cel.bind(l, inputs.?configuration.excluded_users.orValue([]), l == null ? [] : l).map(u, string(u).trim().toLower()).filter(u, u != '')"
+            vip_users: "cel.bind(l, inputs.?configuration.vip_users.orValue([]), l == null ? [] : l).map(u, string(u).trim().toLower()).filter(u, u != '')"
+            vip_groups: "cel.bind(l, inputs.?configuration.vip_groups.orValue([]), l == null ? [] : l).map(g, string(g).trim().toLower()).filter(g, g != '')"
+            admins_are_vips: "inputs.?configuration.admins_are_vips.orValue(true) != false"
+            leak_titles: "cel.bind(l, inputs.?configuration.leak_titles.orValue(['password leak']), l == null ? ['password leak'] : l).map(t, string(t).trim().toLower()).filter(t, t != '')"
+            reset: "inputs.?configuration.password_reset.orValue(true) != false"
+            revoke: "inputs.?configuration.revoke_sessions.orValue(true) != false"
+            force_change: "inputs.?configuration.force_password_change.orValue(true) != false"
+            post: "inputs.?configuration.post.orValue(true) != false"
+            open_case: "inputs.?configuration.open_case.orValue(true) != false"
+            case_type: "cel.bind(t, inputs.?configuration.case_type.orValue(''), t == null ? '' : string(t).trim().toLower())"
+            prefix: "cel.bind(p, inputs.?configuration.case_title_prefix.orValue(''), p == null || string(p).trim() == '' ? '' : string(p).trim() + ' ')"
+            tenant_id: "type(findingTenantId(inputs)) == type('') && findingTenantId(inputs) != '' ? findingTenantId(inputs) : string(TDR.tenant)"
+            tenant_name: "cel.bind(n, inputs.?tenant.name.orValue(''), n == null ? '' : string(n))"
+        # The finding: its kind, title and severity, and the user's names.
+        - name: finding
+          let:
+            category: "type(findingCheck(inputs, 'category')) == type('') ? findingCheck(inputs, 'category').toUpper() : ''"
+            title: "type(findingCheck(inputs, 'title')) == type('') ? findingCheck(inputs, 'title') : ''"
+            reference: "type(findingPrimaryReference(inputs, 'derivedType')) == type('') ? findingPrimaryReference(inputs, 'derivedType') : ''"
+            severity: "cel.bind(s, inputs.?identityFindings.new.severity.orValue(0.0), s == null ? 0.0 : double(s))"
+            external_id: "type(findingIdentityExternalId(inputs)) == type('') ? findingIdentityExternalId(inputs) : ''"
+            is_admin: "type(findingIdentityIsAdmin(inputs)) == type(true) && findingIdentityIsAdmin(inputs)"
+            names: "((type(findingIdentityUsernames(inputs)) == type([]) ? findingIdentityUsernames(inputs) : []) + (type(findingIdentityEmails(inputs)) == type([]) ? findingIdentityEmails(inputs) : []) + [findingIdentityPrimaryUsername(inputs)]).filter(n, type(n) == type('')).map(n, n.trim().toLower()).filter(n, n.contains('@'))"
+            finding_id: "type(findingId(inputs)) == type('') ? findingId(inputs) : ''"
+        - name: kind
+          let:
+            name: "finding.variables.category == 'VIP_EXPOSURE' ? 'VIP exposure' : 'Leaked credential'"
+            severity: "finding.variables.severity >= 0.8 ? 'Critical' : finding.variables.severity >= 0.6 ? 'High' : finding.variables.severity >= 0.4 ? 'Medium' : finding.variables.severity >= 0.2 ? 'Low' : 'Informational'"
+            leak: "finding.variables.category == 'CREDENTIAL_LEAK' && setup.variables.leak_titles.exists(t, finding.variables.title.toLower().contains(t))"
+        - name: check
+          let:
+            stop: >-
+                !has(inputs, 'identityFindings') ? 'The playbook ran without an identity finding, so it did nothing.' :
+                !(finding.variables.category in ['CREDENTIAL_LEAK', 'VIP_EXPOSURE']) ? 'The finding is in the category ' + finding.variables.category + ', not CREDENTIAL_LEAK or VIP_EXPOSURE, so nothing was done.' :
+                finding.variables.reference != 'USER' ? 'The finding is about an object of type ' + finding.variables.reference + ', not a user.' :
+                size(finding.variables.names) == 0 && !isUUID(finding.variables.external_id) ? 'The finding names no user principal name or object ID, so nothing was done.' : ''
+        - name: lookup
+          condition: "check.variables.stop == ''"
+          action: Taegis.MicrosoftGraphAPI.lookUpUser
+          optional: true
+          retry: 1
+          inputs:
+            id: "size(finding.variables.names) > 0 ? finding.variables.names[0] : finding.variables.external_id.toLower()"
+            select: 'id,userPrincipalName,mail,accountEnabled,onPremisesSyncEnabled,displayName'
+        - name: who
+          let:
+            found: "has(lookup, 'outputs.id') && has(lookup, 'outputs.userPrincipalName')"
+            id: "has(lookup, 'outputs.id') ? string(lookup.outputs.id) : ''"
+            upn: "has(lookup, 'outputs.userPrincipalName') ? string(lookup.outputs.userPrincipalName).toLower() : size(finding.variables.names) > 0 ? finding.variables.names[0] : finding.variables.external_id"
+            mail: "has(lookup, 'outputs.mail') ? string(lookup.outputs.mail).toLower() : ''"
+            display: "has(lookup, 'outputs.displayName') ? string(lookup.outputs.displayName) : ''"
+            synced: "has(lookup, 'outputs.onPremisesSyncEnabled') && lookup.outputs.onPremisesSyncEnabled == true"
+            error: "cel.bind(e, lookup.?status.error.orValue(''), e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))"
+        - name: groups
+          condition: "who.variables.found && size(setup.variables.vip_groups) > 0"
+          action: Taegis.MicrosoftGraphAPI.lookUpUserGroups
+          optional: true
+          retry: 1
+          inputs:
+            id: who.variables.id
+        - name: vip
+          let:
+            in_groups: >-
+                cel.bind(g, groups.?outputs.orValue([]), g == null || type(g) != type([]) ? [] : g)
+                  .filter(x, x != null && string(x.?displayName.orValue('')).toLower() in setup.variables.vip_groups).map(x, string(x.displayName))
+            reason: >-
+                finding.variables.category == 'VIP_EXPOSURE' ? 'ITDR raised a VIP exposure finding' :
+                (who.variables.upn in setup.variables.vip_users || (who.variables.mail != '' && who.variables.mail in setup.variables.vip_users) || finding.variables.names.exists(n, n in setup.variables.vip_users)) ? 'on VIP users' :
+                setup.variables.admins_are_vips && finding.variables.is_admin ? 'an admin, and Leave admins for a person is on' :
+                cel.bind(g, groups.?outputs.orValue([]), g != null && type(g) == type([]) && g.exists(x, x != null && string(x.?displayName.orValue('')).toLower() in setup.variables.vip_groups)) ? 'in a group on VIP groups' : ''
+        - name: scope
+          let:
+            is_vip: "vip.variables.reason != ''"
+            act: >-
+                check.variables.stop == '' && kind.variables.leak && vip.variables.reason == '' && who.variables.found &&
+                setup.variables.domains.exists(d, who.variables.upn.endsWith('@' + d)) && !(who.variables.upn in setup.variables.excluded) && !(who.variables.mail != '' && who.variables.mail in setup.variables.excluded)
+            why_not: >-
+                check.variables.stop != '' ? check.variables.stop :
+                vip.variables.reason != '' ? 'A VIP (' + vip.variables.reason + '), so it was left for a person.' :
+                !kind.variables.leak ? 'Not a password leak on Leak finding titles, so it only posts.' :
+                !who.variables.found ? 'The user could not be found in Microsoft Entra ID' + (who.variables.error != '' ? ' (' + who.variables.error + ')' : '') + ', so nothing was changed.' :
+                !setup.variables.domains.exists(d, who.variables.upn.endsWith('@' + d)) ? 'Not in a domain on Domains, so nothing was changed.' :
+                'On Excluded users, so nothing was changed.'
+        # The changes, only for a user in scope and with dry run off. The connector makes the new password from its connection's Password to use in response actions setting, and the execution log records each request body, so nolog.
+        - name: reset_password
+          condition: "scope.variables.act && !setup.variables.dry_run && setup.variables.reset"
+          action: Taegis.MicrosoftGraphAPI.changePassword
+          optional: true
+          nolog: true
+          retry: 1
+          inputs:
+            id: who.variables.id
+        - name: revoke
+          condition: "scope.variables.act && !setup.variables.dry_run && setup.variables.revoke"
+          action: Taegis.MicrosoftGraphAPI.revokeSignInSessions
+          optional: true
+          retry: 2
+          inputs:
+            id: who.variables.id
+        # A reset already makes the user change the password at the next sign-in, so this runs only when no reset went through.
+        - name: force_change
+          condition: "scope.variables.act && !setup.variables.dry_run && setup.variables.force_change && !(has(reset_password, 'outputs.outcome') && reset_password.outputs.outcome == 'success')"
+          action: Taegis.MicrosoftGraphAPI.forcePasswordChange
+          optional: true
+          retry: 2
+          inputs:
+            id: who.variables.id
+        - name: steps
+          let:
+            list: >-
+                !scope.variables.act ? [scope.variables.why_not] :
+                setup.variables.dry_run ? [(setup.variables.reset ? 'Would reset the password to a random one.' : '') + (setup.variables.revoke ? ' Would revoke sign-in sessions.' : '') + ((setup.variables.force_change || setup.variables.reset) ? ' Would require a new password at the next sign-in.' : '')].map(s, s.trim()) :
+                (setup.variables.reset ? [has(reset_password, 'outputs.outcome') && reset_password.outputs.outcome == 'success' ? 'Reset the password to a random one; the user must set a new one at the next sign-in.' :
+                  'Resetting the password failed' + cel.bind(e, reset_password.?status.error.orValue(''), e == null || e == '' ? '' : ' (' + (type(e) == type('') ? e : toString(e)) + ')') + '.'] : []) +
+                (setup.variables.revoke ? [has(revoke, 'outputs.outcome') && revoke.outputs.outcome == 'success' ? 'Revoked sign-in sessions.' :
+                  'Revoking sessions failed' + cel.bind(e, revoke.?status.error.orValue(''), e == null || e == '' ? '' : ' (' + (type(e) == type('') ? e : toString(e)) + ')') + '.'] : []) +
+                (setup.variables.force_change && !(has(reset_password, 'outputs.outcome') && reset_password.outputs.outcome == 'success') ?
+                  [has(force_change, 'outputs.outcome') && force_change.outputs.outcome == 'success' ? 'Required a new password at the next sign-in.' :
+                  'Requiring a password change failed' + cel.bind(e, force_change.?status.error.orValue(''), e == null || e == '' ? '' : ' (' + (type(e) == type('') ? e : toString(e)) + ')') + '.'] : []) +
+                (who.variables.synced ? ['The account syncs from on-premises Active Directory, so reset it there too.'] : [])
+            failed: "scope.variables.act && !setup.variables.dry_run && ((setup.variables.reset && !(has(reset_password, 'outputs.outcome') && reset_password.outputs.outcome == 'success')) || (setup.variables.revoke && !(has(revoke, 'outputs.outcome') && revoke.outputs.outcome == 'success')))"
+        - name: words
+          let:
+            title: "(setup.variables.dry_run ? 'Dry run: ' : '') + kind.variables.name + ': ' + who.variables.upn"
+            lines: >-
+                ['Finding: ' + finding.variables.title + ' (' + kind.variables.severity + ')',
+                 'User: ' + who.variables.upn + (who.variables.display != '' ? ' (' + who.variables.display + ')' : '') + (finding.variables.is_admin ? ', an admin' : ''),
+                 (scope.variables.is_vip ? 'VIP: ' + vip.variables.reason : 'Not a VIP')] +
+                steps.variables.list.map(s, s)
+        - name: notify
+          condition: "check.variables.stop == '' && setup.variables.post"
+          call: Taegis.SendNotificationMessage
+          optional: true
+          nolog: true
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            tenant_name: setup.variables.tenant_name
+            title: words.variables.title
+            subtitle: "'Sophos ITDR finding'"
+            message_label: "'Details'"
+            message: "words.variables.lines.join('\\n\\n')"
+        - name: sent
+          let:
+            all: "has(notify, 'outputs') && type(notify.outputs) == type([]) ? notify.outputs.filter(o, o != null) : []"
+        # Open a case for the PSA's case sync: the first case type you named or the tenant has, in its new or open status.
+        - name: types
+          condition: "check.variables.stop == '' && setup.variables.open_case && !setup.variables.dry_run"
+          action: Taegis.Case.getTypes
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+        - name: case_type
+          let:
+            pick: >-
+                cel.bind(all, types.?outputs.types.orValue([]), cel.bind(t, all == null || type(all) != type([]) ? [] : all.filter(x, x != null && string(x.?managedBy.orValue('')) != 'PROVIDER'),
+                  cel.bind(want, setup.variables.case_type != '' ? [setup.variables.case_type] : ['security_case', 'investigation', 'incident_response', 'other'],
+                    want.map(w, t.filter(x, string(x.?name.orValue('')).toLower() == w)).filter(l, size(l) > 0).map(l, l[0])[?0].orValue({}))))
+        - name: statuses
+          condition: "string(case_type.variables.pick.?id.orValue('')) != ''"
+          action: Taegis.Case.getPrimaryStatuses
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            typeId: string(case_type.variables.pick.id)
+        - name: case_status
+          let:
+            id: >-
+                cel.bind(all, statuses.?outputs.primaryStatuses.orValue([]), cel.bind(s, all == null || type(all) != type([]) ? [] : all.filter(x, x != null),
+                  ['new', 'open'].map(w, s.filter(x, string(x.?name.orValue('')).toLower() == w)).filter(l, size(l) > 0).map(l, string(l[0].id))[?0].orValue('')))
+        - name: create_case
+          condition: "case_status.variables.id != ''"
+          action: Taegis.Case.create
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            case:
+                title: "setup.variables.prefix + kind.variables.name + ': ' + who.variables.upn"
+                typeId: string(case_type.variables.pick.id)
+                primaryStatusId: case_status.variables.id
+                assigneeId: "'@customer'"
+                managedBy: "'CUSTOMER'"
+                severity: "finding.variables.severity >= 0.8 ? 10 : finding.variables.severity >= 0.6 ? 8 : finding.variables.severity >= 0.4 ? 6 : 4"
+                tags:
+                    - 'itdr'
+                    - "finding.variables.category.toLower()"
+                keyFindings:
+                    documentType: 'MARKDOWN'
+                    documentVersion: '1.0'
+                    content: "'## ' + kind.variables.name + ' (unofficial playbook)\\n\\n' + words.variables.lines.map(l, '- ' + l).join('\\n') + (finding.variables.finding_id != '' ? '\\n- ITDR finding ID: ' + finding.variables.finding_id : '')"
+        - name: opened
+          let:
+            case_id: "cel.bind(c, create_case.?outputs.case.id.orValue(''), c == null ? '' : string(c))"
+            problem: >-
+                !setup.variables.open_case || setup.variables.dry_run || check.variables.stop != '' ? '' :
+                !has(types, 'outputs.types') ? 'The case types could not be read, so no case was opened.' :
+                string(case_type.variables.pick.?id.orValue('')) == '' ? 'No self-managed case type ' + (setup.variables.case_type != '' ? 'named ' + setup.variables.case_type : 'security_case, investigation, incident_response or other') + ' exists, so no case was opened.' :
+                case_status.variables.id == '' ? 'The case type has no new or open status, so no case was opened.' :
+                cel.bind(c, create_case.?outputs.case.id.orValue(''), c == null || c == '') ? 'Opening the case failed' + cel.bind(e, create_case.?status.error.orValue(''), e == null || e == '' ? '' : ' (' + (type(e) == type('') ? e : toString(e)) + ')') + '.' : ''
+        - name: finish
+          let:
+            status: >-
+                check.variables.stop != '' ? 'SUCCESS' :
+                steps.variables.failed || opened.variables.problem != '' || (setup.variables.post && (size(sent.variables.all) == 0 || sent.variables.all.exists(o, o.?outputs.success.orValue(false) != true))) ? 'PARTIAL' : 'SUCCESS'
+            message: >-
+                check.variables.stop != '' ? 'Skipped: ' + check.variables.stop :
+                words.variables.title + '. ' + steps.variables.list.join(' ') +
+                (!setup.variables.post ? '' : size(sent.variables.all) == 0 ? ' Posting failed: no chat playbook answered for Send Notification Message.' :
+                  ' Posted through ' + sent.variables.all.map(o, cel.bind(t, o.?playbook_title.orValue(''), t == null || t == '' ? 'a chat playbook' : string(t)) + (o.?outputs.success.orValue(false) == true ? '' : ' (failed)')).join(', ') + '.') +
+                (opened.variables.problem != '' ? ' ' + opened.variables.problem : opened.variables.case_id != '' ? ' Opened a case.' : setup.variables.open_case && setup.variables.dry_run ? ' Would open a case.' : '')

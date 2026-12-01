@@ -1,0 +1,33 @@
+{
+  "title": "Leaked credential and VIP exposure alerts",
+  "vendor": "Sophos",
+  "product": "Sophos ITDR",
+  "use_case": "On a new Sophos ITDR password leak or VIP exposure finding, post the user and the finding to Teams, Slack or Google Chat and open a case for the PSA; reset the password and revoke sessions for a user who isn't a VIP, and leave VIPs for a person.",
+  "trigger": "Platform Events, source Identity Findings, event Created, with the Only When filter in SETUP.md for the CREDENTIAL_LEAK and VIP_EXPOSURE categories.",
+  "connections": [
+    "Taegis.MicrosoftGraphAPI 2.12.2, the Microsoft Graph API connector Sophos manages, to find the user, read groups, reset the password and revoke sessions",
+    "Taegis.Case 1.0.5, the case connector Sophos manages, to open the case",
+    "The Send Notification Message interface, set to Sophos's Teams, Slack or Google Chat template and a webhook connection"
+  ],
+  "requires": "Sophos ITDR with a Microsoft Entra ID connection, a Microsoft Graph API connection, Teams, Slack or Google Chat, and Sophos Fusion playbooks under Security Operations > Automations",
+  "license": "MIT",
+  "risk_tier": "reversible action",
+  "mdr_note": "Sophos MDR doesn't run or watch this playbook. It acts on ITDR findings, not on cases, so it can reset a user that Sophos MDR is also working on; agree it with the Sophos MDR team first. The cases it opens are self-managed.",
+  "rollback": "None for a reset or revoked sessions: the user sets a new password through self-service password reset or the helpdesk and signs in again. Close the case it opened if you don't want it.",
+  "tested": {
+    "validated": "2026-12-01",
+    "tenant": {
+      "date": "2026-12-01",
+      "region": "us01"
+    }
+  },
+  "connector": null,
+  "author": "Aaronjacobs000",
+  "docs": [
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/ITDR/ITDRResponseActions/",
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Integrations/Products/Microsoft365/ResponseActions/",
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Automations/Playbooks/"
+  ],
+  "summary": "This playbook posts each new Sophos ITDR password leak or VIP exposure finding to Teams, Slack or Google Chat and opens a case for your PSA's case sync. For a user who isn't a VIP it resets the password to a random one and revokes sessions through the Microsoft Graph API connection; a VIP, an admin or a user outside your domains is left for a person. It runs on Identity Findings events and needs Microsoft 365 with a Graph connection and a chat connection; dry run is on.",
+  "notes": "Setup:\n- The trigger filter takes the CREDENTIAL_LEAK and VIP_EXPOSURE categories, the names in ITDR's check list. Use event Created: posture checks update findings several times a day.\n- When ITDR first connects to a directory it can raise a finding for every old leak at once, so keep dry run on until that first scan settles.\n- For a PSA ticket, run your PSA's case sync on the cases it opens.\n\nHow it works:\n- The user is the finding's user principal name, or its Entra ID object ID. A VIP is a user in a VIP exposure finding, on VIP users, in a group on VIP groups, or an admin while Leave admins for a person is on.\n- Only password leak findings change anything; the MFA change checks in CREDENTIAL_LEAK only post.\n- The reset uses the Graph connection's Password to use in response actions, a new random password each time, and runs with nolog. A reset makes the user set a new password at the next sign-in, so Require a password change only runs when the reset didn't go through.\n- It needs no Entra ID P2: it calls nothing that P2 licenses.\n\nTesting:\n- On 2026-12-01 the dsl passed playbookValidateDSLV2 with no errors or warnings in us01. A renamed copy ran 9 times there on made-up findings, shaped for Sophos Fusion's own finding functions, against a test user in a Microsoft 365 lab tenant through the Marketplace Graph connection.\n- Read back: the live run changed the user's password and revoked sessions (lastPasswordChangeDateTime and signInSessionsValidFromDateTime moved), opened a self-managed case and posted to a Teams test channel. Dry run, a VIP on VIP users, in a VIP group, from a VIP exposure finding and an admin, an MFA change finding and a user outside Domains changed nothing. A new group member took a few minutes to show in Graph. The run logs hold no password or webhook URL, and the test user, group and case were removed or closed.\n\nKnown gaps:\n- No real ITDR finding was used: no test tenant has a directory connected to ITDR.\n- The Teams post was accepted, but whether the card showed in the channel wasn't checked, and no PSA ticket was made: there was no PSA account."
+}
