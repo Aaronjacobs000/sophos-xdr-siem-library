@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Auto_Block_Network_IOCs
-version: 1.0.0
+version: 1.1.0
 title: Auto-block network IOCs (unofficial)
 description: On a High or Critical detection, or by hand from a case, checks the IP addresses, domains and URLs it names with IOC reputation verdict, blocks the malicious ones on every firewall and web service bound to Sophos Fusion's Block IP, Block Domain and Block URL interfaces, comments on the case and unblocks them after the hours you set unless an analyst keeps the block. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -10,7 +10,7 @@ documentation: |
 
     1. Collects the IP addresses, domains and URLs the detections name.
     2. Runs IOC reputation verdict on them (VirusTotal, AbuseIPDB, GreyNoise and urlscan.io).
-    3. Blocks each one whose verdict passes Block on and that isn't on the allowlist, through the Block IP, Block Domain and Block URL interfaces: Sophos Firewall (a threat feed indicator on every Sophos Firewall managed in Sophos Central, no credential) and whatever else you bind, such as Fortinet FortiGate, Check Point, Cisco Meraki, Palo Alto Networks, Zscaler, Cloudflare or Microsoft Defender for Endpoint.
+    3. Blocks each one whose verdict passes Block on and that isn't on the allowlist: on Sophos Firewall through Sophos's own Sophos Firewall playbooks (a threat feed indicator on every firewall managed in Sophos Central, no credential), and on whatever you bind to the Block IP, Block Domain and Block URL interfaces, such as Fortinet FortiGate, Check Point, Cisco Meraki, Palo Alto Networks, Zscaler, Cloudflare or Microsoft Defender for Endpoint.
     4. Comments on the case: what it blocked where, the evidence, when the block ends and how to keep it.
     5. Waits Unblock after hours (1 to 23), then unblocks everything it blocked unless someone has commented keep block and the block ID on the case.
 
@@ -20,8 +20,9 @@ documentation: |
     - Dry run is on until you turn it off. It records what it would block and changes nothing.
     - Only malicious verdicts are blocked by default. Private, reserved and internal addresses and names, and anything on the allowlist, are never blocked.
     - A run with more blockable IOCs than Max blocks per run (3) blocks none.
+    - Skip products that aren't set up (on) checks that Sophos Central lists a Sophos Firewall to block on before calling it, and says on the case when it skips it. A product bound to an interface is always called, and a failure there is reported as a failure.
     - Each run unblocks only what it blocked.
-changeNotes: First version
+changeNotes: Blocks on Sophos Firewall itself and skips it, saying so on the case, when Sophos Central lists no firewall to block on (Skip products that aren't set up, on by default). New settings Block on Sophos Firewall and Block through the interfaces.
 tags:
     - Category:Network
     - Type:Response
@@ -34,9 +35,16 @@ connectors:
     - Unofficial_Urlscan:1.0.0
     - Taegis.Case:1.0.5
     - Taegis.Alert:1.3.6
+    - Taegis.SophosFirewall:1.0.6
 playbooks:
     - Unofficial_IOC_Reputation_Verdict:1.0.0
     - Taegis.GetCaseDetections:1.0.0
+    - Taegis.Block_IP_Sophos_Firewall:1.0.9
+    - Taegis.UnBlock_IP_Sophos_Firewall:1.0.9
+    - Taegis.Block_Domain_Sophos_Firewall:1.0.9
+    - Taegis.UnBlock_Domain_Sophos_Firewall:1.0.9
+    - Taegis.Block_URL_Sophos_Firewall:1.0.9
+    - Taegis.UnBlock_URL_Sophos_Firewall:1.0.9
 interfaces:
     - Taegis.BlockIP:1.1.0
     - Taegis.UnBlockIP:1.1.0
@@ -121,6 +129,11 @@ inputs:
                     description: A run with more IOCs to block than this blocks none
                     title: Max blocks per run
                     type: integer
+                other_products:
+                    default: true
+                    description: Block on the products bound to the Block IP, Block Domain and Block URL interfaces. Turn it off when Sophos Firewall is your only product.
+                    title: Block through the interfaces
+                    type: boolean
                 min_severity:
                     default: High
                     description: The lowest detection severity the playbook acts on
@@ -129,6 +142,16 @@ inputs:
                         - Critical
                     title: Minimum severity
                     type: string
+                skip_not_set_up:
+                    default: true
+                    description: Check that Sophos Central lists a Sophos Firewall to block on before calling it, and skip Sophos Firewall when it lists none. The skip and its reason go on the case. Off calls Sophos Firewall anyway.
+                    title: Skip products that aren't set up
+                    type: boolean
+                sophos_firewall:
+                    default: true
+                    description: Block on the firewalls managed in Sophos Central through Sophos's own Sophos Firewall playbooks, which need no credential. Don't also bind Sophos Firewall to the block interfaces.
+                    title: Block on Sophos Firewall
+                    type: boolean
                 sources:
                     default:
                         - virustotal
@@ -232,6 +255,9 @@ dsl:
             tenant_id: "type(caseTenantId(inputs)) == type('') && caseTenantId(inputs) != '' ? caseTenantId(inputs) : type(detectionTenantId(inputs)) == type('') && detectionTenantId(inputs) != '' ? detectionTenantId(inputs) : string(TDR.tenant)"
             detection: "has(inputs, 'alert2') ? inputs.alert2 : {}"
             started: "string(now()).substring(11, 19)"
+            skip: "inputs.?configuration.skip_not_set_up.orValue(true) != false"
+            fw_on: "inputs.?configuration.sophos_firewall.orValue(true) != false"
+            other: "inputs.?configuration.other_products.orValue(true) != false"
         # What IOC reputation verdict gets: the reputation settings, with the allowlist as Never look up and no case writes of its own.
         - name: rep_settings
           let:
@@ -311,10 +337,34 @@ dsl:
         - name: gate
           let:
             over: "size(candidates.variables.list) > setup.variables.cap"
-            go: "check.variables.stop == '' && judged.variables.error == '' && size(candidates.variables.list) > 0 && size(candidates.variables.list) <= setup.variables.cap"
+            go: "check.variables.stop == '' && judged.variables.error == '' && size(candidates.variables.list) > 0 && size(candidates.variables.list) <= setup.variables.cap && (setup.variables.fw_on || setup.variables.other)"
         - name: plan
           let:
             id: "'BL-' + generateString(8, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789')"
+        # Is Sophos Firewall set up: the firewalls Sophos's own Block playbooks would use (version 20.0.0.1 or later, standalone or HA primary).
+        - name: fw_check
+          condition: "gate.variables.go && setup.variables.fw_on"
+          action: Taegis.SophosFirewall.searchFirewalls
+          optional: true
+          retry: 1
+          inputs:
+            versionQuery:
+                version: '20.0.0.1'
+                operator: 'gte'
+            haNodeStatus:
+                - 'primary'
+                - 'standalone'
+            pageSize: 100
+            pageNumber: 1
+        - name: fw
+          let:
+            count: "cel.bind(r, fw_check.?outputs.results.orValue([]), r == null || type(r) != type([]) ? 0 : size(r))"
+            error: "cel.bind(e, fw_check.?status.error.orValue(''), e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))"
+        # A failed check can't tell, so Sophos Firewall is called anyway; only a clean answer with no firewall skips it.
+        - name: fw_plan
+          let:
+            call: "gate.variables.go && setup.variables.fw_on && (!setup.variables.skip || fw.variables.count > 0 || fw.variables.error != '')"
+            skip_reason: "gate.variables.go && setup.variables.fw_on && setup.variables.skip && fw.variables.count == 0 && fw.variables.error == '' ? 'Sophos Central lists no Sophos Firewall at version 20.0.0.1 or later to block on' : ''"
         # Block each one on every product bound to its interface.
         - name: blocks
           condition: "gate.variables.go && !setup.variables.dry_run"
@@ -322,22 +372,43 @@ dsl:
           variables:
             list: []
           for:
+            - name: fw_ip
+              condition: "fw_plan.variables.call && blocks.value.type == 'ip'"
+              exec: Taegis.Block_IP_Sophos_Firewall
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                ip_to_block: blocks.value.indicator
+            - name: fw_domain
+              condition: "fw_plan.variables.call && blocks.value.type == 'domain'"
+              exec: Taegis.Block_Domain_Sophos_Firewall
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                domain_to_block: blocks.value.indicator
+            - name: fw_url
+              condition: "fw_plan.variables.call && blocks.value.type == 'url'"
+              exec: Taegis.Block_URL_Sophos_Firewall
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                url_to_block: blocks.value.indicator
             - name: block_ip
-              condition: "blocks.value.type == 'ip'"
+              condition: "setup.variables.other && blocks.value.type == 'ip'"
               call: Taegis.BlockIP
               optional: true
               inputs:
                 tenant_id: setup.variables.tenant_id
                 ip_to_block: blocks.value.indicator
             - name: block_domain
-              condition: "blocks.value.type == 'domain'"
+              condition: "setup.variables.other && blocks.value.type == 'domain'"
               call: Taegis.BlockDomain
               optional: true
               inputs:
                 tenant_id: setup.variables.tenant_id
                 domain_to_block: blocks.value.indicator
             - name: block_url
-              condition: "blocks.value.type == 'url'"
+              condition: "setup.variables.other && blocks.value.type == 'url'"
               call: Taegis.BlockURL
               optional: true
               inputs:
@@ -351,15 +422,36 @@ dsl:
                 error: >-
                     cel.bind(e, blocks.value.type == 'ip' ? block_ip.?status.error.orValue('') : blocks.value.type == 'domain' ? block_domain.?status.error.orValue('') : block_url.?status.error.orValue(''),
                       e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))
+                fw: >-
+                    !fw_plan.variables.call ? {} : cel.bind(o, blocks.value.type == 'ip' ? fw_ip.?outputs.orValue({}) : blocks.value.type == 'domain' ? fw_domain.?outputs.orValue({}) : fw_url.?outputs.orValue({}),
+                      o == null || type(o) != type({}) ? {} : o)
+                fw_error: >-
+                    !fw_plan.variables.call ? '' : cel.bind(e, blocks.value.type == 'ip' ? fw_ip.?status.error.orValue('') : blocks.value.type == 'domain' ? fw_domain.?status.error.orValue('') : fw_url.?status.error.orValue(''),
+                      e == null || e == '' ? '' : type(e) == type('') ? e : toString(e))
+            # Sophos Firewall answers success only when every firewall took the block; on some is partial.
+            - name: fw_result
+              let:
+                state: >-
+                    !fw_plan.variables.call ? '' : block_out.variables.fw.?success.orValue(false) == true ? 'ok' :
+                    string(block_out.variables.fw.?message.orValue('')).contains('on some') ? 'partial' : 'failed'
+                reason: >-
+                    cel.bind(r, cel.bind(m, block_out.variables.fw.?error.message.orValue(''), m != null && string(m) != '' ? string(m) :
+                      cel.bind(n, block_out.variables.fw.?message.orValue(''), n != null && string(n) != '' ? string(n) : block_out.variables.fw_error != '' ? block_out.variables.fw_error : 'it returned no result')),
+                      r.contains('no such key') ? 'Sophos\'s Sophos Firewall playbook failed with no such key, as it does when Sophos Central lists no firewall to block on' : size(r) > 200 ? r.substring(0, 200) + '...' : r)
             - name: block_done
               let:
                 list: >-
                     append(blocks.variables.list, {'indicator': blocks.value.indicator, 'type': blocks.value.type, 'verdict': blocks.value.verdict, 'evidence': blocks.value.evidence,
                       'when': string(now()).substring(11, 19),
-                      'ok': block_out.variables.all.filter(x, x.?outputs.success.orValue(false) == true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'a block playbook' : string(t))),
-                      'failed': block_out.variables.all.filter(x, x.?outputs.success.orValue(false) != true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'a block playbook' : string(t)) + ' (' +
+                      'fw_ok': fw_result.variables.state in ['ok', 'partial'],
+                      'other_ok': block_out.variables.all.exists(x, x.?outputs.success.orValue(false) == true),
+                      'dup': setup.variables.fw_on && block_out.variables.all.exists(x, string(x.?playbook_title.orValue('')).contains('Sophos Firewall')),
+                      'ok': (fw_result.variables.state == 'ok' ? ['Sophos Firewall'] : fw_result.variables.state == 'partial' ? ['Sophos Firewall (some firewalls)'] : []) +
+                        block_out.variables.all.filter(x, x.?outputs.success.orValue(false) == true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'a block playbook' : string(t))),
+                      'failed': (fw_result.variables.state in ['failed', 'partial'] ? ['Sophos Firewall (' + fw_result.variables.reason + ')'] : []) +
+                        block_out.variables.all.filter(x, x.?outputs.success.orValue(false) != true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'a block playbook' : string(t)) + ' (' +
                         cel.bind(m, x.?outputs.error.message.orValue(''), m != null && m != '' ? string(m) : cel.bind(n, x.?outputs.message.orValue(''), n != null && n != '' ? string(n) : 'it returned no result')) + ')') +
-                        (size(block_out.variables.all) == 0 ? ['no block playbook answered' + (block_out.variables.error != '' ? ' (' + block_out.variables.error + ')' : '')] : [])})
+                        (setup.variables.other && size(block_out.variables.all) == 0 ? ['no block playbook answered through the interfaces' + (block_out.variables.error != '' ? ' (' + block_out.variables.error + ')' : '')] : [])})
         - name: blocked
           let:
             list: "has(blocks, 'variables.list') ? blocks.variables.list : []"
@@ -409,10 +501,15 @@ dsl:
                 (size(iocs.variables.values) == 0 ? ['- The detections name no IP address, domain or URL, so nothing was blocked.'] : []) +
                 (judged.variables.error != '' ? ['- ' + setup.variables.started + ' IOC reputation verdict failed (' + judged.variables.error + '), so nothing was blocked.'] : []) +
                 (gate.variables.over ? ['- ' + setup.variables.started + ' ' + string(size(candidates.variables.list)) + ' IOCs passed, more than Max blocks per run (' + string(setup.variables.cap) + '), so none was blocked. Block them by hand: ' + candidates.variables.list.map(c, c.indicator).join(', ') + '.'] : []) +
-                (setup.variables.dry_run && gate.variables.go ? candidates.variables.list.map(c, '- ' + setup.variables.started + ' Would block ' + c.indicator + ' (' + c.type + ', ' + c.verdict + ').') : []) +
+                (check.variables.stop == '' && size(candidates.variables.list) > 0 && !setup.variables.fw_on && !setup.variables.other ? ['- Block on Sophos Firewall and Block through the interfaces are both off, so nothing was blocked.'] : []) +
+                (fw_plan.variables.skip_reason != '' ? ['- Skipped Sophos Firewall: ' + fw_plan.variables.skip_reason + '. If you do have one, check it in Sophos Central, or turn off Skip products that aren\'t set up to call it anyway.'] : []) +
+                (fw_plan.variables.call && fw.variables.error != '' ? ['- Called Sophos Firewall without knowing whether it is set up: reading the firewall list failed (' + fw.variables.error + ').'] : []) +
+                (setup.variables.dry_run && gate.variables.go ? candidates.variables.list.map(c, '- ' + setup.variables.started + ' Would block ' + c.indicator + ' (' + c.type + ', ' + c.verdict + ') on ' +
+                  ((fw_plan.variables.call ? ['Sophos Firewall (' + string(fw.variables.count) + ' firewalls)'] : []) + (setup.variables.other ? ['the products bound to the block interfaces'] : [])).join(' and ') + '.') : []) +
                 blocked.variables.list.map(b, '- ' + b.when + ' ' + (size(b.ok) > 0 ? 'Blocked ' + b.indicator + ' (' + b.type + ', ' + b.verdict + ') on ' + b.ok.join(', ') + '.' : 'Blocking ' + b.indicator + ' failed.') +
                   (size(b.failed) > 0 ? ' Failed on ' + b.failed.join('; ') + '.' : '')) +
-                (size(candidates.variables.left) > 0 ? ['- Not blocked: ' + candidates.variables.left.map(l, l.indicator + ' (' + l.why + ')').join('; ') + '.'] : [])
+                (size(candidates.variables.left) > 0 ? ['- Not blocked: ' + candidates.variables.left.map(l, l.indicator + ' (' + l.why + ')').join('; ') + '.'] : []) +
+                (blocked.variables.list.exists(b, b.dup) ? ['- Sophos Firewall is also bound to the block interfaces, so they called it whatever this playbook decided. Unbind it there: this playbook calls Sophos Firewall itself, and skips it when it is not set up.'] : [])
             evidence: "judged.variables.results.filter(r, r.verdict != 'not checked').map(r, '- ' + r.indicator + ': ' + r.verdict + '. ' + r.evidence)"
         - name: final
           let:
@@ -458,22 +555,43 @@ dsl:
           variables:
             list: []
           for:
+            - name: fw_unblock_ip
+              condition: "unblocks.value.fw_ok && unblocks.value.type == 'ip'"
+              exec: Taegis.UnBlock_IP_Sophos_Firewall
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                ip_to_unblock: unblocks.value.indicator
+            - name: fw_unblock_domain
+              condition: "unblocks.value.fw_ok && unblocks.value.type == 'domain'"
+              exec: Taegis.UnBlock_Domain_Sophos_Firewall
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                domain_to_unblock: unblocks.value.indicator
+            - name: fw_unblock_url
+              condition: "unblocks.value.fw_ok && unblocks.value.type == 'url'"
+              exec: Taegis.UnBlock_URL_Sophos_Firewall
+              optional: true
+              inputs:
+                tenant_id: setup.variables.tenant_id
+                url_to_unblock: unblocks.value.indicator
             - name: unblock_ip
-              condition: "unblocks.value.type == 'ip'"
+              condition: "unblocks.value.other_ok && unblocks.value.type == 'ip'"
               call: Taegis.UnBlockIP
               optional: true
               inputs:
                 tenant_id: setup.variables.tenant_id
                 ip_to_unblock: unblocks.value.indicator
             - name: unblock_domain
-              condition: "unblocks.value.type == 'domain'"
+              condition: "unblocks.value.other_ok && unblocks.value.type == 'domain'"
               call: Taegis.UnBlockDomain
               optional: true
               inputs:
                 tenant_id: setup.variables.tenant_id
                 domain_to_unblock: unblocks.value.indicator
             - name: unblock_url
-              condition: "unblocks.value.type == 'url'"
+              condition: "unblocks.value.other_ok && unblocks.value.type == 'url'"
               call: Taegis.UnBlockURL
               optional: true
               inputs:
@@ -482,16 +600,21 @@ dsl:
             - name: unblock_out
               let:
                 all: >-
-                    cel.bind(o, unblocks.value.type == 'ip' ? unblock_ip.?outputs.orValue([]) : unblocks.value.type == 'domain' ? unblock_domain.?outputs.orValue([]) : unblock_url.?outputs.orValue([]),
+                    !unblocks.value.other_ok ? [] : cel.bind(o, unblocks.value.type == 'ip' ? unblock_ip.?outputs.orValue([]) : unblocks.value.type == 'domain' ? unblock_domain.?outputs.orValue([]) : unblock_url.?outputs.orValue([]),
                       o == null || type(o) != type([]) ? [] : o.filter(x, x != null))
+                fw: >-
+                    !unblocks.value.fw_ok ? {} : cel.bind(o, unblocks.value.type == 'ip' ? fw_unblock_ip.?outputs.orValue({}) : unblocks.value.type == 'domain' ? fw_unblock_domain.?outputs.orValue({}) : fw_unblock_url.?outputs.orValue({}),
+                      o == null || type(o) != type({}) ? {} : o)
             - name: unblock_done
               let:
                 list: >-
                     append(unblocks.variables.list, {'indicator': unblocks.value.indicator, 'type': unblocks.value.type, 'when': string(now()).substring(11, 19),
-                      'ok': unblock_out.variables.all.filter(x, x.?outputs.success.orValue(false) == true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'an unblock playbook' : string(t))),
-                      'failed': unblock_out.variables.all.filter(x, x.?outputs.success.orValue(false) != true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'an unblock playbook' : string(t)) + ' (' +
+                      'ok': (unblocks.value.fw_ok && unblock_out.variables.fw.?success.orValue(false) == true ? ['Sophos Firewall'] : []) +
+                        unblock_out.variables.all.filter(x, x.?outputs.success.orValue(false) == true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'an unblock playbook' : string(t))),
+                      'failed': (unblocks.value.fw_ok && unblock_out.variables.fw.?success.orValue(false) != true ? ['Sophos Firewall (' + cel.bind(m, unblock_out.variables.fw.?error.message.orValue(''), m != null && string(m) != '' ? string(m) : cel.bind(n, unblock_out.variables.fw.?message.orValue(''), n != null && string(n) != '' ? string(n) : 'it returned no result')) + ')'] : []) +
+                        unblock_out.variables.all.filter(x, x.?outputs.success.orValue(false) != true).map(x, cel.bind(t, x.?playbook_title.orValue(''), t == null || t == '' ? 'an unblock playbook' : string(t)) + ' (' +
                         cel.bind(m, x.?outputs.error.message.orValue(''), m != null && m != '' ? string(m) : cel.bind(n, x.?outputs.message.orValue(''), n != null && n != '' ? string(n) : 'it returned no result')) + ')') +
-                        (size(unblock_out.variables.all) == 0 ? ['no unblock playbook answered'] : [])})
+                        (unblocks.value.other_ok && size(unblock_out.variables.all) == 0 ? ['no unblock playbook answered through the interfaces'] : [])})
         - name: unblocked
           let:
             list: "has(unblocks, 'variables.list') ? unblocks.variables.list : []"

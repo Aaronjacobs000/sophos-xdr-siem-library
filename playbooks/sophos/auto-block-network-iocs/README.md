@@ -6,17 +6,18 @@ Blocks the command-and-control addresses, domains and URLs a High or Critical de
 
 1. A detection at or above Minimum severity arrives, or an analyst runs it from a case.
 2. It collects the IP addresses, domains and URLs the detections name and runs [IOC reputation verdict](../ioc-reputation-verdict/) on them.
-3. It blocks each one whose verdict passes Block on, unless it is private, on the allowlist, or a source calls it known good (a GreyNoise business service, an AbuseIPDB allowlist entry). More than Max blocks per run blocks none.
-4. It comments on the case: each block and where it landed, what it didn't block and why, the evidence, the block ID and when the block ends.
+3. It blocks each one whose verdict passes Block on, unless it is private, on the allowlist, or a source calls it known good (a GreyNoise business service, an AbuseIPDB allowlist entry), on Sophos Firewall when Sophos Central lists one and on the products bound to the block interfaces. More than Max blocks per run blocks none.
+4. It comments on the case: each block and where it landed, any product it skipped and why, what it didn't block and why, the evidence, the block ID and when the block ends.
 5. It waits Unblock after hours, reads the case comments for `keep block` and the block ID, and unblocks everything it blocked unless it finds one. A second comment says what happened.
 
-## What the block interfaces do from an event playbook
+## How Sophos Fusion runs the block interfaces
 
-Measured on 2026-12-01 with Sophos's own implementations:
+Measured on 2026-12-01 from event playbooks, with Sophos's own implementations:
 
-- The call runs inline and returns one result per bound implementation, with its playbook title and success flag.
-- Sophos Firewall adds the IOC to the threat feed of each firewall managed in Sophos Central and waits for each firewall to confirm, about a minute each. A tenant with no Sophos Firewall makes Sophos's implementation fail with "no such key", and Sophos Fusion retries it for about 7 minutes before the call returns the failure.
-- Microsoft Defender for Endpoint adds an indicator, and its unblock deletes it. Without Machine.Read.All on the app, it retries its settings read for about 7 minutes and then uses its own defaults.
+- One call runs every implementation bound to the interface, one after another in the order they're bound, and returns one result per implementation. A failing one doesn't stop the rest, but a slow one holds them up: an unreachable FortiGate held a Microsoft Defender for Endpoint block behind it for about 10 minutes, against about 4 seconds alone.
+- A playbook can't pick which bound implementations a call runs. So this playbook calls Sophos Firewall itself, through Sophos's own Sophos Firewall playbooks, after checking that Sophos Central lists a firewall to block on, and says on the case when it skips it. Every product bound to the interfaces is called, and a failure there is reported as a failure.
+- Sophos Firewall with no firewall in Sophos Central fails in under a second with "no such key". With firewalls, it adds the IOC to each firewall's threat feed and waits for each to confirm.
+- Microsoft Defender for Endpoint without Machine.Read.All on the app retries its settings read for about 7 minutes, then blocks with its own defaults.
 
 ## What it doesn't cover
 

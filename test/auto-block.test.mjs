@@ -39,3 +39,18 @@ test('auto-block: each block interface has its unblock twin, and each type is ca
   const calls = JSON.stringify(BLOCK.dsl.tasks).match(/"call":"Taegis\.[A-Za-z]+"/g).map((c) => c.slice(8, -1)).sort();
   assert.deepEqual(calls, BLOCK.interfaces.map((i) => i.split(':')[0]).sort());
 });
+
+test('auto-block: calls Sophos Firewall itself for each type, block and unblock, and only when it checked or was told to', () => {
+  const json = JSON.stringify(BLOCK.dsl.tasks);
+  for (const kind of ['IP', 'Domain', 'URL']) {
+    for (const verb of ['Block', 'UnBlock']) {
+      const name = `Taegis.${verb}_${kind}_Sophos_Firewall`;
+      assert.ok(json.includes(`"exec":"${name}"`), name);
+      assert.ok(BLOCK.playbooks.some((p) => p.startsWith(`${name}:`)), name);
+    }
+  }
+  const settings = BLOCK.inputs.properties.configuration.properties;
+  assert.equal(settings.skip_not_set_up.default, true);
+  assert.ok(json.includes('fw_plan.variables.call'));
+  assert.ok(BLOCK.connectors.some((c) => c.startsWith('Taegis.SophosFirewall:')));
+});
