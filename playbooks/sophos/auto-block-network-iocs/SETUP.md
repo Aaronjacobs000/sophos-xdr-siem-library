@@ -10,17 +10,19 @@ You also need the Case (Taegis.Case) and Detection (Taegis.Alert) connections So
 
 ## 2. The products that block
 
-The playbook blocks through Sophos Fusion's Block IP, Block Domain and Block URL interfaces and unblocks through their UnBlock twins, so a configured playbook needs an implementation and a connection for all six. Sophos ships implementations for:
+The playbook blocks on Sophos Firewall itself, and on the products you bind to Sophos Fusion's Block IP, Block Domain and Block URL interfaces, unblocking through their UnBlock twins. A configured playbook needs an implementation and a connection bound to all six interfaces. Sophos ships implementations for:
 
 | Product | IP | Domain | URL |
 | --- | --- | --- | --- |
-| Sophos Firewall (threat feed on each firewall in Sophos Central, v20.0.0.1 or later, no credential) | yes | yes | yes |
+| Sophos Firewall (called by the playbook itself, see below) | yes | yes | yes |
 | Fortinet FortiGate, Check Point Quantum, Cisco Meraki, Microsoft Defender for Endpoint, Trend Micro Vision One, Zscaler ZIA | yes | yes | yes |
 | Palo Alto Networks PAN-OS, SonicWall SonicOS | yes | yes | no |
 | Cloudflare, Amazon Web Services WAF, Sophos NDR | yes | no | no |
 | Mimecast | no | yes | no |
 
-- **Bind Sophos Firewall only if the tenant has Sophos Firewalls in Sophos Central.** With none, Sophos's implementation fails with "no such key" and Sophos Fusion retries it for about 7 minutes before the call returns, on every block and unblock.
+- **Sophos Firewall:** with Block on Sophos Firewall on, the playbook calls Sophos's own Sophos Firewall playbooks through the Sophos Firewall connection every tenant has, so it needs no credential. It first checks that Sophos Central lists a firewall at version 20.0.0.1 or later, and with Skip products that aren't set up on (the default) it skips Sophos Firewall when there's none and says so on the case. Don't bind Sophos Firewall to the interfaces as well; if you do, the comment tells you.
+- **The interfaces:** a call runs every product bound to the interface, one after another in the order you bind them. A slow or unreachable product holds up the ones after it (in a test, an unreachable FortiGate held a Defender for Endpoint block for about 10 minutes), so bind only products you have, the one you rely on most first. A product that fails is reported as a failure on the case.
+- **Sophos Firewall is your only product:** Sophos Fusion still wants an implementation on each interface, so bind Sophos Firewall's and turn off Block through the interfaces.
 - **Microsoft Defender for Endpoint:** give the connection's app Ti.ReadWrite.All and Machine.Read.All. Without Machine.Read.All, Sophos's implementation retries its settings read for about 7 minutes and then blocks with its own defaults (Block, severity High, no expiry) instead of the connection's.
 - For a type your products can't block, take it off **Block types**. You still need to bind its interface for Sophos Fusion to save the playbook, so bind a product that has it.
 
@@ -40,8 +42,9 @@ On the template, choose Use this Template. Pick one trigger per configured playb
 
   Narrow it to your command-and-control detections if you want, such as a title or ATT&CK technique filter. Detection triggers only run for high and critical detections.
 - **Trigger, by hand:** User Initiated, a Response Action on Case. It acts on the case's detections at or above Minimum severity.
-- **Connections:** the six connections from step 1.
-- **Interfaces:** for each of the six, the products from step 2 and their connections.
+- **Connections:** the six connections from step 1, and the Sophos Firewall connection (Taegis.SophosFirewall), which every tenant has.
+- **Interfaces:** for each of the six, the products from step 2 and their connections, Sophos Firewall left out.
+- **Block on Sophos Firewall:** on. **Skip products that aren't set up:** on, so Sophos Firewall is skipped, with the reason on the case, when Sophos Central lists no firewall to block on. **Block through the interfaces:** on, unless Sophos Firewall is your only product.
 - **Block on:** malicious. malicious or suspicious blocks more; any verdict blocks everything not on the allowlist and not known good, which only suits detections you trust completely.
 - **Allowlist:** your own domains and public IP addresses, partners, and cloud services you rely on. They are never blocked or looked up.
 - **Block types:** ip, domain and url, less any your products can't block.
