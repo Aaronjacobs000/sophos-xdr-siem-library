@@ -1,0 +1,38 @@
+{
+  "vendor": "runZero",
+  "product": "runZero Alert Webhooks",
+  "aliases": [
+    "Rumble",
+    "Rumble Network Discovery",
+    "runZero Platform",
+    "runZero Explorer"
+  ],
+  "versions": [],
+  "format": "json",
+  "ship_method": "http-ingest",
+  "author": "Aaronjacobs000",
+  "license": "MIT",
+  "sample_source": "synthetic",
+  "reference_time": "2026-12-02T00:00:00Z",
+  "tested": {
+    "emulator": "0.1.0",
+    "tenant": "2026-12-02"
+  },
+  "docs": [
+    "https://help.runzero.com/docs/creating-alert-templates/",
+    "https://help.runzero.com/docs/managing-alerts/",
+    "https://help.runzero.com/docs/rules-engine/",
+    "https://help.runzero.com/docs/events/",
+    "https://help.runzero.com/docs/em-findings/"
+  ],
+  "summary": "This parser reads runZero alert rule notifications: new or changed findings, Rapid Response matches, new, offline and changed assets, asset and service query matches, Explorer health, and runZero console changes such as superuser grants, MFA removal and new API keys. A runZero Webhook channel posts them straight to HTTP Ingest with the library's JSON template. Each alert goes to the third-party alert schema.",
+  "notes": "Setup:\n- In Sophos Fusion, add an HTTP Ingest integration and copy its URL and key.\n- In runZero, add a template under Alerts > Templates: type JSON, subject empty, and the body in this entry's README, kept on one line.\n- Add a Webhook channel under Alerts > Channels with the HTTP Ingest URL and the additional header Authorization: Bearer <integration key>.\n- Add rules under Alerts > Rules that notify that channel with that template. The README lists the events worth sending.\n- Keep \"source\":\"runZero\" and \"runzero_event\" as the first two keys, as the parser's confirm string expects. Don't add a top-level key named event: HTTP Ingest keeps only the value of a top-level event key.\n\nField mapping:\n- log_type is the runZero rule's event, such as findings-with-instances, new-assets-found or user-promoted. title is the finding name, the Rapid Response query name, or else the runZero rule's name.\n- Findings: alert_category is the finding category, such as Vulnerability or Internet Exposure, severity comes from the risk rank (0 info to 4 critical), and status is increased, decreased or unchanged from the instance counts.\n- Rapid Response matches: severity HIGH when runZero marks the flaw exploitable, otherwise MEDIUM, with the CVEs in additional_data.\n- Asset and service alerts: the first asset or service gives target_host_name, destination_address, destination_mac, destination_port and destination_service_name, and status is its state (new, offline, online, changed or match).\n- Console events: source_user_name is the user who acted, target_user_name the user it was done to, and action SUCCEEDED or FAILED.\n\nTime:\n- event_time_usec is the runZero event's created_at. Without it, the record gets the ingest time.\n\nMade up in the samples:\n- runZero documents its template variables, not whole webhook bodies, so samples.log is the library's template rendered with those variables and their example values changed. The Rapid Response product and CVE IDs are the examples in runZero's docs.\n\nTesting:\n- Passed Run Test in a lab tenant on 2026-12-02: all 20 lines went to this parser with every field the same as the emulator, and no built-in parser claimed them.\n- In the same tenant, the lines posted one per request to HTTP Ingest as application/json, as a runZero Webhook channel sends them, parsed to third-party alerts with every field the emulator sets, plus the sensor_id the engine adds.\n\nKnown gaps:\n- Not checked against a live runZero account. Compare a test notification with samples.log before you rely on it.\n- A webhook carries at most 10 assets or services. The parser maps the first one, and the counts are in additional_data.\n- The parser maps one finding per alert. If runZero puts several in one notification, only the first is mapped.",
+  "parsers": [
+    {
+      "name": "RUNZERO_WEBHOOK_JSON_STANDALONE_THIRDPARTYALERT",
+      "file": "RUNZERO_WEBHOOK_JSON_STANDALONE_THIRDPARTYALERT.parser.txt",
+      "role": "standalone",
+      "schema": "scwx.thirdpartyalert"
+    }
+  ]
+}
