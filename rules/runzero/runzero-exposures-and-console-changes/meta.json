@@ -1,0 +1,31 @@
+{
+  "kind": "detection",
+  "title": "runZero exposures and console changes",
+  "vendor": "runZero",
+  "product": "runZero Alert Webhooks",
+  "parser": "parsers/runzero/runzero-alert-webhooks",
+  "schema": "scwx.thirdpartyalert",
+  "sensor_types": [
+    "runZero"
+  ],
+  "volume": "Findings and Rapid Response: a few a week once runZero has scanned a network for a while, more in the first days. Console changes: none on most days. New assets: one per scan that finds a device on the sites you limit the runZero rule to.",
+  "mdr_note": "These detections are yours to work. Sophos MDR doesn't work custom detections, and a case your own case rule opens from them is Managed By Self.",
+  "tested": {
+    "search": "2026-12-02",
+    "tenant": {
+      "date": "2026-12-02",
+      "region": "us01"
+    }
+  },
+  "author": "Aaronjacobs000",
+  "license": "MIT",
+  "docs": [
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Detections/DetectionRules/CustomDetectionRules/",
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Integrations/CustomParsers/Schemas/ThirdpartySchema/",
+    "https://help.runzero.com/docs/rules-engine/",
+    "https://help.runzero.com/docs/events/",
+    "https://help.runzero.com/docs/em-findings/"
+  ],
+  "summary": "Seven custom detection rules for runZero, on the third-party alert records the library's runZero Alert Webhooks parser writes. They make detections for new critical findings, new internet exposures, Rapid Response matches for exploited flaws, new devices on sites you choose, and runZero console changes that grant superuser rights, remove MFA or create keys that read the asset inventory. Each rule matches sensor type runZero only.",
+  "notes": "Setup:\n- Add the library's runZero Alert Webhooks parser and point a runZero Webhook channel at HTTP Ingest with the template in that entry's README. Then run the check-your-data search to see alerts arrive.\n- In runZero, add alert rules for findings-with-instances, rapid-response-with-matches, user-promoted, auth-mfa-removed, user-mfa-reset and the key events this entry lists, each notifying that channel with that template.\n- For the new asset rule, add a new-assets-found rule in runZero limited to the sites where every device needs an owner, then turn the Sophos rule on.\n\nHow it works:\n- The parser writes the runZero rule's event as log_type, the finding category as alert_category, severity from runZero's risk rank, and status increased when an alert's count went up. So the finding and Rapid Response rules fire when something new turns up, not when runZero reports a fix.\n- The critical finding rule leaves out Internet Exposure, which has its own rule, so one alert makes one detection.\n- The console rules take only actions that worked (action SUCCEEDED).\n\nTuning:\n- To leave out end-of-life assets, add and title != 'EOL Asset' to the critical finding rule.\n- runZero rates some exposures Low, such as an OT protocol on the internet. The exposure rule takes every rank, so narrow it with a severity condition if that's too many.\n\nTesting:\n- In a lab tenant on 2026-12-02, each query returned exactly the sample lines tests.json lists in Data Lake Search, and the rules run offline on the same 20 records agreed.\n- As live rules there, each one fired on exactly its sample lines, and no other line made a detection. Lines 16 and 17 fired on the second send.\n- Lines whose time was a day and a half old made no detection, though Data Lake Search found them, so the live test sent the lines with their time moved to the minute they went in.\n- No Sophos detector made a detection on these records.\n\nKnown gaps:\n- An alert that reaches Sophos NG-SIEM long after runZero raised it, such as a replay, may make no detection. runZero sends alerts as they fire.\n- Findings below critical, other than internet exposure, make no detection. Search them in Data Lake when you need them.\n- runZero can't tell the parser who owns a new asset, so the new asset rule can't tell a new server from a visitor's phone. Its scope is the runZero rule's site list."
+}

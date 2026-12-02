@@ -1,0 +1,88 @@
+# Custom detection rules for runZero, from the Unofficial Sophos Fusion XDR and SIEM Library.
+# Sophos Fusion has no import for custom detection rules: add each one under Security Operations >
+# Rules > Create Rule, with the fields below. Each rule's title becomes its detections' title.
+rules:
+  - name: runZero critical finding
+    description: runZero found new instances of a finding it rates critical, such as a remote code execution or authentication bypass flaw, an unauthenticated database or admin service, or an end-of-life asset. Open the finding in runZero, check the assets it lists, and patch, restrict or retire them.
+    severity: high
+    mitre:
+      - T1190
+      - T1210
+    enabled_by_default: true
+    query: |-
+      from thirdparty
+      where sensor_type = 'runZero'
+        and log_type = 'findings-with-instances'
+        and severity = 'CRITICAL'
+        and status = 'increased'
+        and alert_category != 'Internet Exposure'
+  - name: runZero internet exposure finding
+    description: runZero found more instances of an internet exposure finding, a service reachable from the internet that usually shouldn't be, such as remote desktop, SMB or WinRM, a baseboard management controller, SSH with passwords, a database or an OT protocol. Confirm it should be public, then close it at the firewall.
+    severity: high
+    mitre:
+      - T1133
+      - T1190
+    enabled_by_default: true
+    query: |-
+      from thirdparty
+      where sensor_type = 'runZero'
+        and log_type = 'findings-with-instances'
+        and alert_category = 'Internet Exposure'
+        and status = 'increased'
+  - name: runZero Rapid Response match for an exploited flaw
+    description: More assets matched a runZero Rapid Response query for an emerging flaw that runZero marks as exploited. The detection's summary lists the CVEs. Patch or isolate the assets runZero lists for the query.
+    severity: high
+    mitre:
+      - T1190
+      - T1210
+    enabled_by_default: true
+    query: |-
+      from thirdparty
+      where sensor_type = 'runZero'
+        and log_type = 'rapid-response-with-matches'
+        and severity = 'HIGH'
+        and status = 'increased'
+  - name: runZero new asset on a watched site
+    description: A runZero scan found a new device on a site where every device needs an owner, such as a server, OT or payment network. Find out whose it is. An unknown device there can be a rogue or an attacker's device. It ships off because it makes a detection for every new-assets-found alert runZero sends, so first limit that runZero rule to the sites that matter.
+    severity: medium
+    mitre:
+      - T1200
+    enabled_by_default: false
+    query: |-
+      from thirdparty
+      where sensor_type = 'runZero'
+        and log_type = 'new-assets-found'
+        and status = 'new'
+  - name: runZero superuser granted
+    description: A runZero console user was made a superuser, who can change every organization, read the whole asset inventory and create API keys. Confirm the change with the person who made it.
+    severity: medium
+    mitre:
+      - T1098
+    enabled_by_default: true
+    query: |-
+      from thirdparty
+      where sensor_type = 'runZero'
+        and log_type = 'user-promoted'
+        and action = 'SUCCEEDED'
+  - name: runZero MFA removed or reset
+    description: Multi-factor authentication was removed from or reset on a runZero console account, so it can sign in with a password alone. Confirm it with the account's owner and have them set MFA up again.
+    severity: medium
+    mitre:
+      - T1556.006
+    enabled_by_default: true
+    query: |-
+      from thirdparty
+      where sensor_type = 'runZero'
+        and log_type in ('auth-mfa-removed', 'user-mfa-reset')
+        and action = 'SUCCEEDED'
+  - name: runZero API key or export token created
+    description: Someone created or reset a runZero key that reads the asset inventory through the API, such as an export token, an organization or account API key, or an API client. Whoever holds it can pull a map of every device and service on the network. Confirm who made it and what uses it.
+    severity: medium
+    mitre:
+      - T1098.001
+    enabled_by_default: true
+    query: |-
+      from thirdparty
+      where sensor_type = 'runZero'
+        and log_type in ('organization-export-token-created', 'organization-export-token-reset', 'organization-api-key-created', 'client-api-key-created', 'api-client-created')
+        and action = 'SUCCEEDED'
