@@ -1,0 +1,227 @@
+!SAMPLE={"source":"runZero","runzero_event":"findings-with-instances","rule":"New or changed findings","rule_id":"b2269a2c-69a1-4652-bcdf-899938886c17","event_id":"c4b871db-bdf1-4a42-b82d-18ae99972220","created_at":"2026-12-01 05:10:30 +1100","success":"true","source_type":"task","source_name":"Daily analysis","target_type":"finding","target_name":"Vulnerability RCE","organization":"Acme","site":"Head Office","found":"","search_url":"","task":"","task_url":"","explorer":"","agent":"","agent_ip":"","assets_new":"","assets_offline":"","assets_online":"","assets_changed":"","assets":[null],"services":[null],"findings":[{"code":"rz-finding-vulnerability-rce","name":"Vulnerability RCE","category":"Vulnerability","risk_rank":"4","new_count":"3","old_count":"0"},null],"rapid_response":[null]}
+!CONFIRMWITH=PATTERN
+!CONFIRMSTRING="source"\s*:\s*"runZero"\s*,\s*"runzero_event"\s*:\s*"[a-z]
+!SCHEMA=scwx.thirdpartyalert
+!TRIMALLOFF
+
+# Parser Studio 0.1.0: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
+# Emulator result, not run in Sophos NG-SIEM. Test with Parse Message and Run Test before you turn it on.
+# Source: runZero alert rules, sent by a Webhook channel with the library's JSON template (see the
+# entry's README) to a Sophos NG-SIEM HTTP Ingest integration, with the additional header
+# Authorization: Bearer <integration key>. One request per alert, one JSON object per line.
+# Standalone parser for the third-party alert schema. log_type is the runZero rule's event, such
+# as findings-with-instances, new-assets-found or user-promoted. Findings take their name, category
+# and risk rank, Rapid Response matches their query name and whether runZero knows the flaw is
+# exploited, asset and service alerts their first asset or service, and console events the users.
+# !TRIMALLOFF stops TRIM_ALL() stripping braces from JSON values.
+
+json = JSON(originalData$)
+
+sensorType$ = "runZero"
+vendor$ = "runZero"
+provider$ = "runZero Platform"
+
+ev = STRING(json["$.runzero_event"])
+logType$ = ev
+ruleName = STRING(json["$.rule"])
+eventId = STRING(json["$.event_id"])
+alertId$ = IF eventId != "" THEN eventId ELSE NULL
+site = STRING(json["$.site"])
+org = STRING(json["$.organization"])
+
+# event.created_at renders as yyyy-MM-dd HH:mm:ss -0700. Anything else leaves the ingest time.
+created = STRING(json["$.created_at"])
+t = created|^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4})$
+eventTimeUsec$ = IF t["ts"] != "" THEN DATETIME(t["ts"], "2006-01-02 15:04:05 -0700") ELSE NULL
+
+# Event families.
+isFinding = ev == "findings-with-instances"
+isRapid = ev == "rapid-response-with-matches"
+q = ev|^(?P<query>[a-z]+-query-results)$
+isQuery = q["query"] != ""
+a = ev|^(?P<asset>new-assets-found|assets-now-offline|assets-back-online|assets-changed|scan-completed)$
+isAssetChange = a["asset"] != ""
+isAgent = ev == "agent-offline" OR ev == "agent-reconnected"
+isConsole = NOT (isFinding OR isRapid OR isQuery OR isAssetChange OR isAgent OR ev == "task-failed" OR ev == "license-limit-exceeded")
+
+# Findings: one finding per alert. risk_rank is 0 info to 4 critical.
+fname = STRING(json["$.findings[0].name"])
+fcategory = STRING(json["$.findings[0].category"])
+rank = STRING(json["$.findings[0].risk_rank"])
+# Rapid Response: the query runZero published for an emerging threat.
+rname = STRING(json["$.rapid_response[0].name"])
+exploitable = STRING(json["$.rapid_response[0].exploitable"])
+cve = REPLACE_REGEX(STRING(json["$.rapid_response[0].cve"]), "\\s+", " ")
+nc = IF isFinding THEN STRING(json["$.findings[0].new_count"]) ELSE STRING(json["$.rapid_response[0].new_count"])
+oc = IF isFinding THEN STRING(json["$.findings[0].old_count"]) ELSE STRING(json["$.rapid_response[0].old_count"])
+newCount = INT(IF nc != "" THEN nc ELSE "0", 10)
+oldCount = INT(IF oc != "" THEN oc ELSE "0", 10)
+
+title$ = IF ruleName != "" THEN ruleName ELSE ev
+title$ = IF isFinding AND fname != "" THEN fname ELSE title$
+title$ = IF isRapid AND rname != "" THEN rname ELSE title$
+
+alertCategory$ = "Console activity"
+alertCategory$ = IF isFinding THEN fcategory ELSE alertCategory$
+alertCategory$ = IF isRapid THEN "Rapid Response" ELSE alertCategory$
+alertCategory$ = IF isQuery OR isAssetChange THEN "Asset inventory" ELSE alertCategory$
+alertCategory$ = IF isAgent OR ev == "task-failed" OR ev == "license-limit-exceeded" THEN "Platform health" ELSE alertCategory$
+
+# Console events that change who can sign in or read the inventory.
+s = ev|^(?P<sensitive>user-promoted|auth-mfa-removed|user-mfa-reset|sso-settings-updated|organization-export-token-(?:created|reset)|organization-api-key-(?:created|rotated)|client-api-key-(?:created|rotated)|api-client-(?:created|secret-rotated))$
+success = STRING(json["$.success"])
+failed = success == "false"
+
+severity$ = "INFO"
+severity$ = IF isQuery OR ev == "new-assets-found" OR ev == "agent-offline" OR ev == "task-failed" OR (isConsole AND failed) THEN "LOW" ELSE severity$
+severity$ = IF s["sensitive"] != "" THEN "MEDIUM" ELSE severity$
+severity$ = IF isRapid AND exploitable == "true" THEN "HIGH" ELSE severity$
+severity$ = IF isRapid AND exploitable != "true" THEN "MEDIUM" ELSE severity$
+severity$ = IF isFinding AND rank == "1" THEN "LOW" ELSE severity$
+severity$ = IF isFinding AND rank == "2" THEN "MEDIUM" ELSE severity$
+severity$ = IF isFinding AND rank == "3" THEN "HIGH" ELSE severity$
+severity$ = IF isFinding AND rank == "4" THEN "CRITICAL" ELSE severity$
+vendorSeverity$ = NULL
+vendorSeverity$ = IF isFinding AND rank != "" THEN "risk rank " + rank ELSE vendorSeverity$
+vendorSeverity$ = IF isRapid AND exploitable == "true" THEN "known exploited" ELSE vendorSeverity$
+riskScore$ = IF isFinding AND rank != "" THEN INT(rank, 10) ELSE NULL
+
+# Assets and services: the first one in the alert. Lists render space separated.
+state = STRING(json["$.assets[0].state"])
+names = STRING(json["$.assets[0].names"])
+addrs = STRING(json["$.assets[0].addresses"])
+macs = STRING(json["$.assets[0].macs"])
+svcAddr = STRING(json["$.services[0].address"])
+svcNames = STRING(json["$.services[0].names"])
+n1 = names|^\s*(?P<v>\S+)
+n2 = svcNames|^\s*(?P<v>\S+)
+ad = addrs|^\s*(?P<v>\S+)
+mc = macs|^\s*(?P<v>\S+)
+agent = STRING(json["$.agent"])
+agentIp = STRING(json["$.agent_ip"])
+host = n1["v"]
+host = IF host == "" THEN n2["v"] ELSE host
+host = IF host == "" AND isAgent THEN agent ELSE host
+targetHostName$ = IF host != "" THEN host ELSE NULL
+addr = ad["v"]
+addr = IF addr == "" THEN svcAddr ELSE addr
+addr = IF addr == "" AND isAgent THEN agentIp ELSE addr
+destinationAddress$ = IF addr != "" THEN addr ELSE NULL
+destinationMac$ = IF mc["v"] != "" THEN mc["v"] ELSE NULL
+port = STRING(json["$.services[0].port"])
+destinationPort$ = IF port != "" THEN INT(port, 10) ELSE NULL
+proto = STRING(json["$.services[0].protocol"])
+destinationServiceName$ = IF proto != "" THEN proto ELSE NULL
+
+# Console events: the user who acted, and the user it was done to.
+sourceType = STRING(json["$.source_type"])
+sourceName = STRING(json["$.source_name"])
+targetType = STRING(json["$.target_type"])
+targetName = STRING(json["$.target_name"])
+sourceUserName$ = IF isConsole AND sourceType == "user" AND sourceName != "" THEN sourceName ELSE NULL
+targetUserName$ = IF isConsole AND targetType == "user" AND targetName != "" THEN targetName ELSE NULL
+action$ = NULL
+action$ = IF isConsole AND success == "true" THEN "SUCCEEDED" ELSE action$
+action$ = IF isConsole AND failed THEN "FAILED" ELSE action$
+
+# status: increased, decreased or unchanged for findings and Rapid Response, the first asset's
+# state (new, offline, online, changed, match) for asset alerts, and succeeded or failed for
+# console events.
+status$ = NULL
+status$ = IF state != "" THEN state ELSE status$
+status$ = IF state == "" AND svcAddr != "" THEN "match" ELSE status$
+status$ = IF isConsole THEN (IF failed THEN "failed" ELSE "succeeded") ELSE status$
+status$ = IF (isFinding OR isRapid) AND newCount > oldCount THEN "increased" ELSE status$
+status$ = IF (isFinding OR isRapid) AND newCount < oldCount THEN "decreased" ELSE status$
+status$ = IF (isFinding OR isRapid) AND newCount == oldCount THEN "unchanged" ELSE status$
+
+found = STRING(json["$.found"])
+task = STRING(json["$.task"])
+atSite = IF site != "" THEN " at " + site ELSE ""
+summary$ = title$
+summary$ = IF isFinding THEN fname + atSite + ", instances " + STRING(newCount) + " (was " + STRING(oldCount) + ")" ELSE summary$
+summary$ = IF isRapid THEN rname + ", matches " + STRING(newCount) + " (was " + STRING(oldCount) + ")" + (IF cve != "" THEN ", " + cve ELSE "") ELSE summary$
+summary$ = IF ev == "new-assets-found" THEN "New assets found" + atSite + ": " + STRING(json["$.assets_new"]) ELSE summary$
+summary$ = IF ev == "assets-now-offline" THEN "Assets now offline" + atSite + ": " + STRING(json["$.assets_offline"]) ELSE summary$
+summary$ = IF ev == "assets-back-online" THEN "Assets back online" + atSite + ": " + STRING(json["$.assets_online"]) ELSE summary$
+summary$ = IF ev == "assets-changed" THEN "Assets changed" + atSite + ": " + STRING(json["$.assets_changed"]) ELSE summary$
+summary$ = IF isQuery AND found != "" THEN "Results for " + ruleName + atSite + ": " + found ELSE summary$
+summary$ = IF ev == "agent-offline" THEN "Explorer " + agent + " is offline" ELSE summary$
+summary$ = IF ev == "agent-reconnected" THEN "Explorer " + agent + " reconnected" ELSE summary$
+summary$ = IF isConsole AND sourceName != "" THEN ev + " by " + sourceName + ": " + targetType + " " + targetName + (IF failed THEN " (failed)" ELSE "") ELSE summary$
+
+d1.key$ = "rule"
+d1.value$ = ruleName
+d2.key$ = "organization"
+d2.value$ = org
+# Assign the list first: reading additionalData$.record$ before it is set fails the event.
+additionalData$.record$ = [d1, d2]
+d3.key$ = "site"
+d3.value$ = site
+additionalData$.record$ = IF site != "" THEN additionalData$.record$ + [d3] ELSE additionalData$.record$
+d4.key$ = "rule_id"
+d4.value$ = STRING(json["$.rule_id"])
+additionalData$.record$ = IF d4.value$ != "" THEN additionalData$.record$ + [d4] ELSE additionalData$.record$
+d5.key$ = "finding_code"
+d5.value$ = IF isRapid THEN STRING(json["$.rapid_response[0].finding_code"]) ELSE STRING(json["$.findings[0].code"])
+additionalData$.record$ = IF d5.value$ != "" THEN additionalData$.record$ + [d5] ELSE additionalData$.record$
+d6.key$ = "new_count"
+d6.value$ = nc
+additionalData$.record$ = IF nc != "" THEN additionalData$.record$ + [d6] ELSE additionalData$.record$
+d7.key$ = "old_count"
+d7.value$ = oc
+additionalData$.record$ = IF oc != "" THEN additionalData$.record$ + [d7] ELSE additionalData$.record$
+d8.key$ = "cve"
+d8.value$ = cve
+additionalData$.record$ = IF cve != "" THEN additionalData$.record$ + [d8] ELSE additionalData$.record$
+d9.key$ = "exploitable"
+d9.value$ = exploitable
+additionalData$.record$ = IF exploitable != "" THEN additionalData$.record$ + [d9] ELSE additionalData$.record$
+d10.key$ = "results"
+d10.value$ = found
+additionalData$.record$ = IF found != "" THEN additionalData$.record$ + [d10] ELSE additionalData$.record$
+d11.key$ = "search_url"
+d11.value$ = STRING(json["$.search_url"])
+additionalData$.record$ = IF d11.value$ != "" THEN additionalData$.record$ + [d11] ELSE additionalData$.record$
+d12.key$ = "task"
+d12.value$ = task
+additionalData$.record$ = IF task != "" THEN additionalData$.record$ + [d12] ELSE additionalData$.record$
+d13.key$ = "task_url"
+d13.value$ = STRING(json["$.task_url"])
+additionalData$.record$ = IF d13.value$ != "" THEN additionalData$.record$ + [d13] ELSE additionalData$.record$
+d14.key$ = "explorer"
+d14.value$ = STRING(json["$.explorer"])
+additionalData$.record$ = IF d14.value$ != "" THEN additionalData$.record$ + [d14] ELSE additionalData$.record$
+d15.key$ = "asset_id"
+d15.value$ = STRING(json["$.assets[0].id"])
+additionalData$.record$ = IF d15.value$ != "" THEN additionalData$.record$ + [d15] ELSE additionalData$.record$
+d16.key$ = "asset_names"
+d16.value$ = TRIM(IF names != "" THEN names ELSE svcNames)
+additionalData$.record$ = IF d16.value$ != "" THEN additionalData$.record$ + [d16] ELSE additionalData$.record$
+d17.key$ = "asset_addresses"
+d17.value$ = TRIM(addrs)
+additionalData$.record$ = IF d17.value$ != "" THEN additionalData$.record$ + [d17] ELSE additionalData$.record$
+d18.key$ = "asset_type"
+d18.value$ = STRING(json["$.assets[0].type"])
+additionalData$.record$ = IF d18.value$ != "" THEN additionalData$.record$ + [d18] ELSE additionalData$.record$
+d19.key$ = "asset_os"
+d19.value$ = IF state != "" THEN STRING(json["$.assets[0].os"]) ELSE STRING(json["$.services[0].os"])
+additionalData$.record$ = IF d19.value$ != "" THEN additionalData$.record$ + [d19] ELSE additionalData$.record$
+d20.key$ = "asset_hw"
+d20.value$ = STRING(json["$.assets[0].hw"])
+additionalData$.record$ = IF d20.value$ != "" THEN additionalData$.record$ + [d20] ELSE additionalData$.record$
+d21.key$ = "service"
+d21.value$ = STRING(json["$.services[0].summary"])
+additionalData$.record$ = IF d21.value$ != "" THEN additionalData$.record$ + [d21] ELSE additionalData$.record$
+d22.key$ = "transport"
+d22.value$ = STRING(json["$.services[0].transport"])
+additionalData$.record$ = IF d22.value$ != "" THEN additionalData$.record$ + [d22] ELSE additionalData$.record$
+d23.key$ = "source_type"
+d23.value$ = sourceType
+additionalData$.record$ = IF isConsole AND sourceType != "" THEN additionalData$.record$ + [d23] ELSE additionalData$.record$
+d24.key$ = "target_type"
+d24.value$ = targetType
+additionalData$.record$ = IF isConsole AND targetType != "" THEN additionalData$.record$ + [d24] ELSE additionalData$.record$
+d25.key$ = "target_name"
+d25.value$ = targetName
+additionalData$.record$ = IF isConsole AND targetType != "user" AND targetName != "" THEN additionalData$.record$ + [d25] ELSE additionalData$.record$
