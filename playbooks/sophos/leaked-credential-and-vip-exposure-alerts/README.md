@@ -7,7 +7,7 @@ Sophos ITDR finds passwords leaked on the dark web and VIPs whose leaked credent
 | The user | It posts | It changes | It opens a case |
 | --- | --- | --- | --- |
 | In Domains, not a VIP, password leak | yes | resets the password, revokes sessions, requires a new password | yes |
-| A VIP: VIP exposure finding, VIP users, VIP groups, or an admin | yes | nothing: a person handles it | yes |
+| A VIP: VIP exposure finding, marked as a VIP in ITDR, VIP users, VIP groups, or an admin | yes | nothing: a person handles it | yes |
 | Outside Domains, on Excluded users, or not found in Microsoft Entra ID | yes | nothing | yes |
 | An MFA change finding (CREDENTIAL_LEAK, not a password leak) | yes | nothing | yes |
 
