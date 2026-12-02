@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Leaked_Credential_VIP_Alerts
-version: 1.0.0
+version: 1.0.1
 title: Leaked credential and VIP exposure alerts (unofficial)
 description: On a new Sophos ITDR password leak or VIP exposure finding, posts the user and the finding to Teams, Slack or Google Chat and opens a case for your PSA's case sync. For a user who isn't a VIP it resets the password, revokes sessions and requires a new password at the next sign-in; a VIP is left for a person. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -9,7 +9,7 @@ documentation: |
     Sophos ITDR finds leaked passwords on the dark web and VIPs whose leaked credentials put them at risk, but sends no email or chat message about a finding. This playbook runs on each new finding of those kinds and:
 
     1. Reads the user in Microsoft Entra ID through the Microsoft Graph API connection.
-    2. Decides whether the user is a VIP: a VIP exposure finding, a name on VIP users, a member of a group on VIP groups, or an admin while Leave admins for a person is on.
+    2. Decides whether the user is a VIP: a VIP exposure finding, a user ITDR marks as a VIP, a name on VIP users, a member of a group on VIP groups, or an admin while Leave admins for a person is on.
     3. For a user who isn't a VIP and is in Domains: resets the password to a random one, revokes sign-in sessions, and requires a new password at the next sign-in. A VIP is left for a person.
     4. Posts the user, the finding and what it did through Send Notification Message: Teams, Slack or Google Chat.
     5. Opens a self-managed case with the details, which your Autotask PSA, ConnectWise PSA, ServiceNow or other case sync turns into a ticket.
@@ -21,7 +21,7 @@ documentation: |
     - Only users in Domains are changed, never anyone on Excluded users, and never a VIP.
     - Each run handles the one user in the finding that started it.
     - Nobody sees the new password, and the reset runs with nolog so the execution log doesn't keep it. Users set their own through self-service password reset or the helpdesk.
-changeNotes: First version
+changeNotes: A user ITDR marks as a VIP is now a VIP and left for a person. Before, only a VIP exposure finding, VIP users, VIP groups and admins counted, so with an empty VIP users list it could reset the password of a VIP with a password leak finding.
 tags:
     - Category:Identity
     - Type:Response
@@ -230,6 +230,7 @@ dsl:
                   .filter(x, x != null && string(x.?displayName.orValue('')).toLower() in setup.variables.vip_groups).map(x, string(x.displayName))
             reason: >-
                 finding.variables.category == 'VIP_EXPOSURE' ? 'ITDR raised a VIP exposure finding' :
+                cel.bind(v, inputs.?identityFindings.identity.is_vip.orValue(false), v == true) ? 'ITDR marks the user as a VIP' :
                 (who.variables.upn in setup.variables.vip_users || (who.variables.mail != '' && who.variables.mail in setup.variables.vip_users) || finding.variables.names.exists(n, n in setup.variables.vip_users)) ? 'on VIP users' :
                 setup.variables.admins_are_vips && finding.variables.is_admin ? 'an admin, and Leave admins for a person is on' :
                 cel.bind(g, groups.?outputs.orValue([]), g != null && type(g) == type([]) && g.exists(x, x != null && string(x.?displayName.orValue('')).toLower() in setup.variables.vip_groups)) ? 'in a group on VIP groups' : ''

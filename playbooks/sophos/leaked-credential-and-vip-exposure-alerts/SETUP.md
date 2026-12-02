@@ -28,7 +28,7 @@ On the template, choose Use this Template, then set:
 - **Connections:** the Microsoft Graph API and Case connections.
 - **Send Notification Message Interface:** pick Send Notification Message Microsoft Teams, Salesforce Slack or Google Workspace Chat, and your chat connection. Add more than one to post to each.
 - **Domains:** the user principal name domains it may change users in. With none, it changes no one and only posts.
-- **VIP users and VIP groups:** the people a person should handle, by user principal name or Microsoft Entra ID group name. A user ITDR raises a VIP exposure finding for is a VIP anyway. A new group member can take a few minutes to show in Microsoft Graph.
+- **VIP users and VIP groups:** the people a person should handle, by user principal name or Microsoft Entra ID group name. A user ITDR marks as a VIP, or raises a VIP exposure finding for, is a VIP anyway. No real finding has yet shown that the event carries ITDR's VIP mark, so list your VIPs here as well. A new group member can take a few minutes to show in Microsoft Graph.
 - **Leave admins for a person:** on. An admin's leak needs a person who knows which accounts break if the password changes.
 - **Excluded users:** break-glass accounts and anything else it must never touch.
 - **Leak finding titles:** `password leak`, which matches the four password leak checks. The MFA change checks only post.
