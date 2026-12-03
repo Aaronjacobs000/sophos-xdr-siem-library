@@ -54,9 +54,10 @@ function jobStep(lines, name) {
   return { env, run: body.join('\n') };
 }
 
-// Runs the step's script with a stand-in for gh that logs its arguments. A read answers with
-// GH_ANSWER, the logins the jq filter would print; the DELETE exits with GH_DELETE_EXIT after
-// printing GH_DELETE_OUT.
+// Runs the step's script with stand-ins for gh and sleep that log their arguments. The lookup of
+// the pull request a commit belongs to answers with GH_PULLS, what its jq filter would print,
+// after GH_PULLS_MISSES empty answers. Any other read answers with GH_ANSWER, the logins the jq
+// filter would print; the DELETE exits with GH_DELETE_EXIT after printing GH_DELETE_OUT.
 async function runStep(script, env) {
   const dir = await mkdtemp(path.join(tmpdir(), 'ps-review-label-'));
   try {
@@ -67,13 +68,16 @@ async function runStep(script, env) {
 echo "gh $*" >> "${dir}/calls.txt"
 case " $* " in
   *" -X DELETE "*) printf '%s\\n' "$GH_DELETE_OUT" >&2; exit "\${GH_DELETE_EXIT:-0}";;
+  *"/commits/"*) [ "$(grep -c /commits/ "${dir}/calls.txt")" -le "\${GH_PULLS_MISSES:-0}" ] || printf '%b' "$GH_PULLS"; exit 0;;
 esac
 printf '%b\\n' "$GH_ANSWER"
 `);
     await chmod(path.join(bin, 'gh'), 0o755);
+    await writeFile(path.join(bin, 'sleep'), `#!/bin/sh\necho "sleep $*" >> "${dir}/calls.txt"\n`);
+    await chmod(path.join(bin, 'sleep'), 0o755);
     const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
       cwd: dir, encoding: 'utf8',
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', GH_ANSWER: '', GH_DELETE_OUT: '', ...env },
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', SHA: 'abc123', GH_PULLS: '7\\ttrue', GH_ANSWER: '', GH_DELETE_OUT: '', ...env },
     });
     const calls = (await readFile(path.join(dir, 'calls.txt'), 'utf8')).trim().split('\n').filter(Boolean);
     return { status: r.status, out: r.stdout + r.stderr, calls };
@@ -82,29 +86,30 @@ printf '%b\\n' "$GH_ANSWER"
   }
 }
 
-test('review label workflow: runs only for a pull request the owner merged that has "needs review", and can only change labels', () => {
+test('review label workflow: runs on the owner\'s merges into main, and can only change labels', () => {
   const on = LINES.slice(0, LINES.indexOf('jobs:'));
-  assert.ok(on.some((l) => /^ {2}pull_request_target:\s*$/.test(l)), on.join('\n'));
-  assert.ok(on.some((l) => /^ {4}types: \[closed\]\s*$/.test(l)), on.join('\n'));
+  // GitHub blocks pull_request_target in public repositories unless an Actions policy allows it,
+  // so the workflow runs on the push a merge makes.
+  assert.ok(!on.some((l) => /^\s*pull_request_target\b/.test(l)), on.join('\n'));
+  assert.ok(on.some((l) => /^ {2}push:\s*$/.test(l)), on.join('\n'));
+  assert.ok(on.some((l) => /^ {4}branches: \[main\]\s*$/.test(l)), on.join('\n'));
   assert.ok(on.includes('permissions: {}'), 'the workflow-wide token can do nothing');
   const all = jobs();
   assert.deepEqual(Object.keys(all), ['clear']);
   const lines = all.clear;
   const cond = lines.map((l) => /^ {4}if: (.*)$/.exec(l)).find(Boolean);
   assert.ok(cond, 'the job has a condition');
-  for (const part of ['github.event.pull_request.merged == true', 'github.event.pull_request.merged_by.login == github.repository_owner', "contains(github.event.pull_request.labels.*.name, 'needs review')"]) {
-    assert.ok(cond[1].split(' && ').includes(part), `${part} in: ${cond[1]}`);
-  }
+  assert.equal(cond[1], 'github.actor == github.repository_owner');
   const at = lines.indexOf('    permissions:');
   const perms = [];
   for (const l of lines.slice(at + 1)) { const m = /^ {6}([a-z-]+): (\w+)\s*$/.exec(l); if (!m) break; perms.push(`${m[1]}: ${m[2]}`); }
   assert.deepEqual(perms, ['issues: read', 'pull-requests: write']);
-  // pull_request_target runs with a write token, so nothing from the pull request or the repo runs:
-  // no checkout, no actions, and event values reach the script only through env.
+  // The job has a write token, so nothing from the pull request or the repo runs: no checkout, no
+  // actions, and event values reach the script only through env.
   assert.ok(!lines.some((l) => /uses:|checkout|\bnode\b|npm /.test(l)), lines.join('\n'));
   const { env, run } = jobStep(lines, 'Take off the gate\'s "needs review" label');
   assert.ok(!run.includes('${{'), run);
-  assert.equal(env.PR, '${{ github.event.pull_request.number }}');
+  assert.equal(env.SHA, '${{ github.sha }}');
   assert.equal(env.GH_TOKEN, '${{ github.token }}');
 });
 
@@ -112,22 +117,53 @@ test('review label workflow: removes "needs review" when the gate added it, and 
   const { run } = jobStep(jobs().clear, 'Take off the gate\'s "needs review" label');
   const DELETE = 'gh api -X DELETE repos/o/r/issues/7/labels/needs%20review';
   // The gate added it last: only that label is removed.
-  const gate = await runStep(run, { PR: '7', GH_ANSWER: 'Aaronjacobs000\\ngithub-actions[bot]' });
+  const gate = await runStep(run, { GH_ANSWER: 'Aaronjacobs000\\ngithub-actions[bot]' });
   assert.equal(gate.status, 0, gate.out);
-  assert.match(gate.calls[0], /^gh api repos\/o\/r\/issues\/7\/events\?per_page=100 --paginate --jq /);
-  assert.deepEqual(gate.calls.slice(1), [DELETE]);
+  assert.match(gate.calls[0], /^gh api repos\/o\/r\/commits\/abc123\/pulls --jq /);
+  assert.match(gate.calls[1], /^gh api repos\/o\/r\/issues\/7\/events\?per_page=100 --paginate --jq /);
+  assert.deepEqual(gate.calls.slice(2), [DELETE]);
   assert.match(gate.out, /Took off "needs review"\./);
   // Someone else added it last, or the events show no one: it stays.
   for (const answer of ['github-actions[bot]\\nAaronjacobs000', '']) {
-    const kept = await runStep(run, { PR: '7', GH_ANSWER: answer });
+    const kept = await runStep(run, { GH_ANSWER: answer });
     assert.equal(kept.status, 0, kept.out);
     assert.ok(!kept.calls.some((c) => c.includes('DELETE')), kept.calls.join('\n'));
     assert.match(kept.out, /not the gate, so it stays/);
   }
   // Already off by the time the job runs: fine. Any other failure fails the job.
-  const gone = await runStep(run, { PR: '7', GH_ANSWER: 'github-actions[bot]', GH_DELETE_EXIT: '1', GH_DELETE_OUT: 'gh: Label does not exist (HTTP 404)' });
+  const gone = await runStep(run, { GH_ANSWER: 'github-actions[bot]', GH_DELETE_EXIT: '1', GH_DELETE_OUT: 'gh: Label does not exist (HTTP 404)' });
   assert.equal(gone.status, 0, gone.out);
   assert.match(gone.out, /already off/);
-  const failed = await runStep(run, { PR: '7', GH_ANSWER: 'github-actions[bot]', GH_DELETE_EXIT: '1', GH_DELETE_OUT: 'gh: Resource not accessible by integration (HTTP 403)' });
+  const failed = await runStep(run, { GH_ANSWER: 'github-actions[bot]', GH_DELETE_EXIT: '1', GH_DELETE_OUT: 'gh: Resource not accessible by integration (HTTP 403)' });
   assert.notEqual(failed.status, 0, failed.out);
+});
+
+test('review label workflow: finds the merged pull request from the commit, and stops when there is nothing to take off', { skip: process.platform === 'win32' }, async () => {
+  const { run } = jobStep(jobs().clear, 'Take off the gate\'s "needs review" label');
+  // The lookup keeps only a merged pull request whose merge commit is the pushed commit.
+  assert.match(run, /commits\/\$SHA\/pulls" --jq '\.\[\] \| select\(\.merged_at != null and \.merge_commit_sha == env\.SHA\)/);
+  // A merged pull request without "needs review": no more calls.
+  const bare = await runStep(run, { GH_PULLS: '7\\tfalse' });
+  assert.equal(bare.status, 0, bare.out);
+  assert.equal(bare.calls.length, 1, bare.calls.join('\n'));
+  assert.match(bare.out, /#7 has no "needs review" label/);
+  // No merged pull request for the commit: it asks three times, ten seconds apart, then stops.
+  const none = await runStep(run, { GH_PULLS: '' });
+  assert.equal(none.status, 0, none.out);
+  assert.deepEqual(none.calls.map((c) => c.replace(/ --jq .*$/, '')), [
+    'gh api repos/o/r/commits/abc123/pulls', 'sleep 10',
+    'gh api repos/o/r/commits/abc123/pulls', 'sleep 10',
+    'gh api repos/o/r/commits/abc123/pulls',
+  ]);
+  assert.match(none.out, /nothing to take off/);
+  // Linked by the second ask: it goes on.
+  const late = await runStep(run, { GH_PULLS_MISSES: '1', GH_ANSWER: 'github-actions[bot]' });
+  assert.equal(late.status, 0, late.out);
+  assert.deepEqual(late.calls.map((c) => c.replace(/ --(paginate|jq) .*$/, '')), [
+    'gh api repos/o/r/commits/abc123/pulls', 'sleep 10',
+    'gh api repos/o/r/commits/abc123/pulls',
+    'gh api repos/o/r/issues/7/events?per_page=100',
+    'gh api -X DELETE repos/o/r/issues/7/labels/needs%20review',
+  ]);
+  assert.match(late.out, /Took off "needs review"\./);
 });
