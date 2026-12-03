@@ -2,17 +2,21 @@
 # has reviewed and merged it, the label has done its job, so this takes it off. It runs nothing from
 # the pull request or the repo, changes no other label, and leaves a "needs review" that someone
 # other than the gate added.
+# It runs on the push a merge makes. It used to run on pull_request_target, which GitHub has
+# blocked in public repositories since 2 December 2026 unless an Actions policy allows it. A push
+# to main runs this file as main has it, with the token below, for pull requests from forks too.
 name: Review label
 
 on:
-  pull_request_target:
-    types: [closed]
+  push:
+    branches: [main]
 
 permissions: {}
 
 jobs:
   clear:
-    if: github.event.pull_request.merged == true && github.event.pull_request.merged_by.login == github.repository_owner && contains(github.event.pull_request.labels.*.name, 'needs review')
+    # The push is the merge, so its actor is who merged.
+    if: github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -22,8 +26,26 @@ jobs:
       - name: Take off the gate's "needs review" label
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.sha }}
         run: |
+          # main changes only through pull requests. The one this push merged is the merged pull
+          # request whose merge commit is the commit the push left on main. If GitHub hasn't linked
+          # them yet, ask again.
+          FOUND=""
+          for TRY in 1 2 3; do
+            FOUND=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '.[] | select(.merged_at != null and .merge_commit_sha == env.SHA) | [.number, any(.labels[]; .name == "needs review")] | @tsv')
+            if [ -n "$FOUND" ]; then break; fi
+            if [ "$TRY" -lt 3 ]; then sleep 10; fi
+          done
+          if [ -z "$FOUND" ]; then
+            echo "No merged pull request has $SHA as its merge commit, so there is nothing to take off."
+            exit 0
+          fi
+          PR=$(echo "$FOUND" | head -n 1 | cut -f1)
+          if [ "$(echo "$FOUND" | head -n 1 | cut -f2)" != "true" ]; then
+            echo "#$PR has no \"needs review\" label."
+            exit 0
+          fi
           # The gate labels with GITHUB_TOKEN, so the last time "needs review" went on, the actor was
           # github-actions[bot] if the gate put it there.
           BY=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/events?per_page=100" --paginate --jq '.[] | select(.event == "labeled" and .label.name == "needs review") | .actor.login' | tail -n 1)
