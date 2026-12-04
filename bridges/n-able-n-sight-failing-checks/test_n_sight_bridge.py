@@ -307,6 +307,8 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(list(r)[:2], ["State", "ObservedAt"])
         self.assertEqual((r["Source"], r["ClientName"], r["SiteName"], r["DeviceType"], r["Description"], r["FormattedOutput"]),
                          ("N-sight RMM", "Acme Dental", "Head office", "workstation", "Windows Service Check - WinDefend", "Status: STOPPED"))
+        for post in self.mock.ingested:
+            self.assertEqual(post["headers"]["Content-Type"], "text/plain")
 
     def test_changes_between_polls(self):
         self.mock.clients = self.base_clients()

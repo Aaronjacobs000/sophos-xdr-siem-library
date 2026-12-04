@@ -542,7 +542,7 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(len(self.sent()), 12)
         for post in self.mock.ingested:
             self.assertEqual(post["headers"]["Content-Encoding"], "gzip")
-            self.assertEqual(post["headers"]["Content-Type"], "application/json")
+            self.assertEqual(post["headers"]["Content-Type"], "text/plain")
         os.remove(self.state)
         self.mock.ingested.clear()
         c.run_once(self.cfg(BRIDGE_GZIP="0"))
