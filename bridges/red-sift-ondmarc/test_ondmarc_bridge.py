@@ -429,7 +429,7 @@ class BridgeTest(unittest.TestCase):
         self.assertGreater(len(self.mock.ingested), 1)
         for post in self.mock.ingested:
             self.assertEqual(post["headers"]["Content-Encoding"], "gzip")
-            self.assertEqual(post["headers"]["Content-Type"], "application/json")
+            self.assertEqual(post["headers"]["Content-Type"], "text/plain")
 
     def test_secrets_never_logged(self):
         self.mock.issues = [issue(0, self.now)]

@@ -404,7 +404,7 @@ class Sink:
             self.out.write(body.decode("utf-8"))
             self.out.flush()
         else:
-            headers = {"Authorization": f"Bearer {self.cfg['ingest_key']}", "Content-Type": "application/json",
+            headers = {"Authorization": f"Bearer {self.cfg['ingest_key']}", "Content-Type": "text/plain",
                        "User-Agent": USER_AGENT}
             if self.cfg["gzip"]:
                 body = gzip.compress(body)

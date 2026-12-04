@@ -312,6 +312,8 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual({k: v for k, v in sent[0].items() if k != "Dataset"}, self.mock.data["RemoteControlSessions"][0])
         gets = [r for r in self.mock.requests if r[0] == "GET"]
         self.assertEqual(len(gets), len(c.DATASETS))
+        for post in self.mock.ingested:
+            self.assertEqual(post["headers"]["Content-Type"], "text/plain")
 
     def test_skip_paging(self):
         self.add(rc_session, "RemoteControlSessions", 25)

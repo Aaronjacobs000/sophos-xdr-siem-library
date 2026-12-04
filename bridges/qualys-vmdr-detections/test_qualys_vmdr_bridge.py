@@ -700,7 +700,7 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(len(self.sent()), 12)
         for post in self.mock.ingested:
             self.assertEqual(post["headers"]["Content-Encoding"], "gzip")
-            self.assertEqual(post["headers"]["Content-Type"], "application/json")
+            self.assertEqual(post["headers"]["Content-Type"], "text/plain")
 
     def test_secrets_never_logged(self):
         self.mock.hosts = [host(101, detection(5001, 91500, self.ago(60)))]

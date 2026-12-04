@@ -101,6 +101,7 @@ A bridge is a small script that gets a source's logs to a Sophos NG-SIEM HTTP In
 Follow [bridges/ai-compliance-logs](bridges/ai-compliance-logs/):
 
 - Every setting comes from an environment variable, keys included: `NGSIEM_INGEST_URL` and `NGSIEM_INGEST_KEY` for HTTP Ingest, `BRIDGE_*` for the bridge's own behavior, and a vendor prefix for the vendor's keys and options.
+- Records go to HTTP Ingest as JSON Lines, one record per line, with `Content-Type: text/plain`, as the [HTTP Ingest guide](https://developer.sophos.com/http-ingest/) says to send them. `application/json` is for a body that holds one JSON object or an array.
 - `--dry-run` (or `BRIDGE_DRY_RUN=1`) prints each record it would send, one per line, and sends and saves nothing.
 - A request that carries a key or token doesn't follow redirects. A redirect fails the request with an error that says it was refused, so the key only goes to the URL it was set up for.
 - Keys, the HTTP Ingest URL path and signed download URLs never reach the log.

@@ -615,7 +615,7 @@ class BridgeTest(unittest.TestCase):
         c.run_once(c.load_config(self.clp_env(BRIDGE_BATCH_BYTES="500")))
         self.assertEqual(len(self.mock.ingested), 3)
         for post in self.mock.ingested:
-            self.assertEqual(post["headers"]["Content-Type"], "application/json")
+            self.assertEqual(post["headers"]["Content-Type"], "text/plain")
             self.assertEqual(post["headers"]["Content-Encoding"], "gzip")
             self.assertEqual(post["headers"]["Authorization"], f"Bearer {INGEST_KEY}")
         c.run_once(c.load_config(self.clp_env(BRIDGE_GZIP="0", BRIDGE_STATE_FILE=os.path.join(self.tmp.name, "s2.json"))))
