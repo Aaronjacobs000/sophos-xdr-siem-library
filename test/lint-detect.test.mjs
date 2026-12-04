@@ -24,6 +24,14 @@ test('lint: missing directives, unknown functions, bad enum names, RE2 problems'
   assert.ok(c.includes('info:name'));
 });
 
+test('lint: an unknown schema is an error, and fields set under it don\'t stop the lint', () => {
+  const r = lintParsers([{ name: 'ACME_NDR_CEF_STANDALONE', text: '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=Acme\n!SCHEMA=scwx.networkevent\nsourceAddress$ = "192.0.2.1"\nsourcePort$ = INT("1")' }]);
+  const c = codes(r);
+  assert.ok(c.includes('error:schema'));
+  assert.ok(c.includes('error:arity'), 'the rest of the lint still runs');
+  assert.ok(!c.includes('warning:not-a-field'));
+});
+
 test('lint: field checks, sub-fields, DATETIME year, deprecated STRLEN', () => {
   const t = `!CONFIRMWITH=PATTERN
 !CONFIRMSTRING=acme-firewall
