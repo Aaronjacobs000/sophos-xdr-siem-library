@@ -269,7 +269,8 @@ function checkTarget(st, p, fields, schema, add, stats, childrenOf) {
   const head = parts[0];
   if (!head.endsWith('$')) return;
   if (head === 'originalData$') { add('warning', 'reserved', 'originalData$ holds the raw line; assigning to it is unusual', p.name, st.line); return; }
-  if (!schema || schema === GENERIC) return;
+  // An unknown schema already has its own error; its fields can't be checked.
+  if (!schema || schema === GENERIC || !schemaInfo(schema)) return;
   stats.fieldsSet++;
   const field = fields.get(head);
   const misspelt = docMisspellings(schema).get(head);
