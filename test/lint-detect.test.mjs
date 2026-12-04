@@ -758,7 +758,7 @@ test('detect: a LEEF line with a CEF header later in it is read as LEEF, and a l
 // A synthetic network detection source in CEF, with the event's category in cat and a level in cs1.
 const ndr = (sig, name, sev, cat, extra = '') => `<134>Nov 20 10:15:01 ndr-probe-01 CEF:0|Acme|Acme NDR|3.2|${sig}|${name}|${sev}|cat=${cat} src=192.0.2.10 spt=51515 dst=198.51.100.20 dpt=22 proto=TCP cs1Label=level cs1=medium msg=${name}${extra}`;
 const NDR_LINES = [
-  ndr(1001, 'Horizontal port scan', 5, 'Reconnaissance'),
+  ndr(1001, 'Horizontal port scan', 5, 'Lateral Movement'),
   ndr(2003, 'SSH brute force', 7, 'Credential Access'),
   ndr(2101, 'C2 beacon', 10, 'Command and Control'),
   ndr(3005, 'DNS tunnelling', 'High', 'Exfiltration'),
@@ -779,7 +779,7 @@ test('event types that all go to one schema get one standalone parser, not a chi
   assert.deepEqual(results.map((r) => r.error ?? null), NDR_LINES.map(() => null));
   assert.ok(results.every((r) => r.schema === 'scwx.nids' && r.normalized.signature_id && r.normalized.source_address === '192.0.2.10'));
   // The category is a field of the standalone parser, not lost with the split.
-  assert.deepEqual(results.map((r) => r.normalized.log_type), ['Reconnaissance', 'Credential Access', 'Command and Control', 'Exfiltration', 'Policy Violation', 'Asset Discovery', 'Anomaly']);
+  assert.deepEqual(results.map((r) => r.normalized.classification), ['Lateral Movement', 'Credential Access', 'Command and Control', 'Exfiltration', 'Policy Violation', 'Asset Discovery', 'Anomaly']);
   assert.deepEqual(lintParsers(ps, { samples: NDR_LINES }).problems.filter((p) => p.level === 'error' || p.level === 'warning'), []);
 });
 
@@ -882,6 +882,21 @@ test('a CEF value with an unescaped = in it keeps the whole value, and the word 
   const pa = analyseSample(plain);
   assert.ok(!pa.keys.some((k) => k.cut));
   assert.doesNotMatch(writeParsers(buildPlan(pa, { vendor: 'Acme', product: 'Acme Probe' }), plain).map((x) => x.text).join('\n'), /Whole/);
+});
+
+test('CEF: the event name is the NIDS message and cat the classification, which stays unset without cat', () => {
+  const lines = [...PROBE_LINES, probe(4006, 'INTEL Known Bad Host', '', 'PING').replace(' cat= ', ' ')];
+  const a = analyseSample(lines);
+  const plan = buildPlan(a, { vendor: 'Acme', product: 'Acme Probe' }, Object.fromEntries([...a.types, '__single'].map((t) => [t, 'scwx.nids'])));
+  const by = Object.fromEntries(plan.units[0].mappings.map((m) => [m.key, m.field]));
+  assert.deepEqual([by.name, by.cat], ['message$', 'classification$']);
+  const results = runParsers(writeParsers(plan, lines), lines);
+  assert.deepEqual(results.map((r) => r.normalized.message), ['WEB Suspicious Query', 'POLICY Cleartext Login', 'WEB Escaped Query', 'WEB Two Parameters', 'C2 Check In', 'INTEL Known Bad Host']);
+  assert.deepEqual(results.map((r) => r.normalized.classification ?? null), ['Web Attack', 'Policy Violation', 'Web Attack', 'Web Attack', null, null]);
+  // Keys named name and cat in other formats keep their mappings.
+  const kv = ['ts=2026-12-01T10:00:00Z src=192.0.2.1 dst=198.51.100.1 name=ET_SCAN_A cat=scan sid=101', 'ts=2026-12-01T10:00:05Z src=192.0.2.2 dst=198.51.100.2 name=ET_SCAN_A cat=scan sid=102'];
+  const kb = Object.fromEntries(buildPlan(analyseSample(kv), { vendor: 'Acme', product: 'IDS' }, { __single: 'scwx.nids' }).units[0].mappings.map((m) => [m.key, m.field]));
+  assert.deepEqual([kb.name, kb.cat], ['classification$', 'logType$']);
 });
 
 test('lint: a number outside the range the schema page gives is a warning', () => {
