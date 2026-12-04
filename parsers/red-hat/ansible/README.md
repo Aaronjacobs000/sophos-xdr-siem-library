@@ -27,7 +27,7 @@ The messages carry no time, so the event time is when the data collector receive
 2. Set Logging Aggregator to the data collector's address, Logging Aggregator Port to its port, Logging Aggregator Type to `other` and Logging Aggregator Protocol to `TCP` or `UDP`. Each record goes as one JSON line with no syslog header.
 3. Keep the loggers `awx`, `activity_stream` and `job_events` in Loggers Sending Data to Log Aggregator Form, set Logging Aggregator Level Threshold to `INFO`, turn on Enable External Logging and save.
 
-The HTTPS protocol sends Basic authentication or a Splunk token, not the bearer token Sophos NG-SIEM HTTP Ingest needs, so use TCP or UDP.
+Use TCP or UDP, not HTTPS. Sophos NG-SIEM HTTP Ingest accepts the Splunk token that Logging Aggregator Type `splunk` sends over HTTPS, but that type wraps each record as `{"time": ..., "event": {...}}`. In a lab test on 2026-12-05, HTTP Ingest answered 200 to those requests and no custom parser got the records, while the same records sent without the wrapper were parsed. The other types send Basic authentication or none, which HTTP Ingest refuses.
 
 ## Add the parsers
 
