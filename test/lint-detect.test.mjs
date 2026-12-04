@@ -849,6 +849,41 @@ test('LEEF sev becomes NIDS priority on the same bands; other sources keep their
   assert.deepEqual(runParsers(writeParsers(ep, eve), eve).map((r) => r.normalized.priority), [1, 2, 3]);
 });
 
+// A synthetic NDR probe in CEF that sends the packet payload as text in cs5, unescaped.
+const probe = (sig, name, cat, payload, pre = '') => `${pre}CEF:0|Acme|acme_probe|2.4|${sig}|${name}|6|src=192.0.2.10 dst=198.51.100.5 spt=50001 dpt=80 proto=TCP cs1=high cs1Label=risk level cat=${cat} cs5=${payload} cs5Label=payload_text`;
+const PROBE_LINES = [
+  probe(4001, 'WEB Suspicious Query', 'Web Attack', 'GET /search?q=1 HTTP/1.1'),
+  probe(4002, 'POLICY Cleartext Login', 'Policy Violation', 'USER guest'),
+  probe(4003, 'WEB Escaped Query', 'Web Attack', 'GET /a?b\\=1&c\\=2 HTTP/1.1'),
+  probe(4004, 'WEB Two Parameters', 'Web Attack', 'GET /q?x=1&y=2 HTTP/1.1', '<134>Dec  4 21:50:40 probe-01 '),
+  'CEF:0|Acme|acme_probe|2.4|4005|C2 Check In|9|proto=TCP dpt=443 cs1Label=risk level cs1=high spt=50005 dst=203.0.113.7 src=192.0.2.5 cs5Label=payload_text cs5=GET /c2/in?id=7 HTTP/1.1',
+];
+const PAYLOADS = ['GET /search?q=1 HTTP/1.1', 'USER guest', 'GET /a?b=1&c=2 HTTP/1.1', 'GET /q?x=1&y=2 HTTP/1.1', 'GET /c2/in?id=7 HTTP/1.1'];
+
+test('a CEF value with an unescaped = in it keeps the whole value, and the word before the = is no key', () => {
+  // CEF() starts a key at /search?q in cs5=GET /search?q=1 HTTP/1.1 and cuts cs5 to GET.
+  const a = analyseSample(PROBE_LINES);
+  assert.ok(a.keys.every((k) => /^[A-Za-z_][\w. -]*$/.test(k.key)), a.keys.map((k) => k.key).join(', '));
+  const payload = a.keys.find((k) => k.key === 'payload_text');
+  assert.deepEqual([payload.cut, payload.values], ['cs5', PAYLOADS]);
+  assert.ok(a.notes.some((n) => /payload_text hold an unescaped =/.test(n)));
+  const plan = buildPlan(a, { vendor: 'Acme', product: 'Acme Probe' }, Object.fromEntries(a.types.map((t) => [t, 'scwx.nids'])));
+  const ps = writeParsers(plan, PROBE_LINES);
+  assert.equal(ps.length, 1);
+  assert.match(ps[0].text, /^cs5Line = originalData\$\|\(\?:\^\|\[\\s\|\]\)cs5=\(\?P<v>\.\*\?\)/m);
+  assert.match(ps[0].text, /^md_payload_text\.value\$ = STRING\(cs5Whole\)$/m);
+  const results = runParsers(ps, PROBE_LINES);
+  assert.deepEqual(results.map((r) => r.error ?? null), PROBE_LINES.map(() => null));
+  // A value with only escaped = signs is CEF()'s, unescaped.
+  assert.deepEqual(results.map((r) => r.normalized.event_metadata.record.find((x) => x.key === 'payload_text').value), PAYLOADS);
+  assert.deepEqual(lintParsers(ps, { samples: PROBE_LINES }).problems.filter((p) => p.level === 'error' || p.level === 'warning'), []);
+  // A sample with no such value reads every key with CEF() alone.
+  const plain = PROBE_LINES.filter((_, i) => i === 1 || i === 2);
+  const pa = analyseSample(plain);
+  assert.ok(!pa.keys.some((k) => k.cut));
+  assert.doesNotMatch(writeParsers(buildPlan(pa, { vendor: 'Acme', product: 'Acme Probe' }), plain).map((x) => x.text).join('\n'), /Whole/);
+});
+
 test('lint: a number outside the range the schema page gives is a warning', () => {
   const head = '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=CEF:0\\|Acme\\|\n';
   const nids = (body) => lintParsers([{ name: 'ACME_NDR_CEF', text: `${head}!SCHEMA=scwx.nids\nvalues = CEF(originalData$)\n${body}` }], { samples: NDR_LINES.slice(0, 3) }).problems.filter((p) => p.code === 'range');

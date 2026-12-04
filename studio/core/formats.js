@@ -252,6 +252,15 @@ function cefPairs(ext) {
   return map;
 }
 
+// A value with an unescaped = in it, as in cs5=GET /search?q=1 HTTP/1.1, makes CEF() start a key
+// at the word before the =, here /search?q with the value 1 HTTP/1.1, and cuts cs5 to GET. A key
+// name is letters, digits, _, . and -, so such a word isn't one. cefValuePattern(key) reads a key's
+// whole value from the line, up to the next key name and =. Go patterns, also run as JavaScript ones.
+export const CEF_KEY_NAME = '[A-Za-z_][A-Za-z0-9_.-]*';
+export function cefValuePattern(key) {
+  return `(?:^|[\\s|])${String(key).replace(/\./g, '\\.')}=(?P<v>.*?)(?:\\s+${CEF_KEY_NAME}[=]|\\s*$)`;
+}
+
 // ---------------------------------------------------------------- LEEF
 
 // A LEEF line whose delimiter field holds an =, which is a line with | between its pairs. LEEF()

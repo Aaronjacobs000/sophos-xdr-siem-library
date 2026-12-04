@@ -1,7 +1,7 @@
 // Looks at sample lines and works out the syslog header, the body format, the fields in each
 // line, the key that splits event types, and a confirm string. Rules only.
 
-import { splitSyslog, rootSplit, parseCef, parseLeef, splitNameValues, splitCsv, isIpv4, isIpv6, LABELLED, LEEF_PIPES } from './formats.js';
+import { splitSyslog, rootSplit, parseCef, parseLeef, splitNameValues, splitCsv, isIpv4, isIpv6, LABELLED, LEEF_PIPES, CEF_KEY_NAME, cefValuePattern } from './formats.js';
 import { goParse } from './gotime.js';
 import { compileGo } from './goregex.js';
 
@@ -175,6 +175,20 @@ export function analyseLine(line) {
       const name = obj.map.get(`${k}Label`);
       if (obj.labels.get(name) === k && !header(name)) continue;
       out.fields.push(header(name) || obj.map.has(name) ? { key: k, value: v } : { key: name, value: v, label: k });
+    }
+    // A key CEF() starts at an unescaped = inside a value, such as /search?q in
+    // cs5=GET /search?q=1 HTTP/1.1, isn't a key name. It isn't listed, and the key before it keeps
+    // its whole value, which the parser reads from the line (see extraction() in generate.js).
+    const keyName = new RegExp(`^${CEF_KEY_NAME}$`);
+    let owner = null;
+    for (const k of obj.map.keys()) {
+      if (obj.labels.has(k)) continue;
+      if (keyName.test(k)) { owner = k; continue; }
+      if (!owner) continue;
+      out.fields = out.fields.filter((f) => f.key !== k || f.label);
+      const f = out.fields.find((x) => x.key === owner || x.label === owner || obj.labels.get(x.key) === owner);
+      const whole = compileGo(cefValuePattern(owner)).exec(line);
+      if (f && whole) Object.assign(f, { value: whole.groups.v, cut: owner });
     }
     return out;
   }
@@ -376,6 +390,7 @@ export function analyseSample(lines) {
       const k = keys.get(f.key);
       k.values.push(f.value);
       k.lines++;
+      if (f.cut) k.cut = f.cut;
       // CEF() doesn't resolve a label on cfpN, c6aN, deviceCustomDateN and the like, so the parser
       // reads a key named by one from the key the label is on, which can differ from line to line.
       if (f.label && !LABELLED.test(f.label) && !(k.labels ||= []).includes(f.label)) k.labels.push(f.label);
@@ -408,6 +423,8 @@ export function analyseSample(lines) {
     else notes.push(`In Run Test the engine only strips a plain BSD syslog header from \`message\`. With a <PRI> prefix, an RFC 5424 header or an ISO time, \`message\` is the whole line, so read fields from \`originalData$\`.`);
   }
   if (formats.json && events.some((e) => e.jsonAtEnd)) notes.push('The JSON object sits at the end of the line, so the parser cuts it off with a capture before JSON().');
+  const cut = format === 'cef' ? [...keys.values()].filter((k) => k.cut).map((k) => k.key) : [];
+  if (cut.length) notes.push(`Some values of ${cut.join(', ')} hold an unescaped =, so CEF() cuts them at the word before the = and starts a key there. The parser reads those values from the line instead, up to the next key.`);
   if (format === 'leef' && events.some((e) => e.leefPipes)) notes.push('Some lines put | between their pairs. LEEF() reads the first pair of such a line as its delimiter field, so the parser reads those lines with | as the delimiter, and their first pair isn\'t listed.');
   for (const k of keys.values()) {
     if (k.shape === 'time' && k.layout && !/Z07|-07|MST/.test(k.layout)) notes.push(`${k.key} has no time zone, so DATETIME() reads it as UTC. Check what the device sends.`);

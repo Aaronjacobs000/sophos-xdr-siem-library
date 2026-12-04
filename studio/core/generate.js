@@ -5,7 +5,7 @@
 import { TOOL_NAME, TOOL_VERSION, REPO } from './version.js';
 import { schemaInfo, fieldsByParser, hasEventMetadata, GENERIC } from './schemas.js';
 import { hasYear } from './gotime.js';
-import { LEEF_PIPES } from './formats.js';
+import { LEEF_PIPES, cefValuePattern } from './formats.js';
 
 export function upperSlug(s) {
   return String(s || '').toUpperCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -64,13 +64,35 @@ export function extraction(plan) {
       // A key named by a label CEF() doesn't resolve is read from the key that has that label,
       // checked on each line, since the label can sit on another key in another line.
       const labelled = new Map((plan.keys || []).filter((k) => k.labels && k.labels.length).map((k) => [k.key, k.labels]));
-      const read = (m) => {
+      const cefRead = (m) => {
         if (m.index !== undefined && m.index !== null) return `values[${m.index}]`;
         let out = `values[${q(m.key)}]`;
         for (const b of [...(labelled.get(m.key) || [])].reverse()) out = `(IF STRING(values[${q(`${b}Label`)}]) == ${q(m.key)} THEN values[${q(b)}] ELSE ${out})`;
         return out;
       };
-      return { lines: ['values = CEF(originalData$)'], read };
+      // A key the sample shows cut by an unescaped = in its value is read from the line.
+      const cut = (plan.keys || []).filter((k) => k.cut);
+      const whole = new Map(cut.map((k) => [k.key, `${k.cut.replace(/[^A-Za-z0-9_]/g, '_')}Whole`]));
+      const lines = ['values = CEF(originalData$)'];
+      if (cut.length) {
+        lines.push(
+          '',
+          '# A value with an unescaped = in it, as in GET /search?q=1, makes CEF() cut it at the word before',
+          '# the = and start a new key there. When the value holds one, it is read from the line up to the',
+          '# next key name and = instead; otherwise CEF()\'s value stands.',
+        );
+      }
+      for (const k of cut) {
+        const v = k.cut.replace(/[^A-Za-z0-9_]/g, '_');
+        lines.push(
+          `${v}Line = originalData$|${cefValuePattern(k.cut)}`,
+          `${v}Raw = STRING(${v}Line["v"])`,
+          `${v}Eq = ${v}Raw|(?:^|[^\\\\])(?P<e>[=])`,
+          `${v}Whole = IF ${v}Eq["e"] != "" THEN ${v}Raw ELSE ${cefRead(k)}`,
+        );
+      }
+      const read = (m) => ((m.index === undefined || m.index === null) && whole.has(m.key) ? whole.get(m.key) : cefRead(m));
+      return { lines, read };
     }
     case 'leef': {
       const read = (m) => (m.index !== undefined && m.index !== null ? `values[${m.index}]` : `values[${q(m.key)}]`);
