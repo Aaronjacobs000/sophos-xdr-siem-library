@@ -207,13 +207,19 @@ export function suggestMappings(keys, schemaId) {
     const head = f.split('.')[0];
     return fields.has(head) && !fields.get(head).derived && !used.has(f) && compatible(key, typeOf(fields, f), f);
   };
+  // On CEF lines the Name header is the event's name, which is the message, and the cat extension
+  // is its classification, as the library's TippingPoint parser maps them.
+  const cef = keys.some((x) => x.header && x.key === 'device_product');
   const aliasesOf = (key) => {
     const short = n(key.key.split('.').pop());
     const full = n(key.key);
     // A nested key with a generic last part (dns.version, flow.state) doesn't get the
     // top-level meaning of that name.
     const nested = key.key.includes('.') || key.key.includes('[');
-    return [...(ALIASES[full] || []), ...(nested && AMBIGUOUS.has(short) ? [] : ALIASES[short] || [])];
+    const list = [...(ALIASES[full] || []), ...(nested && AMBIGUOUS.has(short) ? [] : ALIASES[short] || [])];
+    if (cef && key.header && key.key === 'name') return list.map((f) => (f === 'classification$' ? 'message$' : f));
+    if (cef && !key.header && key.key === 'cat') return ['classification$', ...list];
+    return list;
   };
   // A key with only a time's shape leaves a time field to a later key named for it that has a
   // value on as many lines: Tailscale's deferredAt is a time, but eventTime is the event's.
