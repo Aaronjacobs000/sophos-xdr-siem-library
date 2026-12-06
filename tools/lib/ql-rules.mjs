@@ -24,6 +24,12 @@ export function ruleQueries(meta, rules, { earliest = '-7d', latest = null, wher
   };
 }
 
+// How many of the rows the rule's query matches offline.
+export function offlineMatches(rule, rows) {
+  const parsed = parseQuery(rule.query);
+  return rows.filter((row) => matches(parsed.where, row)).length;
+}
+
 // A record's identity across searches.
 export const rowKey = (row) => (row && row.resource_id ? `id:${row.resource_id}` : JSON.stringify([row && row.original_data, row && row.event_time_usec]));
 

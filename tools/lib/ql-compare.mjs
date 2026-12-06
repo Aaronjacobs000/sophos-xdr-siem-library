@@ -9,7 +9,8 @@
 // - original_data is the raw line the parsers saw.
 // - Every field of the schema comes back: unset strings as "", numbers as 0, booleans as false,
 //   messages as null and enums as their zero member, by name. So a field counts as set in a real
-//   record only when it holds something else.
+//   record only when it holds something else, and a field with no column at all in the rows was
+//   not returned by the search, which says nothing about the record.
 // - Sophos Fusion adds fields after parsing (enrichSummary, normalizer, ingest, visibility and
 //   others), and the schema's own tenant, resource and ingest fields.
 
@@ -37,13 +38,16 @@ export function parserNames(entry) {
   return (entry.meta.parsers || []).map((p) => p.name).filter(Boolean);
 }
 
-// The QL search for an entry's records: every schema its parsers write to, and a parser path that
-// names one of its parsers. where replaces the parser filter. earliest and latest are QL time
-// values: a relative one such as -7d, or an ISO time, which is quoted.
-export function buildQuery(entry, { earliest = '-7d', latest = null, where = null } = {}) {
-  const from = entrySchemas(entry).map(qlSchema).join(', ');
+// The QL searches for an entry's records, one for each schema its parsers write to, by a parser path
+// that names one of its parsers: [{schema, text}]. A search over several schemas returns only the
+// first one's columns, so the others' records come back without their own fields (measured on a
+// lab tenant, 2026-12-07: from thirdparty, cloudaudit returned the cloudaudit records without
+// event_name or user_name, which from cloudaudit alone returned). where replaces the parser
+// filter. earliest and latest are QL time values: a relative one such as -7d, or an ISO time,
+// which is quoted.
+export function buildQueries(entry, { earliest = '-7d', latest = null, where = null } = {}) {
   const filter = where || parserNames(entry).map((n) => `normalizer_revision contains ${quote(n)}`).join(' or ');
-  return `from ${from} where ${filter}${qlTime({ earliest, latest })}`;
+  return entrySchemas(entry).map((schema) => ({ schema, text: `from ${qlSchema(schema)} where ${filter}${qlTime({ earliest, latest })}` }));
 }
 
 // The time bounds of a QL search, with a leading space: earliest=-7d latest='2026-10-31T00:00:00Z'.
@@ -164,6 +168,9 @@ export function shapeOf(v) {
 
 // ------------------------------------------------------------------ field report
 
+// The top-level field of a flattened path: the search's column that holds it.
+const topOf = (path) => path.replace(/[.[].*$/, '');
+
 // How often each path is set across a set of records, and the shapes it takes.
 function fieldStats(records, schemaId, { real }) {
   const stats = new Map();
@@ -189,7 +196,8 @@ function fieldStats(records, schemaId, { real }) {
 export function compareFields(expected, real, schemaId) {
   const e = fieldStats(expected, schemaId, { real: false });
   const r = fieldStats(real, schemaId, { real: true });
-  const out = { schema: schemaId, expectedRecords: expected.length, realRecords: real.length, both: [], realOnly: [], platform: [], expectedOnly: [], mismatches: [], enumForm: [] };
+  const columns = new Set(real.flatMap((row) => (row && typeof row === 'object' ? Object.keys(row) : [])));
+  const out = { schema: schemaId, expectedRecords: expected.length, realRecords: real.length, both: [], realOnly: [], platform: [], expectedOnly: [], noColumn: [], mismatches: [], enumForm: [] };
   for (const [path, es] of e) {
     const rs = r.get(path);
     if (rs && rs.set) {
@@ -201,6 +209,8 @@ export function compareFields(expected, real, schemaId) {
         if (def && typeKind(def.type) === 'enum' && [...eShapes, ...rShapes].includes('number') && [...eShapes, ...rShapes].includes('string')) out.enumForm.push(item);
         else out.mismatches.push(item);
       }
+    } else if (real.length && !columns.has(topOf(path))) {
+      out.noColumn.push({ path, expected: es.set });
     } else {
       // A field expected.json sets to false or 0 looks the same as unset in a real record.
       const defaultOnly = expected.every((rec) => { const v = flatten(rec).get(path); return v === undefined || isDefault(v, fieldDef(schemaId, path)); });
@@ -209,12 +219,11 @@ export function compareFields(expected, real, schemaId) {
   }
   for (const [path, rs] of r) {
     if (!rs.set || e.has(path)) continue;
-    const top = path.replace(/[.[].*$/, '');
     const item = { path, real: rs.set };
-    if (PLATFORM_FIELDS.has(top) || !isSchemaField(schemaId, path)) out.platform.push(item);
+    if (PLATFORM_FIELDS.has(topOf(path)) || !isSchemaField(schemaId, path)) out.platform.push(item);
     else out.realOnly.push(item);
   }
-  for (const k of ['both', 'realOnly', 'platform', 'expectedOnly', 'mismatches', 'enumForm']) out[k].sort((a, b) => a.path.localeCompare(b.path));
+  for (const k of ['both', 'realOnly', 'platform', 'expectedOnly', 'noColumn', 'mismatches', 'enumForm']) out[k].sort((a, b) => a.path.localeCompare(b.path));
   return out;
 }
 
@@ -286,7 +295,7 @@ function sameValue(a, b) {
 export function compareValues(entry, rows, schemaId) {
   const out = { schema: schemaId, records: 0, noRaw: 0, pathSame: 0, pathDiffer: 0, noRecord: 0, paths: new Map(), schemas: new Map(), errorLines: 0, errors: [], fields: new Map() };
   const field = (path) => {
-    if (!out.fields.has(path)) out.fields.set(path, { same: 0, differ: 0, emulatorOnly: 0, realOnly: 0, example: null });
+    if (!out.fields.has(path)) out.fields.set(path, { same: 0, differ: 0, emulatorOnly: 0, realOnly: 0, noColumn: 0, example: null });
     return out.fields.get(path);
   };
   for (const row of rows) {
@@ -312,6 +321,8 @@ export function compareValues(entry, rows, schemaId) {
     for (const [path, ev] of e) {
       const rv = r.get(path);
       const f = field(path);
+      // No column for it in the row: the search didn't return the field, so there is nothing to compare.
+      if (rv === undefined && !Object.prototype.hasOwnProperty.call(row, topOf(path))) { f.noColumn++; continue; }
       if (rv === undefined || isDefault(rv, fieldDef(schemaId, path))) {
         if (isDefault(ev, fieldDef(schemaId, path)) && rv !== undefined) f.same++;
         else { f.emulatorOnly++; f.example ??= { emulator: ev, real: rv ?? null }; }
@@ -320,8 +331,7 @@ export function compareValues(entry, rows, schemaId) {
     }
     for (const [path, rv] of r) {
       if (e.has(path) || isDefault(rv, fieldDef(schemaId, path))) continue;
-      const top = path.replace(/[.[].*$/, '');
-      if (PLATFORM_FIELDS.has(top) || !isSchemaField(schemaId, path)) continue;
+      if (PLATFORM_FIELDS.has(topOf(path)) || !isSchemaField(schemaId, path)) continue;
       const f = field(path);
       f.realOnly++;
       f.example ??= { emulator: null, real: rv };
@@ -344,6 +354,7 @@ export function formatFieldReport(f, parser, { entryParser = true } = {}) {
   lines.push(`  Both set (${f.both.length}): ${list(f.both, (x) => `${x.path}${of(x.real)}`)}`);
   lines.push(`  Real records set, expected.json doesn't (${f.realOnly.length}): ${list(f.realOnly, (x) => `${x.path}${of(x.real)}`)}`);
   lines.push(`  expected.json sets, real records never do (${f.expectedOnly.length}): ${list(f.expectedOnly, (x) => `${x.path}${x.defaultOnly ? ' (expected.json holds false or 0, which looks unset)' : ''}`)}`);
+  if (f.noColumn && f.noColumn.length) lines.push(`  expected.json sets, the search returned no such column, so not compared (${f.noColumn.length}): ${list(f.noColumn, (x) => x.path)}`);
   lines.push(`  Type or shape mismatches (${f.mismatches.length}): ${list(f.mismatches, (x) => `${x.path} expected ${x.expected}, real ${x.real}`)}`);
   lines.push(`  Enum names vs numbers (${f.enumForm.length}): ${list(f.enumForm, (x) => `${x.path} expected ${x.expected}, real ${x.real}`)}`);
   lines.push(`  Added by Sophos Fusion or not in the schema table (${f.platform.length}): ${list(f.platform, (x) => x.path)}`);
@@ -361,12 +372,13 @@ export function formatValueReport(v, { showValues = false, entryParser = true } 
   const rows = [...v.fields].sort((a, b) => a[0].localeCompare(b[0]));
   const pick = (k) => rows.filter(([, f]) => f[k]);
   const show = (path, f) => `${path}${f.example && showValues ? ` (emulator ${clip(f.example.emulator)}, real ${clip(f.example.real)})` : ''}`;
-  const same = rows.filter(([, f]) => f.same && !f.differ && !f.emulatorOnly && !f.realOnly);
-  const total = (f) => f.same + f.differ + f.emulatorOnly + f.realOnly;
+  const same = rows.filter(([, f]) => f.same && !f.differ && !f.emulatorOnly && !f.realOnly && !f.noColumn);
+  const total = (f) => f.same + f.differ + f.emulatorOnly + f.realOnly + (f.noColumn || 0);
   lines.push(`    Same value in every record (${same.length}): ${list(same, ([p]) => p)}`);
   lines.push(`    Different value (${pick('differ').length}): ${list(pick('differ'), ([p, f]) => `${show(p, f)} ${f.differ} of ${total(f)}`)}`);
   lines.push(`    Emulator sets, real record doesn't (${pick('emulatorOnly').length}): ${list(pick('emulatorOnly'), ([p, f]) => `${show(p, f)} ${f.emulatorOnly} of ${total(f)}`)}`);
   lines.push(`    Real record sets, emulator doesn't (${pick('realOnly').length}): ${list(pick('realOnly'), ([p, f]) => `${show(p, f)} ${f.realOnly} of ${total(f)}`)}`);
+  if (pick('noColumn').length) lines.push(`    Emulator sets, the search returned no such column, so not compared (${pick('noColumn').length}): ${list(pick('noColumn'), ([p, f]) => `${p} ${f.noColumn} of ${total(f)}`)}`);
   let same2 = 0, all = 0;
   for (const [, f] of rows) { same2 += f.same; all += total(f); }
   lines.push(`    Field values: ${same2} of ${all} the same`);
