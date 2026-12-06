@@ -10,7 +10,7 @@ state: TEST
 filter: from detection where metadata.creator.detector.detector_id = 'app:event-filter-ql' and title in ('Kaseya VSA 10 antivirus threat detected', 'Kaseya VSA 10 Defender service stopped')
 append_filter: ""
 group_by:
-    - ${alertEntities(inputs).filter(e, e.startsWith('sensorHostId:')).map(e, e.split(':')[1] + ' kaseya_vsa_10_one_case_per_device')}
+    - ${alertEntities(inputs).filter(e, e.startsWith('sensorHostId:')).map(e, e.substring(e.indexOf(':') + 1) + ' kaseya_vsa_10_one_case_per_device')}
 group_count: 1
 skip_alert_prioritization: true
 is_global: false

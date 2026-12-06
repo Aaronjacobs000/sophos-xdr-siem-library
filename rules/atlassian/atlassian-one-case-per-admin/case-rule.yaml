@@ -10,7 +10,7 @@ state: TEST
 filter: from detection where metadata.creator.detector.detector_id = 'app:event-filter-ql' and title in ('Atlassian security policy changed', 'Atlassian admin API key created', 'Atlassian audit log exported')
 append_filter: ""
 group_by:
-    - ${alertEntities(inputs).filter(e, e.startsWith('userName:')).map(e, e.split(':')[1] + ' atlassian_one_case_per_admin')}
+    - ${alertEntities(inputs).filter(e, e.startsWith('userName:')).map(e, e.substring(e.indexOf(':') + 1) + ' atlassian_one_case_per_admin')}
 group_count: 1
 skip_alert_prioritization: true
 is_global: false
