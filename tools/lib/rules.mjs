@@ -46,6 +46,9 @@ const PLAYBOOK_PATH = /^playbooks\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-
 const MDR_DENY = /\b(premier|roadmap|internal|confidential|nda|eap|beta|coming soon|planned|not yet released|under nda)\b/i;
 const IOC = { ip: /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$|^[0-9a-f:]+:[0-9a-f:]*(\/\d{1,3})?$/i, hash: /^([a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64})$/i, domain: /^(\*\.)?([a-z0-9-]+\.)+[a-z]{2,}$/i };
 
+// .split(':')[1] in a case rule's group_by: the part of an entity between its first two colons.
+const SPLIT_FIRST_PART = /\.split\(\s*(['"]):\1\s*\)\s*\[\s*1\s*\]/;
+
 class Report {
   constructor() { this.problems = []; }
   add(level, code, message, file = null, line = null) { this.problems.push({ level, code, message, file, line }); }
@@ -361,6 +364,10 @@ function checkCaseRule(r, entry, ctx) {
   // detection holds no host name: in a lab tenant a case rule grouped on alertHostnames skipped
   // every one. Its hostId is there.
   if (Array.isArray(rule.group_by) && ctx.detection && ctx.detection.meta && ctx.detection.meta.schema === 'scwx.filemod' && rule.group_by.some((g) => typeof g === 'string' && /\balertHostnames\s*\(/.test(g))) e('group', 'group_by uses alertHostnames, but a FileMod detection carries no host name, so the rule would skip every detection: group on the hostId entity instead, as rules/qnap/qnap-one-case-per-nas does', 'group_by');
+  // split(':')[1] keeps only the text between an entity's first and second colons, so a value that
+  // holds a colon, such as a Kubernetes user name or an IAM ARN, is cut short, and different values
+  // can share a case.
+  if (Array.isArray(rule.group_by) && rule.group_by.some((g) => typeof g === 'string' && SPLIT_FIRST_PART.test(g))) r.warn('group', "group_by takes split(':')[1] of an entity, which cuts a value that holds a colon, such as a Kubernetes user name (system:serviceaccount:...) or an IAM ARN, at its next colon. Keep the rest of the value by taking everything after the first colon, such as e.substring(e.indexOf(':') + 1), and read the rule's Rule Logs in Test state after the change.", file, lines.group_by || null);
   // The template: a Security Case with no assignee.
   const tl = doc.templateLine;
   for (const k of Object.keys(template)) if (!TEMPLATE_KEYS.includes(k)) r.warn('case', `the template's "${k}" isn't a field the library knows`, file, tl);

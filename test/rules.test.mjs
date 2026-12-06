@@ -240,6 +240,25 @@ test('case checks: a case rule on FileMod detections groups on hostId, since the
   assert.doesNotMatch(errors(validateRuleEntry(rules.find((x) => x.id === 'airlock-digital/airlock-digital-one-case-per-host'), opts())), /host name/);
 });
 
+test('case checks: a group_by that keeps only split(\':\')[1] of an entity is flagged, since it cuts values that hold a colon', () => {
+  const hint = (v) => v.problems.filter((p) => p.code === 'group' && p.level === 'warning').map((p) => p.message).join('\n');
+  const QNAP = 'qnap/qnap-one-case-per-nas';
+  const split = validateRuleEntry(rules.find((x) => x.id === QNAP), opts());
+  assert.equal(errors(split), '', 'a hint, not an error');
+  assert.match(hint(split), /group_by takes split\(':'\)\[1\] of an entity, which cuts a value that holds a colon.*e\.substring\(e\.indexOf\(':'\) \+ 1\)/);
+  const at = split.problems.find((p) => p.code === 'group' && p.level === 'warning');
+  assert.deepEqual([at.file, at.line], ['case-rule.yaml', 12], 'the group_by line');
+  // Double quotes and spaces are the same split.
+  const spaced = (t) => t.replace("e.split(':')[1]", 'e.split( ":" ) [ 1 ]');
+  assert.match(hint(validateRuleEntry(variant(QNAP, 'case-rule.yaml', spaced), opts())), /split\(':'\)\[1\]/);
+  // Everything after the first colon, a source address list and another index are not flagged.
+  const rest = (t) => t.replace("e.split(':')[1]", "e.substring(e.indexOf(':') + 1)");
+  assert.notEqual(rest(rules.find((x) => x.id === QNAP).files.find((f) => f.path === 'case-rule.yaml').content), rules.find((x) => x.id === QNAP).files.find((f) => f.path === 'case-rule.yaml').content, 'the test edit applies');
+  assert.equal(hint(validateRuleEntry(variant(QNAP, 'case-rule.yaml', rest), opts())), '');
+  assert.equal(hint(validateRuleEntry(variant(QNAP, 'case-rule.yaml', (t) => t.replace("e.split(':')[1]", "e.split(':')[2]")), opts())), '');
+  assert.equal(hint(validateRuleEntry(rules.find((x) => x.id === CASE), opts())), '');
+});
+
 test('case checks: links must point both ways, and a case entry has no search record', () => {
   const v = validateRuleEntry(variant(CASE, 'meta.json', metaEdit((m) => { m.tested.search = '2026-11-22'; m.links.detection_rules = 'rules/thinkst/nothing'; })), opts());
   assert.match(errors(v), /tested.search is for detection rules/);
