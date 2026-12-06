@@ -10,7 +10,7 @@ state: TEST
 filter: from detection where metadata.creator.detector.detector_id = 'app:event-filter-ql' and title in ('1Password vault exported', '1Password sign-in protection turned off', '1Password firewall rules changed', '1Password account recovery started')
 append_filter: ""
 group_by:
-    - ${alertEntities(inputs).filter(e, e.startsWith('userName:')).map(e, e.split(':')[1] + ' onepassword_one_case_per_user')}
+    - ${alertEntities(inputs).filter(e, e.startsWith('userName:')).map(e, e.substring(e.indexOf(':') + 1) + ' onepassword_one_case_per_user')}
 group_count: 1
 skip_alert_prioritization: true
 is_global: false

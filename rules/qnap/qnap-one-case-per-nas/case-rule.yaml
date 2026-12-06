@@ -10,7 +10,7 @@ state: TEST
 filter: from detection where metadata.creator.detector.detector_id = 'app:event-filter-ql' and title in ('QNAP file renamed with a ransomware extension', 'QNAP ransom note written to a share', 'QNAP Recycle Bin files deleted')
 append_filter: ""
 group_by:
-    - ${alertEntities(inputs).filter(e, e.startsWith('hostId:')).map(e, e.split(':')[1] + ' qnap_one_case_per_nas')}
+    - ${alertEntities(inputs).filter(e, e.startsWith('hostId:')).map(e, e.substring(e.indexOf(':') + 1) + ' qnap_one_case_per_nas')}
 group_count: 1
 skip_alert_prioritization: true
 is_global: false

@@ -233,7 +233,7 @@ test('case checks: the filter takes only the entry\'s own Medium and higher cust
 test('case checks: a case rule on FileMod detections groups on hostId, since they carry no host name', () => {
   const QNAP = 'qnap/qnap-one-case-per-nas';
   assert.equal(errors(validateRuleEntry(rules.find((x) => x.id === QNAP), opts())), '');
-  const byHost = (t) => t.replace(/\$\{alertEntities\(inputs\)\.filter\(e, e\.startsWith\('hostId:'\)\)\.map\(e, e\.split\(':'\)\[1\] \+ ' qnap_one_case_per_nas'\)\}/, "${alertHostnames(inputs).map(h, h + ' qnap_one_case_per_nas')}");
+  const byHost = (t) => t.replace(/\$\{alertEntities\(inputs\)\.filter\(e, e\.startsWith\('hostId:'\)\)\.map\(e, e\.substring\(e\.indexOf\(':'\) \+ 1\) \+ ' qnap_one_case_per_nas'\)\}/, "${alertHostnames(inputs).map(h, h + ' qnap_one_case_per_nas')}");
   assert.notEqual(byHost(rules.find((x) => x.id === QNAP).files.find((f) => f.path === 'case-rule.yaml').content), rules.find((x) => x.id === QNAP).files.find((f) => f.path === 'case-rule.yaml').content, 'the test edit applies');
   assert.match(errors(validateRuleEntry(variant(QNAP, 'case-rule.yaml', byHost), opts())), /a FileMod detection carries no host name.*hostId/);
   // Other schemas have a host name, and alertHostnames groups their detections.
@@ -243,20 +243,25 @@ test('case checks: a case rule on FileMod detections groups on hostId, since the
 test('case checks: a group_by that keeps only split(\':\')[1] of an entity is flagged, since it cuts values that hold a colon', () => {
   const hint = (v) => v.problems.filter((p) => p.code === 'group' && p.level === 'warning').map((p) => p.message).join('\n');
   const QNAP = 'qnap/qnap-one-case-per-nas';
-  const split = validateRuleEntry(rules.find((x) => x.id === QNAP), opts());
+  const REST = "e.substring(e.indexOf(':') + 1)";
+  const qnapYaml = rules.find((x) => x.id === QNAP).files.find((f) => f.path === 'case-rule.yaml').content;
+  assert.ok(qnapYaml.includes(REST), 'the QNAP rule keeps everything after the first colon');
+  const to = (s) => (t) => t.replace(REST, s);
+  const split = validateRuleEntry(variant(QNAP, 'case-rule.yaml', to("e.split(':')[1]")), opts());
   assert.equal(errors(split), '', 'a hint, not an error');
   assert.match(hint(split), /group_by takes split\(':'\)\[1\] of an entity, which cuts a value that holds a colon.*e\.substring\(e\.indexOf\(':'\) \+ 1\)/);
   const at = split.problems.find((p) => p.code === 'group' && p.level === 'warning');
   assert.deepEqual([at.file, at.line], ['case-rule.yaml', 12], 'the group_by line');
   // Double quotes and spaces are the same split.
-  const spaced = (t) => t.replace("e.split(':')[1]", 'e.split( ":" ) [ 1 ]');
-  assert.match(hint(validateRuleEntry(variant(QNAP, 'case-rule.yaml', spaced), opts())), /split\(':'\)\[1\]/);
+  assert.match(hint(validateRuleEntry(variant(QNAP, 'case-rule.yaml', to('e.split( ":" ) [ 1 ]')), opts())), /split\(':'\)\[1\]/);
   // Everything after the first colon, a source address list and another index are not flagged.
-  const rest = (t) => t.replace("e.split(':')[1]", "e.substring(e.indexOf(':') + 1)");
-  assert.notEqual(rest(rules.find((x) => x.id === QNAP).files.find((f) => f.path === 'case-rule.yaml').content), rules.find((x) => x.id === QNAP).files.find((f) => f.path === 'case-rule.yaml').content, 'the test edit applies');
-  assert.equal(hint(validateRuleEntry(variant(QNAP, 'case-rule.yaml', rest), opts())), '');
-  assert.equal(hint(validateRuleEntry(variant(QNAP, 'case-rule.yaml', (t) => t.replace("e.split(':')[1]", "e.split(':')[2]")), opts())), '');
+  assert.equal(hint(validateRuleEntry(rules.find((x) => x.id === QNAP), opts())), '');
+  assert.equal(hint(validateRuleEntry(variant(QNAP, 'case-rule.yaml', to("e.split(':')[2]")), opts())), '');
   assert.equal(hint(validateRuleEntry(rules.find((x) => x.id === CASE), opts())), '');
+  // No library case rule takes split(':')[1]: in a lab tenant the substring form kept a user name
+  // that holds colons whole, and grouped on it.
+  const flagged = rules.filter((x) => x.meta && x.meta.kind === 'case' && hint(validateRuleEntry(x, opts())) !== '').map((x) => x.id);
+  assert.deepEqual(flagged, []);
 });
 
 test('case checks: links must point both ways, and a case entry has no search record', () => {
