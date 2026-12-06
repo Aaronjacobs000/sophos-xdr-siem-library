@@ -62,11 +62,13 @@ export function lintParsers(parsers, opts = {}) {
       const at = lines.findIndex((l) => l.includes(r));
       if (at !== -1) add('error', 'restricted-syntax', `Sophos Fusion won't save a parser with ${r} anywhere in it, even in a comment or a regex, though Run Test accepts it. In a regex, write the = as [=], as in \\w*[=].`, p.name, at + 1);
     }
-    // A parser with a !PARENT line saves only with Set Global Parent in Parser Script turned on.
-    // Without it the save fails ("code contains restricted syntax: !PARENT"), with Override Global
-    // Parser on or off, though Run Test accepts it and !PARENT in a comment saves. With it, the
-    // console saved each library child of a built-in parser (checked in a lab tenant).
-    if (dl.PARENT) add('warning', 'restricted-syntax', 'Sophos Fusion saves a !PARENT line only with Set Global Parent in Parser Script turned on; without it the save fails with "code contains restricted syntax: !PARENT".', p.name, dl.PARENT);
+    // A parser with a !PARENT line saves only as a child of a global parser: in the console with Set
+    // Global Parent in Parser Script turned on, or through the API with parentId -1 on createParser.
+    // Otherwise the save fails ("code contains restricted syntax: !PARENT"), with Override Global
+    // Parser on or off, though Run Test accepts it and !PARENT in a comment saves. Both ways saved
+    // library children of built-in parsers in a lab tenant: the console each of them (2026-10-15),
+    // the API the SQL Server audit parsers under SNARE_Unsupported (2026-11-23).
+    if (dl.PARENT) add('warning', 'restricted-syntax', 'Sophos Fusion saves a !PARENT line only with Set Global Parent in Parser Script turned on in the console, or with parentId -1 when createParser saves it through the API; otherwise the save fails with "code contains restricted syntax: !PARENT".', p.name, dl.PARENT);
     const isLib = p.flags.has('IMPORTONLY');
     const isOff = p.flags.has('DISABLED');
     const parentP = p.parent ? byName.get(p.parent) : null;
