@@ -10,18 +10,21 @@
 //   node tools/ql-check.mjs rules/<vendor>/<name> [--env-file <path>] [--tenant <id>]
 //     [--earliest -7d] [--latest <time>] [--max 1000] [--where '<QL condition>'] [--reuse]
 //
-// It runs one QL search through the Sophos Fusion Search GraphQL API for the records the entry's
-// parsers made (by parser path, normalizer_revision), compares their fields with expected.json, and
-// runs the entry's parsers through the emulator on each record's raw line (original_data) to compare
-// the values. It only searches: it sends createSearch or getOrCreateSearch, search and searchResults,
-// nothing else.
+// It runs a QL search through the Sophos Fusion Search GraphQL API for the records the entry's
+// parsers made (by parser path, normalizer_revision), one for each schema they write to, compares
+// their fields with expected.json, and runs the entry's parsers through the emulator on each
+// record's raw line (original_data) to compare the values. A schema expected.json has records in is
+// searched again when it returns none, and one that still returns none is reported as no records,
+// not as fields the records lack. It only searches: it sends createSearch or getOrCreateSearch,
+// search and searchResults, nothing else.
 //
 // A detection rule entry is search-tested: each rule's query runs in Data Lake Search, and so does a
 // search for every record of the entry's sensor types. The rules then run offline on those records,
 // the way the library's checks run them on the emulator's, and the two have to return the same
-// records. Records whose raw line is a line of the parser entry's samples.log are held to
-// tests.json too. When they all agree, the entry can record tested.search. --where narrows every
-// search, such as to one test batch.
+// records. A search that returns nothing when records were expected is sent again before it counts.
+// Records whose raw line is a line of the parser entry's samples.log are held to tests.json too.
+// When they all agree, the entry can record tested.search. --where narrows every search, such as to
+// one test batch.
 //
 // --discover lists the library entries a tenant ingests, so the next tenant that sends a library
 // source can be checked without guessing. One search counts the tenant's records by parser path
@@ -38,12 +41,12 @@
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { loadEntryFromDir, loadLibrary } from './lib/fs-library.mjs';
-import { loadCredentials, SearchClient, searchRows, MAX_PAGE, ROW_CAP } from './lib/fusion-search.mjs';
-import { buildQuery, parserNames, groupRows, expectedRecords, compareFields, compareValues, formatFieldReport, formatValueReport, qlSchema } from './lib/ql-compare.mjs';
+import { loadCredentials, SearchClient, searchRows, searchRowsRetryEmpty, MAX_PAGE, ROW_CAP } from './lib/fusion-search.mjs';
+import { buildQueries, parserNames, groupRows, expectedRecords, compareFields, compareValues, formatFieldReport, formatValueReport, qlSchema } from './lib/ql-compare.mjs';
 import { discover, formatDiscovery, DEFAULT_SAMPLE } from './lib/ql-discover.mjs';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { ruleQueries, compareRuleSearches, formatRuleReport } from './lib/ql-rules.mjs';
+import { ruleQueries, compareRuleSearches, formatRuleReport, offlineMatches } from './lib/ql-rules.mjs';
 import { parsedRules } from './lib/rules.mjs';
 import { loadRuleEntry } from './lib/fs-rules.mjs';
 
@@ -83,6 +86,40 @@ export function parseArgs(argv) {
   return o;
 }
 
+// Searches each schema of the entry on its own (see buildQueries). A schema that expected.json has
+// records in is searched again when it returns none. Returns [{schema, text, expected, rows, total,
+// partial, partitionErrors, capped, attempts}].
+export async function searchEntry(client, entry, opts = {}, { log = () => {}, retryMs, sleepImpl, pollMs, maxWaitMs } = {}) {
+  const out = [];
+  for (const q of buildQueries(entry, opts)) {
+    const expected = expectedRecords(entry.expected, q.schema).length;
+    const common = { reuse: opts.reuse, max: opts.max, log, pollMs, maxWaitMs };
+    const res = expected ? await searchRowsRetryEmpty(client, q.text, { ...common, retryMs, sleepImpl }) : { ...(await searchRows(client, q.text, common)), attempts: 1 };
+    out.push({ ...q, expected, ...res });
+  }
+  return out;
+}
+
+// Runs the rule entry's searches: every record of its sensor types, then each rule's query. A rule
+// search that returns nothing while the offline check finds records for it is sent again, as is an
+// empty search for every record. Returns {all, byRule, notes}.
+export async function searchRuleEntry(client, q, rules, opts = {}, { log = () => {}, retryMs, sleepImpl, pollMs, maxWaitMs } = {}) {
+  const common = { reuse: opts.reuse, max: opts.max, log, pollMs, maxWaitMs };
+  const notes = [];
+  const all = await searchRowsRetryEmpty(client, q.universe, { ...common, retryMs, sleepImpl });
+  if (all.partial || all.capped) notes.push('The search for every record came back partial or capped, so the comparison is not complete.');
+  const byRule = new Map();
+  for (const r of q.rules) {
+    const rule = rules.find((x) => x.name === r.name);
+    const predicted = rule ? offlineMatches(rule, all.rows) : 0;
+    const res = predicted ? await searchRowsRetryEmpty(client, r.text, { ...common, retryMs, sleepImpl }) : { ...(await searchRows(client, r.text, common)), attempts: 1 };
+    if (res.partial || res.capped) notes.push(`${r.name}: the search came back ${res.partial ? 'partial' : 'capped'}, so this rule's comparison is not complete.`);
+    if (!res.rows.length && predicted) notes.push(`${r.name}: no records returned after ${res.attempts} searches, though the offline check finds ${predicted}.`);
+    byRule.set(r.name, res.rows);
+  }
+  return { all, byRule, notes };
+}
+
 async function main() {
   let opts;
   try {
@@ -106,30 +143,35 @@ async function main() {
   const creds = await loadCredentials({ envFile: opts.envFile });
   if (opts.tenant) creds.tenantId = opts.tenant;
   const client = new SearchClient(creds, { log });
-  const query = buildQuery(entry, opts);
-  console.log(`${entry.id}: ${query}`);
-
-  const res = await searchRows(client, query, { reuse: opts.reuse, max: opts.max, log });
-  if (res.partial) console.log(`PARTIAL: some search partitions failed, so this is not every record${res.partitionErrors.length ? `: ${res.partitionErrors.join('; ')}` : ''}`);
-  if (res.capped) console.log(`The search hit its ${ROW_CAP}-row cap, so it read the newest ones only.`);
-  console.log(`${res.rows.length} record${res.rows.length === 1 ? '' : 's'} read${res.total !== null && res.total > res.rows.length ? ` of ${res.total}` : ''}`);
+  const searches = await searchEntry(client, entry, opts, { log });
+  const rows = [];
+  for (const res of searches) {
+    console.log(`${entry.id}: ${res.text}`);
+    if (res.partial) console.log(`PARTIAL: some search partitions failed, so this is not every record${res.partitionErrors.length ? `: ${res.partitionErrors.join('; ')}` : ''}`);
+    if (res.capped) console.log(`The search hit its ${ROW_CAP}-row cap, so it read the newest ones only.`);
+    console.log(`${res.rows.length} record${res.rows.length === 1 ? '' : 's'} read${res.total !== null && res.total > res.rows.length ? ` of ${res.total}` : ''}${res.attempts > 1 ? ` (searched ${res.attempts} times)` : ''}`);
+    rows.push(...res.rows);
+  }
 
   const names = parserNames(entry);
-  const { groups, other } = groupRows(res.rows, names, { anyParser: Boolean(opts.where) });
+  const { groups, other } = groupRows(rows, names, { anyParser: Boolean(opts.where) });
   if (other) console.log(`${other} record${other === 1 ? '' : 's'} from a parser whose name only contains an entry parser's name, left out`);
   if (!groups.length) {
     console.log('No records from these parsers in that time range. Check the tenant ingests the source with these parser names, or widen --earliest (a search covers at most 31 days).');
     return;
   }
-  let differ = 0, noRecord = 0, compared = 0;
+  const empty = searches.filter((s) => s.expected && !s.rows.length);
+  for (const s of empty) console.log(`No records returned from ${qlSchema(s.schema)}, so its ${s.expected} expected.json record${s.expected === 1 ? ' was' : 's were'} not compared. That says nothing about their fields.`);
+  let differ = 0, noRecord = 0, compared = 0, noColumn = 0, valueNoColumn = 0;
   for (const g of groups) {
     console.log('');
     const fields = compareFields(expectedRecords(entry.expected, g.schema, g.entryParser ? g.parser : null), g.rows, g.schema);
     console.log(formatFieldReport(fields, g.parser, { entryParser: g.entryParser }));
+    noColumn += fields.noColumn.length;
     if (opts.emulator) {
       const values = compareValues(entry, g.rows, g.schema);
       console.log(formatValueReport(values, { showValues: opts.showValues, entryParser: g.entryParser }));
-      for (const [, f] of values.fields) differ += f.differ + f.emulatorOnly + f.realOnly;
+      for (const [, f] of values.fields) { differ += f.differ + f.emulatorOnly + f.realOnly; valueNoColumn += f.noColumn; }
       if (g.entryParser) differ += values.pathDiffer;
       noRecord += values.noRecord;
       compared += values.records - values.noRecord;
@@ -137,11 +179,13 @@ async function main() {
   }
   const schemas = new Set(groups.map((g) => qlSchema(g.schema)));
   console.log(`\n${groups.length} parser and schema pair${groups.length === 1 ? '' : 's'} checked across ${[...schemas].join(', ')}.`);
+  if (noColumn) console.log(`The search returned no column for ${noColumn} field${noColumn === 1 ? '' : 's'} expected.json sets, so ${noColumn === 1 ? 'it was' : 'they were'} not compared; see above.`);
   if (opts.emulator) {
     if (noRecord) console.log(`The emulator put ${noRecord} raw line${noRecord === 1 ? '' : 's'} in another schema than the real record, so ${noRecord === 1 ? 'it was' : 'they were'} not compared.`);
+    if (valueNoColumn) console.log(`The search returned no column for ${valueNoColumn} value${valueNoColumn === 1 ? '' : 's'} the emulator gives, so ${valueNoColumn === 1 ? 'it was' : 'they were'} not compared.`);
     if (differ) console.log(`The emulator and the real records differ in ${differ} field value${differ === 1 ? '' : 's'} or parser path${differ === 1 ? '' : 's'}; see above.`);
     else if (!compared && !noRecord) console.log('No real record had a raw line the emulator could compare.');
-    else if (!noRecord) console.log('The emulator matched every real record.');
+    else if (!noRecord && !valueNoColumn) console.log('The emulator matched every real record.');
   }
 }
 
@@ -163,15 +207,9 @@ async function rulesMain(opts) {
   const client = new SearchClient(creds, { log });
   const q = ruleQueries(meta, rules, opts);
   console.log(`${entry.id}: ${q.universe}`);
-  const all = await searchRows(client, q.universe, { reuse: opts.reuse, max: opts.max, log });
-  if (all.partial || all.capped) console.log('The search for every record came back partial or capped, so the comparison is not complete.');
-  const byRule = new Map();
-  for (const r of q.rules) {
-    console.log(`${r.name}: ${r.text}`);
-    const res = await searchRows(client, r.text, { reuse: opts.reuse, max: opts.max, log });
-    if (res.partial || res.capped) console.log(`  The search came back ${res.partial ? 'partial' : 'capped'}, so this rule's comparison is not complete.`);
-    byRule.set(r.name, res.rows);
-  }
+  for (const r of q.rules) console.log(`${r.name}: ${r.text}`);
+  const { all, byRule, notes } = await searchRuleEntry(client, q, rules, opts, { log });
+  for (const n of notes) console.log(n);
   const report = compareRuleSearches(rules, all.rows, byRule, { samples: parser ? parser.samples : [], tests });
   console.log('');
   console.log(formatRuleReport(report).text);

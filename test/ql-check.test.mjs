@@ -3,14 +3,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseEnv, loadCredentials, SearchClient, searchRows, waitForSearch, readRows, DOCUMENTS,
-  SearchFailedError, isExpired, qlString, GRAPHQL_URL, TOKEN_URL, WHOAMI_URL,
+  parseEnv, loadCredentials, SearchClient, searchRows, searchRowsRetryEmpty, waitForSearch, readRows, DOCUMENTS,
+  SearchFailedError, isExpired, qlString, GRAPHQL_URL, TOKEN_URL, WHOAMI_URL, EMPTY_RETRY_MS,
 } from '../tools/lib/fusion-search.mjs';
 import {
-  qlSchema, schemaFromQl, entrySchemas, buildQuery, pathOf, entryParserOf, flatten, fieldDef, isDefault,
+  qlSchema, schemaFromQl, entrySchemas, buildQueries, pathOf, entryParserOf, flatten, fieldDef, isDefault,
   compareFields, expectedRecords, groupRows, compareValues, emulate, formatFieldReport, formatValueReport,
 } from '../tools/lib/ql-compare.mjs';
-import { parseArgs } from '../tools/ql-check.mjs';
+import { parseArgs, searchEntry, searchRuleEntry } from '../tools/ql-check.mjs';
+import { ruleQueries, offlineMatches } from '../tools/lib/ql-rules.mjs';
 import { librarySchemas, parserOwners, aggregateQuery, sampleQuery, pathGroups, classify, claimLines, discover, formatDiscovery, DEFAULT_SAMPLE } from '../tools/lib/ql-discover.mjs';
 import { runParsers, expectedShape } from '../studio/core/engine.js';
 
@@ -69,7 +70,7 @@ function realAuth(over = {}) {
     visibility: 'PRIVATE', enrichSummary: 'LOGON by pat@example.com', ingest: { availability_time_usec: 1791853300000000, product: null },
     ingest_time_usec: 1791853300000000, original_data: LINES[0],
     sensor_type: 'Acme Gateway', sensor_id: '', event_time_usec: 1791853200000000, event_time_fidelity: 'MICRO',
-    target_user_name: 'pat@example.com', source_address: '192.0.2.10', action: 'LOGON', action_result: 'SUCCESS', mfa_used: true,
+    target_user_name: 'pat@example.com', source_address: '192.0.2.10', action: 'LOGON', action_result: 'SUCCESS', mfa_used: true, host_id: '',
     auth_category: 'UNKNOWN_AUTH_CATEGORY', failure_category: 'UNKNOWN_FAILURE_CATEGORY', logon_type: null, source_port: 0, target_port_number: 0, commandline: '',
     src_ipgeo_summary: null, event_metadata: null, target_user: { domain: 'example.com', name: 'pat', original_name: 'pat@example.com' },
     ...over,
@@ -85,16 +86,21 @@ test('schema names map to QL and back, thirdparty included', () => {
   assert.equal(schemaFromQl('generic'), 'scwx.generic');
 });
 
-test('the query searches every schema of the entry by parser path', () => {
+test('each schema of the entry is searched on its own, by parser path', () => {
   const e = makeEntry();
   assert.deepEqual(entrySchemas(e), ['scwx.generic', 'scwx.auth']);
-  assert.equal(buildQuery(e), "from generic, auth where normalizer_revision contains 'ACME_GW_JSON_PARENT' or normalizer_revision contains 'ACME_GW_JSON_CHILD_AUTH' earliest=-7d");
-  assert.equal(
-    buildQuery(e, { earliest: '2026-10-01T00:00:00Z', latest: '2026-10-08T00:00:00Z', where: "sensor_type = 'Acme Gateway'" }),
-    "from generic, auth where sensor_type = 'Acme Gateway' earliest='2026-10-01T00:00:00Z' latest='2026-10-08T00:00:00Z'",
+  const filter = "normalizer_revision contains 'ACME_GW_JSON_PARENT' or normalizer_revision contains 'ACME_GW_JSON_CHILD_AUTH'";
+  assert.deepEqual(buildQueries(e), [
+    { schema: 'scwx.generic', text: `from generic where ${filter} earliest=-7d` },
+    { schema: 'scwx.auth', text: `from auth where ${filter} earliest=-7d` },
+  ]);
+  assert.deepEqual(
+    buildQueries(e, { earliest: '2026-10-01T00:00:00Z', latest: '2026-10-08T00:00:00Z', where: "sensor_type = 'Acme Gateway'" }).map((q) => q.text),
+    ["from generic where sensor_type = 'Acme Gateway' earliest='2026-10-01T00:00:00Z' latest='2026-10-08T00:00:00Z'", "from auth where sensor_type = 'Acme Gateway' earliest='2026-10-01T00:00:00Z' latest='2026-10-08T00:00:00Z'"],
   );
   e.meta.parsers.push({ name: 'ACME_GW_JSON_ALERT', schema: 'scwx.thirdpartyalert, scwx.auth' });
-  assert.match(buildQuery(e), /^from generic, auth, thirdparty where/);
+  // A search over several schemas returns only the first one's columns, so no query names two.
+  assert.deepEqual(buildQueries(e).map((q) => q.text.split(' where ')[0]), ['from generic', 'from auth', 'from thirdparty']);
   assert.equal(qlString("it's"), "'it\\'s'");
 });
 
@@ -171,6 +177,30 @@ test('fields are sorted into set by both, real only, expected only, mismatches a
   const platform = f.platform.map((x) => x.path);
   for (const p of ['enrichSummary', 'normalizer_revision', 'tenant_id', 'resource_id', 'original_data', 'ingest_time_usec', 'ingest.availability_time_usec', 'target_user.name']) assert.ok(platform.includes(p), p);
   assert.ok(!platform.includes('user_agent'));
+});
+
+test('a field the search returned no column for is not compared, and not reported as unset', () => {
+  const e = makeEntry();
+  const expected = expectedRecords(e.expected, 'scwx.auth', 'ACME_GW_JSON_CHILD_AUTH');
+  // How a search over two schemas returned the second one's records: without its own columns.
+  const strip = (row) => { const r = { ...row }; for (const k of ['target_user_name', 'action', 'action_result', 'mfa_used', 'host_id']) delete r[k]; return r; };
+  const f = compareFields(expected, [strip(realAuth())], 'scwx.auth');
+  assert.deepEqual(f.noColumn.map((x) => x.path), ['action', 'action_result', 'mfa_used', 'target_user_name']);
+  assert.ok(!f.expectedOnly.some((x) => ['action', 'target_user_name'].includes(x.path)));
+  const text = formatFieldReport(f, 'ACME_GW_JSON_CHILD_AUTH');
+  assert.match(text, /expected\.json sets, real records never do \(0\): none/);
+  assert.match(text, /expected\.json sets, the search returned no such column, so not compared \(4\): action, action_result, mfa_used, target_user_name/);
+  // A column that is there and empty is still a field the records lack.
+  const unset = compareFields(expected, [realAuth({ target_user_name: '' })], 'scwx.auth');
+  assert.deepEqual(unset.noColumn, []);
+  assert.ok(unset.expectedOnly.some((x) => x.path === 'target_user_name'));
+  assert.doesNotMatch(formatFieldReport(unset, 'ACME_GW_JSON_CHILD_AUTH'), /no such column/);
+
+  const v = compareValues(e, [strip(realAuth())], 'scwx.auth');
+  assert.equal(v.fields.get('target_user_name').noColumn, 1);
+  assert.equal(v.fields.get('target_user_name').emulatorOnly, 0);
+  assert.match(formatValueReport(v), /Emulator sets, the search returned no such column, so not compared \(4\): action 1 of 1, action_result 1 of 1, mfa_used 1 of 1, target_user_name 1 of 1/);
+  assert.match(formatValueReport(v), /Emulator sets, real record doesn't \(0\): none/);
 });
 
 test('expected records are picked by schema and parser, copies in other schemas included', () => {
@@ -382,6 +412,134 @@ test('readRows stops at max', async () => {
   assert.equal(r.rows.length, 1500);
   assert.equal(r.total, 5000);
   assert.equal(api.counts.searchResults, 2);
+});
+
+test('an empty search is sent again after a wait, as a new search, before it counts as no rows', async () => {
+  assert.deepEqual(EMPTY_RETRY_MS, [15000, 45000]);
+  const texts = [];
+  const answer = (rowsFor) => fakeApi((op, vars, n) => {
+    if (op === 'createSearch' || op === 'getOrCreateSearch') { texts.push(op); return json({ data: { [op]: SEARCH({ urn: `urn:search:example:${texts.length}` }) } }); }
+    if (op === 'searchResults') return json({ data: { searchResults: { values: rowsFor(Number(vars.urn.split(':').pop())), nextCursor: null } } });
+    throw new Error(op);
+  });
+  const waits = [];
+  const logs = [];
+  let client = new SearchClient(CREDS, { fetchImpl: answer((k) => (k < 2 ? [] : [{ ok: k }])).fetchImpl });
+  let r = await searchRowsRetryEmpty(client, 'from auth', { reuse: true, pollMs: 1, retryMs: [5, 7], sleepImpl: async (ms) => waits.push(ms), log: (m) => logs.push(m) });
+  assert.deepEqual(r.rows, [{ ok: 2 }]);
+  assert.equal(r.attempts, 2);
+  assert.deepEqual(waits, [5]);
+  assert.deepEqual(texts, ['getOrCreateSearch', 'createSearch'], 'a retry never reuses the empty search');
+  assert.match(logs.join('\n'), /no rows; searching again in 0 s/);
+
+  texts.length = 0;
+  waits.length = 0;
+  client = new SearchClient(CREDS, { fetchImpl: answer(() => []).fetchImpl });
+  r = await searchRowsRetryEmpty(client, 'from auth', { pollMs: 1, retryMs: [5, 7], sleepImpl: async (ms) => waits.push(ms) });
+  assert.deepEqual(r.rows, []);
+  assert.equal(r.attempts, 3);
+  assert.deepEqual(waits, [5, 7]);
+});
+
+// A fake Data Lake Search that answers each query from rows by schema, and answers a query over
+// several schemas the way the real one did in a lab tenant: with only the first schema's columns.
+function fakeLake(bySchema, { emptyFirst = new Set() } = {}) {
+  const queries = [];
+  const seen = new Map();
+  const api = fakeApi((op, vars) => {
+    if (op === 'createSearch' || op === 'getOrCreateSearch') {
+      queries.push(vars.input.text);
+      return json({ data: { [op]: SEARCH({ urn: `urn:search:example:${queries.length}` }) } });
+    }
+    if (op === 'searchResults') {
+      const text = queries[Number(vars.urn.split(':').pop()) - 1];
+      const from = /^from (.+?) where /.exec(text)[1].split(/,\s*/);
+      const n = (seen.get(text) || 0) + 1;
+      seen.set(text, n);
+      if (emptyFirst.has(text) && n === 1) return json({ data: { searchResults: { values: [], nextCursor: null } } });
+      const cols = Object.keys((bySchema[from[0]] || [])[0] || {});
+      const values = from.flatMap((s) => (bySchema[s] || []).map((row) => (from.length > 1 ? Object.fromEntries(cols.map((c) => [c, c in row ? row[c] : null])) : row)));
+      return json({ data: { searchResults: { values, nextCursor: null } } });
+    }
+    throw new Error(op);
+  });
+  return { api, queries };
+}
+
+const genericRow = () => ({ schema_type: 'generic', normalizer_revision: 'Master -> ACME_GW_JSON_PARENT', original_data: LINES[2], sensor_type: 'Acme Gateway', event_time_usec: 1791853300000000, ingest_time_usec: 1791853300000000, resource_id: 'event://example:g1', host_id: '' });
+
+test('ql-check searches one schema at a time, so no record loses its fields to another schema\'s columns', async () => {
+  const e = makeEntry();
+  const lake = fakeLake({ generic: [genericRow()], auth: [realAuth()] });
+  // The lab's report, reproduced: one search over both schemas gave the auth record generic's columns.
+  const both = await searchRows(new SearchClient(CREDS, { fetchImpl: lake.api.fetchImpl }), "from generic, auth where normalizer_revision contains 'ACME_GW' earliest=-7d", { pollMs: 1 });
+  const lost = compareFields(expectedRecords(e.expected, 'scwx.auth', 'ACME_GW_JSON_CHILD_AUTH'), both.rows.filter((r) => r.schema_type === 'auth'), 'scwx.auth');
+  assert.ok(lost.noColumn.some((x) => x.path === 'target_user_name'), 'a missing column is named as one');
+  assert.ok(!lost.expectedOnly.some((x) => x.path === 'target_user_name'), 'and not as a field the records lack');
+
+  lake.queries.length = 0;
+  const searches = await searchEntry(new SearchClient(CREDS, { fetchImpl: lake.api.fetchImpl }), e, { earliest: '-7d', max: 1000 }, { pollMs: 1, retryMs: [1], sleepImpl: async () => {} });
+  assert.deepEqual(lake.queries.map((q) => q.split(' where ')[0]), ['from generic', 'from auth']);
+  assert.deepEqual(searches.map((s) => [s.schema, s.rows.length, s.expected, s.attempts]), [['scwx.generic', 1, 1, 1], ['scwx.auth', 1, 2, 1]]);
+  const { groups } = groupRows(searches.flatMap((s) => s.rows), ['ACME_GW_JSON_PARENT', 'ACME_GW_JSON_CHILD_AUTH']);
+  const auth = groups.find((g) => g.schema === 'scwx.auth');
+  const f = compareFields(expectedRecords(e.expected, 'scwx.auth', auth.parser), auth.rows, 'scwx.auth');
+  assert.deepEqual(f.noColumn, []);
+  assert.ok(f.both.some((x) => x.path === 'target_user_name'));
+  assert.ok(!f.expectedOnly.some((x) => x.path === 'target_user_name'));
+});
+
+test('ql-check searches a schema again when it comes back empty, and says when it still has no records', async () => {
+  const e = makeEntry();
+  const authText = "from auth where normalizer_revision contains 'ACME_GW_JSON_PARENT' or normalizer_revision contains 'ACME_GW_JSON_CHILD_AUTH' earliest=-7d";
+  let lake = fakeLake({ generic: [genericRow()], auth: [realAuth()] }, { emptyFirst: new Set([authText]) });
+  const waits = [];
+  let searches = await searchEntry(new SearchClient(CREDS, { fetchImpl: lake.api.fetchImpl }), e, { earliest: '-7d' }, { pollMs: 1, retryMs: [3, 9], sleepImpl: async (ms) => waits.push(ms) });
+  assert.deepEqual(searches.map((s) => [s.schema, s.rows.length, s.attempts]), [['scwx.generic', 1, 1], ['scwx.auth', 1, 2]]);
+  assert.deepEqual(waits, [3]);
+
+  // No records in a schema expected.json has none in is not searched again.
+  e.expected = e.expected.filter((x) => x.schema !== 'scwx.generic');
+  lake = fakeLake({ auth: [realAuth()] });
+  searches = await searchEntry(new SearchClient(CREDS, { fetchImpl: lake.api.fetchImpl }), e, { earliest: '-7d' }, { pollMs: 1, retryMs: [3, 9], sleepImpl: async () => { throw new Error('no wait expected'); } });
+  assert.deepEqual(searches.map((s) => [s.schema, s.rows.length, s.expected, s.attempts]), [['scwx.generic', 0, 0, 1], ['scwx.auth', 1, 2, 1]]);
+
+  lake = fakeLake({ generic: [genericRow()] });
+  searches = await searchEntry(new SearchClient(CREDS, { fetchImpl: lake.api.fetchImpl }), makeEntry(), { earliest: '-7d' }, { pollMs: 1, retryMs: [3, 9], sleepImpl: async () => {} });
+  assert.deepEqual(searches.map((s) => [s.schema, s.rows.length, s.attempts]), [['scwx.generic', 1, 1], ['scwx.auth', 0, 3]]);
+});
+
+test('ql-check rules: a rule search that comes back empty while the offline check finds records is sent again', async () => {
+  const meta = { kind: 'detection', schema: 'scwx.auth', sensor_types: ['Acme Gateway'] };
+  const rules = [
+    { name: 'Acme failed sign-in', query: "FROM auth WHERE sensor_type = 'Acme Gateway' AND action = 'FAILURE'" },
+    { name: 'Acme sign-in from a test range', query: "FROM auth WHERE sensor_type = 'Acme Gateway' AND source_address = '203.0.113.9'" },
+  ];
+  const failed = realAuth({ resource_id: 'event://example:2', original_data: LINES[1], target_user_name: 'sam@example.com', source_address: '192.0.2.11', action: 'FAILURE', action_result: 'FAILED', mfa_used: false });
+  const q = ruleQueries(meta, rules, { earliest: '-7d' });
+  assert.equal(offlineMatches(rules[0], [realAuth(), failed]), 1);
+  assert.equal(offlineMatches(rules[1], [realAuth(), failed]), 0);
+  // The fake answers each rule's query from the rows the rule matches, and the first one empty.
+  const queries = [];
+  const seen = new Map();
+  const api = fakeApi((op, vars) => {
+    if (op === 'createSearch') { queries.push(vars.input.text); return json({ data: { createSearch: SEARCH({ urn: `urn:search:example:${queries.length}` }) } }); }
+    const text = queries[Number(vars.urn.split(':').pop()) - 1];
+    const n = (seen.get(text) || 0) + 1;
+    seen.set(text, n);
+    let values = [realAuth(), failed];
+    if (text === q.rules[0].text) values = n === 1 ? [] : [failed];
+    if (text === q.rules[1].text) values = [];
+    return json({ data: { searchResults: { values, nextCursor: null } } });
+  });
+  const waits = [];
+  const r = await searchRuleEntry(new SearchClient(CREDS, { fetchImpl: api.fetchImpl }), q, rules, {}, { pollMs: 1, retryMs: [2, 4], sleepImpl: async (ms) => waits.push(ms) });
+  assert.equal(r.all.rows.length, 2);
+  assert.deepEqual(r.byRule.get('Acme failed sign-in'), [failed]);
+  assert.deepEqual(r.byRule.get('Acme sign-in from a test range'), []);
+  assert.deepEqual(waits, [2], 'only the rule the offline check finds records for is searched again');
+  assert.deepEqual(queries.filter((t) => t === q.rules[1].text).length, 1);
+  assert.deepEqual(r.notes, []);
 });
 
 test('GraphQL errors, sign-in failures and redirects fail clearly without the secret', async () => {

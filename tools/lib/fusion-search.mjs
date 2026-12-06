@@ -267,6 +267,23 @@ export async function searchRows(client, text, { reuse = false, max = ROW_CAP, l
   }
 }
 
+// The waits before each new search of a query that came back with no rows. Data Lake Search has
+// answered a complete search with no rows for records it held: in a lab run on 2026-11-23, 3 of 94
+// searches came back empty and found their records when sent again.
+export const EMPTY_RETRY_MS = [15000, 45000];
+
+// searchRows, sent again after each wait in retryMs while it returns no rows. A retry is a new
+// createSearch, since getOrCreateSearch would hand back the same empty search. The result is
+// searchRows' plus attempts, the number of searches sent.
+export async function searchRowsRetryEmpty(client, text, { retryMs = EMPTY_RETRY_MS, sleepImpl = sleep, reuse = false, log = () => {}, ...rest } = {}) {
+  for (let i = 0; ; i++) {
+    const res = await searchRows(client, text, { ...rest, reuse: reuse && i === 0, log });
+    if (res.rows.length || i >= retryMs.length) return { ...res, attempts: i + 1 };
+    log(`no rows; searching again in ${Math.round(retryMs[i] / 1000)} s, since a search can come back empty for records it holds`);
+    await sleepImpl(retryMs[i]);
+  }
+}
+
 // Quotes a value for a QL string literal.
 export function qlString(s) {
   return `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
