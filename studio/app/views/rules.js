@@ -264,7 +264,7 @@ function drawCase(root, e) {
   const left = h('section', { class: 'panel' }, h('h2', { text: 'About this case rule' }), m.summary ? h('p', { class: 'lead', text: m.summary }) : null, kv([
     ['Collects', det ? h('span', {}, h('a', { href: `#/rules/${det.id}`, text: det.meta.title }), `: ${(c.collects || []).join(', ')}`) : (c.collects || []).join(', ')],
     ['Groups by', (c.group_by || []).every((g) => /alertSourceIPs/.test(g)) && (c.group_by || []).length ? 'Source IP, with the rule\'s name added so other case rules can\'t add to these cases' : h('span', { class: 'mono', text: (c.group_by || []).join(', ') })],
-    ['Case', c.template ? `${c.template.type === 'SECURITY_INVESTIGATION' ? 'Security Case' : c.template.type}, priority ${c.template.priority}, template ${c.template.name}, no assignee` : null],
+    ['Case', c.template ? `${c.template.type === 'SECURITY_INVESTIGATION' ? 'Security Case (Investigation on tenants with the newer case types)' : c.template.type}, priority ${c.template.priority}, template ${c.template.name}, no assignee` : null],
     ['Ships as', 'Test state'],
     ['Scope', 'One tenant, or a partner for every child tenant'],
     ['MDR', m.mdr_note],
@@ -278,8 +278,8 @@ function drawCase(root, e) {
   const tool = `node tools/case-rule-install.mjs rules/${e.id} --env-file <path> --install`;
   const right = h('section', { class: 'panel' }, h('h2', { text: 'Install it' }), h('ol', { class: 'steps-list' },
     h('li', {}, 'Add the ', det ? h('a', { href: `#/rules/${det.id}`, text: det.meta.title }) : 'detection', ' rules first.'),
-    h('li', { text: 'Install the case rule with the library\'s install tool, from a clone of the repo and an API credential for the tenant. It imports case-rule.yaml, rule and template together, then saves the rule once more with updateCaseRule and no change. An imported rule stayed inactive in a lab tenant until that second save.' }),
-    h('li', { text: 'Or import case-rule.yaml under Security Operations > Cases > Automatic Cases > + Import, then open the rule and save it. Whether that Save does what the tool\'s second save does is unchecked.' }),
+    h('li', { text: 'Install the case rule with the library\'s install tool, from a clone of the repo and an API credential for the tenant. It reads the tenant\'s case types first. On a tenant with the older ones (Security Case among them) it imports case-rule.yaml, rule and template together. On one with the newer ones (Investigation, Other, Threat Hunt, Health Check) it creates the template as an Investigation case and imports the rule on its own. Then it saves the rule once more with updateCaseRule and no change. An imported rule stayed inactive in a lab tenant until that second save.' }),
+    h('li', { text: 'Or, on a tenant with the older case types, import case-rule.yaml under Security Operations > Cases > Automatic Cases > + Import, then open the rule and save it. Whether that Save does what the tool\'s second save does is unchecked. A tenant with the newer case types refuses the template with "invalid investigation type provided", so use the tool there.' }),
     h('li', { text: 'Import puts the rule after your own case rules, so it moves none of them. Set the template\'s assignee if you want one.' }),
     h('li', { text: 'Leave it in Test for a day and read Rule Logs, then set it to Enabled.' })),
   copyBox('Install with the tool', tool),
