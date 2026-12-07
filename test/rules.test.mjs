@@ -16,8 +16,8 @@ import { loadLibrary } from '../tools/lib/fs-library.mjs';
 import { parseYamlDocuments, toJS, YamlError } from '../tools/lib/yaml.mjs';
 import { reviewReasons } from '../tools/lib/merge-rules.mjs';
 import { ruleQueries, compareRuleSearches, formatRuleReport } from '../tools/lib/ql-rules.mjs';
-import { parseArgs as installArgs, templateText, install, readEntry } from '../tools/case-rule-install.mjs';
-import { createInput, resaveInput, CASE_DOCUMENTS } from '../tools/lib/fusion-cases.mjs';
+import { parseArgs as installArgs, templateText, ruleText, install, readEntry } from '../tools/case-rule-install.mjs';
+import { createInput, resaveInput, templatePlan, severityOf, CASE_DOCUMENTS } from '../tools/lib/fusion-cases.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DET = 'thinkst/opencanary-honeypot-activity';
@@ -363,7 +363,13 @@ test('ql-check rules: the searches it sends, and how it compares them with the o
   assert.match(off.text, /1 only offline/);
 });
 
-function fakeCases({ rules: start = [], templates = [] } = {}) {
+// The two sets of case types tenants list, with the statuses each offers, as read on 07/12/2026.
+const OLDER_TYPES = [{ id: 'ty-ir', name: 'incident_response', managedBy: 'CUSTOMER' }, { id: 'ty-sc', name: 'security_case', managedBy: 'CUSTOMER' }, { id: 'ty-th', name: 'threat_hunt', managedBy: 'CUSTOMER' }, { id: 'ty-inf', name: 'informational', managedBy: 'CUSTOMER' }];
+const OLDER_STATUSES = [{ id: 'st-open', name: 'open' }, { id: 'st-active', name: 'active' }, { id: 'st-closed', name: 'closed' }];
+const NEWER_TYPES = [{ id: 'ty-hc', name: 'health_check', managedBy: 'PROVIDER', supportedPrimaryStatusIds: ['st-new', 'st-closed'] }, { id: 'ty-th', name: 'threat_hunt', managedBy: 'PROVIDER', supportedPrimaryStatusIds: ['st-new', 'st-closed'] }, { id: 'ty-other', name: 'other', managedBy: null, supportedPrimaryStatusIds: ['st-new', 'st-closed'] }, { id: 'ty-inv', name: 'investigation', managedBy: null, supportedPrimaryStatusIds: ['st-new', 'st-progress', 'st-closed'] }];
+const NEWER_STATUSES = [{ id: 'st-await', name: 'awaiting_sophos_assignment' }, { id: 'st-progress', name: 'in_progress' }, { id: 'st-new', name: 'new' }, { id: 'st-closed', name: 'closed' }];
+
+function fakeCases({ rules: start = [], templates = [], types = OLDER_TYPES, statuses = OLDER_STATUSES } = {}) {
   const state = { rules: start.map((r) => ({ ...r })), templates: [...templates], calls: [] };
   const client = {
     resolveTenant: async () => 'tenant', getToken: async () => 'token',
@@ -373,13 +379,19 @@ function fakeCases({ rules: start = [], templates = [] } = {}) {
       if (op === 'caseRules') return { totalCount: state.rules.length, rules: state.rules };
       if (op === 'caseRule') return state.rules.find((r) => (v.a.id ? r.id === v.a.id : r.name === v.a.name)) || null;
       if (op === 'caseTemplate') { const t = state.templates.find((x) => x.name === v.a.name); if (!t) throw new Error('record not found'); return t; }
+      if (op === 'caseTypes') return { types };
+      if (op === 'casePrimaryStatuses') return { primaryStatuses: statuses };
+      if (op === 'createCaseTemplate') { const t = { id: 'made-tpl', name: v.i.name, title: v.i.title, caseTypeId: v.i.caseTypeId }; state.templates.push(t); state.createTemplate = v.i; return t; }
       if (op === 'updateCaseRule') { const r = state.rules.find((x) => x.id === v.i.id); Object.assign(r, { updatedAt: 'later' }); state.update = v.i; return r; }
-      if (op === 'createCaseRule') { const t = state.templates.find((x) => x.id === v.i.templateId); const r = { ...v.i, id: 'new-rule', updatedAt: 'now', template: { id: t.id, name: t.name } }; state.rules.push(r); state.create = v.i; return r; }
+      if (op === 'createCaseRule') { const t = state.templates.find((x) => x.id === v.i.templateId); const r = { ...v.i, id: 'new-rule', updatedAt: 'now', template: { id: t.id, name: t.name, caseTypeId: t.caseTypeId } }; state.rules.push(r); state.create = v.i; return r; }
       throw new Error(op);
     },
   };
   return { client, state };
 }
+
+// The rule the import makes from a file, linked by template_name to a template already in the fake tenant.
+const importedRule = (entry, tpl, order) => ({ id: 'imp', name: entry.rule.name, order, state: 'TEST', updatedAt: 'x', title: entry.rule.title, filter: entry.rule.filter, groupBy: entry.rule.group_by, groupCount: 1, skipDetectionPrioritization: true, isGlobal: false, template: { id: tpl.id, name: tpl.name, caseTypeId: tpl.caseTypeId } });
 
 test('case-rule-install: reads the entry, and only writes with --install', async () => {
   assert.deepEqual(installArgs([`rules/${CASE}`, '--install']), { dir: `rules/${CASE}`, envFile: null, tenant: null, method: 'import', install: true });
@@ -391,8 +403,8 @@ test('case-rule-install: reads the entry, and only writes with --install', async
   const tenant = [{ id: 't1', name: 'tenant_rule', order: 1, state: 'ENABLED', updatedAt: 'a' }, { id: 't2', name: 'other', order: 2, state: 'TEST', updatedAt: 'b' }];
   const dry = fakeCases({ rules: tenant });
   const lines = [];
-  assert.deepEqual(await install(dry.client, entry, { log: (m) => lines.push(m) }), { installed: false });
-  assert.deepEqual([...new Set(dry.state.calls)].sort(), ['caseRules', 'caseTemplate'], 'a dry run only reads');
+  assert.deepEqual(await install(dry.client, entry, { log: (m) => lines.push(m) }), { installed: false, model: 'older', caseType: 'security_case' });
+  assert.deepEqual([...new Set(dry.state.calls)].sort(), ['casePrimaryStatuses', 'caseRules', 'caseTemplate', 'caseTypes'], 'a dry run only reads');
   assert.match(lines.join('\n'), /at order 3.*Would import case-rule.yaml/s);
   await assert.rejects(install(fakeCases({ rules: [...tenant, { id: 'x', name: 'opencanary_one_case_per_source_ip', order: 3, state: 'TEST' }] }).client, entry, { write: true }), /already has a case rule named/);
 });
@@ -407,11 +419,13 @@ test('case-rule-install: import, then one save with no change; or the template, 
     assert.ok(init.body instanceof FormData);
     const map = JSON.parse(init.body.get('map'));
     assert.deepEqual(map, { 0: ['variables.input.file'] });
-    imp.state.rules.push({ id: 'imp', name: entry.rule.name, order: 2, state: 'TEST', updatedAt: 'x', title: entry.rule.title, filter: entry.rule.filter, groupBy: entry.rule.group_by, groupCount: 1, skipDetectionPrioritization: true, isGlobal: false, template: { id: 'tpl', name: entry.template.name } });
+    assert.equal(await init.body.get('0').text(), entry.yaml, 'an older tenant gets the whole file, rule and template');
+    imp.state.rules.push(importedRule(entry, { id: 'tpl', name: entry.template.name, caseTypeId: 'ty-sc' }, 2));
     return new Response(JSON.stringify({ data: { importInvestigationResources: [{ __typename: 'InvestigationRule', id: 'imp' }] } }), { status: 200 });
   };
   const a = await install(imp.client, entry, { write: true, wait });
-  assert.deepEqual([a.installed, a.order, a.state, a.template, a.moved], [true, 2, 'TEST', 'opencanary_honeypot_unofficial', []]);
+  assert.deepEqual([a.installed, a.order, a.state, a.template, a.caseType, a.moved], [true, 2, 'TEST', 'opencanary_honeypot_unofficial', 'security_case', []]);
+  assert.ok(!imp.state.calls.includes('createCaseTemplate'));
   assert.equal(imp.state.update.id, 'imp');
   assert.equal(imp.state.update.order, undefined, 'the save names no order, so nothing moves');
   assert.equal(imp.state.update.templateId, 'tpl');
@@ -420,7 +434,7 @@ test('case-rule-install: import, then one save with no change; or the template, 
   cre.client.fetch = async (url, init) => {
     const file = await init.body.get('0').text();
     assert.match(file, /^apiVersion: v0\.0\.1\nkind: template\n/);
-    cre.state.templates.push({ id: 'tpl2', name: entry.template.name });
+    cre.state.templates.push({ id: 'tpl2', name: entry.template.name, caseTypeId: 'ty-sc' });
     return new Response(JSON.stringify({ data: { importInvestigationResources: [{ __typename: 'InvestigationTemplate', id: 'tpl2' }] } }), { status: 200 });
   };
   const b = await install(cre.client, entry, { method: 'create', write: true, wait });
@@ -429,6 +443,79 @@ test('case-rule-install: import, then one save with no change; or the template, 
   assert.equal(cre.state.create.skipDetectionPrioritization, true);
   assert.equal(cre.state.create.state, 'TEST');
   assert.deepEqual(Object.keys(resaveInput({ id: 'x', order: 4, title: 't', filter: 'f', template: { id: 'y' } })).sort(), ['filter', 'id', 'templateId', 'title']);
+});
+
+test('case-rule-install: a tenant with the newer case types gets the template from createCaseTemplate as an investigation case', async () => {
+  const tenant = [{ id: 't1', name: 'tenant_rule', order: 1, state: 'ENABLED', updatedAt: 'a' }];
+  const entry = await readEntry(path.join(ROOT, 'rules', CASE));
+  const wait = { tries: 1, waitMs: 0 };
+  const expectTemplate = (input) => {
+    assert.deepEqual(input, {
+      name: entry.template.name, title: entry.template.title, description: entry.template.description, tags: [],
+      caseTypeId: 'ty-inv', caseSeverity: 8, caseTitle: entry.template.investigation.title, caseTags: entry.template.investigation.tags,
+      caseKeyFindingsPrompts: [], caseAssignee: '', casePrimaryStatusId: 'st-new', caseManagedBy: 'CUSTOMER', usages: ['AUTO_INVESTIGATION'], generateKeyFindings: false,
+    });
+  };
+  // A dry run reads the case types and says what it would do.
+  const dry = fakeCases({ rules: tenant, types: NEWER_TYPES, statuses: NEWER_STATUSES });
+  const lines = [];
+  assert.deepEqual(await install(dry.client, entry, { log: (m) => lines.push(m) }), { installed: false, model: 'newer', caseType: 'investigation' });
+  assert.ok(!dry.state.calls.includes('createCaseTemplate'), 'a dry run only reads');
+  assert.match(lines.join('\n'), /newer set \(health_check, threat_hunt, other, investigation\).*investigation case, severity 8, status new, Managed By Self, no assignee.*Would create the template .* with createCaseTemplate, import the rule .* on its own/s);
+  // Import: the template first, then the rule document alone, which the import links by name, then one save.
+  const imp = fakeCases({ rules: tenant, types: NEWER_TYPES, statuses: NEWER_STATUSES });
+  imp.client.fetch = async (url, init) => {
+    const file = await init.body.get('0').text();
+    assert.match(file, /^apiVersion: v0\.0\.1\nkind: rule\n/);
+    assert.doesNotMatch(file, /kind: template|SECURITY_INVESTIGATION/, 'the import gets no template, which a newer tenant refuses');
+    assert.match(file, new RegExp(`template_name: ${entry.template.name}\\n?$`));
+    assert.deepEqual(imp.state.calls.filter((c) => c === 'createCaseTemplate'), ['createCaseTemplate'], 'the template is in before the rule');
+    imp.state.rules.push(importedRule(entry, imp.state.templates.find((t) => t.name === entry.template.name), 2));
+    return new Response(JSON.stringify({ data: { importInvestigationResources: [{ __typename: 'InvestigationRule', id: 'imp' }] } }), { status: 200 });
+  };
+  const a = await install(imp.client, entry, { write: true, wait });
+  expectTemplate(imp.state.createTemplate);
+  assert.deepEqual([a.installed, a.order, a.state, a.template, a.caseType, a.moved], [true, 2, 'TEST', entry.template.name, 'investigation', []]);
+  assert.equal(imp.state.update.id, 'imp');
+  assert.equal(imp.state.update.templateId, 'made-tpl');
+  // Create: the template, then createCaseRule, and no import at all.
+  const cre = fakeCases({ rules: tenant, types: NEWER_TYPES, statuses: NEWER_STATUSES });
+  cre.client.fetch = async () => { throw new Error('no import on this path'); };
+  const b = await install(cre.client, entry, { method: 'create', write: true, wait });
+  expectTemplate(cre.state.createTemplate);
+  assert.deepEqual(cre.state.create, createInput(entry.rule, 'made-tpl', 2));
+  assert.deepEqual([b.installed, b.order, b.caseType, b.moved], [true, 2, 'investigation', []]);
+  // A rule import that fails leaves the template, and the error says so.
+  const bad = fakeCases({ rules: tenant, types: NEWER_TYPES, statuses: NEWER_STATUSES });
+  bad.client.fetch = async () => new Response(JSON.stringify({ errors: [{ message: 'boom' }] }), { status: 200 });
+  await assert.rejects(install(bad.client, entry, { write: true, wait }), /boom\. The template opencanary_honeypot_unofficial \(made-tpl\) is in the tenant with no rule, so delete it/);
+});
+
+test('case-rule-install: no sensible case type means a clear message and no write', async () => {
+  const entry = await readEntry(path.join(ROOT, 'rules', CASE));
+  const refuse = async (opts, pattern) => {
+    const f = fakeCases(opts);
+    f.client.fetch = async () => { throw new Error('nothing may be imported'); };
+    await assert.rejects(install(f.client, entry, { write: true }), pattern);
+    assert.deepEqual([...new Set(f.state.calls)].sort(), ['casePrimaryStatuses', 'caseRules', 'caseTemplate', 'caseTypes'], 'only reads');
+  };
+  const providerOnly = NEWER_TYPES.filter((t) => t.name !== 'investigation');
+  await refuse({ types: providerOnly, statuses: NEWER_STATUSES }, /case types are health_check, threat_hunt, other\. None is security_case \(older tenants\) or investigation \(newer tenants\), so SECURITY_INVESTIGATION has no case type to take\. Nothing was written/);
+  await refuse({ types: [], statuses: [] }, /case types are none\./);
+  await refuse({ types: NEWER_TYPES.map((t) => (t.name === 'investigation' ? { ...t, managedBy: 'PROVIDER' } : t)), statuses: NEWER_STATUSES }, /investigation case type is managed by Sophos MDR only/);
+  await refuse({ types: NEWER_TYPES, statuses: NEWER_STATUSES.filter((s) => s.name !== 'new') }, /no new status for investigation cases/);
+  // The plan on its own: an older tenant takes the file as it is, whatever statuses it has.
+  const tpl = entry.template;
+  assert.deepEqual(templatePlan(tpl, OLDER_TYPES, []), { model: 'older', caseType: 'security_case', types: OLDER_TYPES.map((t) => t.name) });
+  assert.equal(templatePlan(tpl, [...OLDER_TYPES, ...NEWER_TYPES], NEWER_STATUSES).model, 'older', 'a tenant with both takes the import');
+  assert.throws(() => templatePlan({ ...tpl, investigation: { ...tpl.investigation, type: 'INCIDENT_RESPONSE' } }, NEWER_TYPES, NEWER_STATUSES), /investigation\.type is INCIDENT_RESPONSE, and this tool only places SECURITY_INVESTIGATION/);
+  assert.throws(() => templatePlan({ ...tpl, investigation: { ...tpl.investigation, status: 'CLOSED' } }, NEWER_TYPES, NEWER_STATUSES), /only OPEN maps/);
+  assert.deepEqual(['1', '2', '3', '4', 3].map(severityOf), [4, 6, 8, 10, 8]);
+  for (const p of ['0', '5', '2.5', '', null, undefined, 'high']) assert.throws(() => severityOf(p), /not 1 to 4/, String(p));
+  assert.equal(templatePlan({ ...tpl, investigation: { ...tpl.investigation, priority: '4', assignee: 'someone' } }, NEWER_TYPES, NEWER_STATUSES).input.caseSeverity, 10);
+  assert.equal(templatePlan({ ...tpl, investigation: { ...tpl.investigation, assignee: null } }, NEWER_TYPES, NEWER_STATUSES).input.caseAssignee, '');
+  assert.match(ruleText(entry.yaml), /^apiVersion: v0\.0\.1\nkind: rule\n[\s\S]*template_name: opencanary_honeypot_unofficial\n$/);
+  assert.match(templateText(entry.yaml), /^apiVersion: v0\.0\.1\nkind: template\n/);
 });
 
 test('the rule entries load from disk with their parsed rules, and the snapshot reads', async () => {
