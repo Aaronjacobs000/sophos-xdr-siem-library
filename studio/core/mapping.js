@@ -205,7 +205,7 @@ export function suggestMappings(keys, schemaId) {
   let k = null;
   const available = (f, key = k) => {
     const head = f.split('.')[0];
-    return fields.has(head) && !fields.get(head).derived && !used.has(f) && compatible(key, typeOf(fields, f), f);
+    return fields.has(head) && !fields.get(head).derived && !fields.get(head).engineDrops && !used.has(f) && compatible(key, typeOf(fields, f), f);
   };
   // On CEF lines the Name header is the event's name, which is the message, and the cat extension
   // is its classification, as the library's TippingPoint parser maps them.

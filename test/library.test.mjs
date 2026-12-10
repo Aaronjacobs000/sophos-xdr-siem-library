@@ -59,6 +59,10 @@ test('metadata rules', () => {
   const msgs = bad.map((p) => p.message).join('\n');
   for (const s of ['GitHub handle', 'license must be', 'sample_source', 'format must be', 'evil.exe is not allowed', 'samples.log is missing']) assert.match(msgs, new RegExp(s));
   assert.equal(slug('ESET PROTECT On-Prem'), 'eset-protect-on-prem');
+  // A parser whose !SCHEMA lists two schemas writes a record to each, and its schema may list both.
+  const two = (schema) => validateMeta({ ...good, parsers: [{ name: 'ACME_GW_JSON_STANDALONE', file: 'ACME_GW_JSON_STANDALONE.parser.txt', role: 'standalone', schema }] }).filter((p) => p.level === 'error').map((p) => p.message);
+  assert.deepEqual(two('scwx.thirdpartyalert,scwx.auth'), []);
+  assert.deepEqual(two('scwx.thirdpartyalert, scwx.thirdparty'), ['parser ACME_GW_JSON_STANDALONE: schema scwx.thirdparty is not one custom parsers can use']);
 });
 
 test('aliases: an optional list of other names, checked and searched', async () => {

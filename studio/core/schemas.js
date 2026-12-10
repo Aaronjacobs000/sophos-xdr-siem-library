@@ -8,13 +8,14 @@ export const SCALARS = new Set(['string', 'bool', 'uint32', 'uint64', 'int32', '
 export const INT_TYPES = new Set(['uint32', 'uint64', 'int32', 'int64', 'sint32', 'sint64']);
 
 // The generic schema has no page of its own; the overview lists its common fields. The engine
-// also stores sensorVersion$ as sensor_version and sensorEventId$ as sensor_event_id (checked in
-// a lab tenant).
+// also stores sensorVersion$ as sensor_version and sensorEventId$ as sensor_event_id, and fills
+// event_time_fidelity, MICRO unless the parser sets eventTimeFidelity$ (checked in a lab tenant).
 const GENERIC_FIELDS = [
   { name: 'sensor_type', type: 'string', parser: 'sensorType$' },
   { name: 'sensor_id', type: 'string', parser: 'sensorId$' },
   { name: 'host_id', type: 'string', parser: 'hostId$' },
   { name: 'event_time_usec', type: 'uint64', parser: 'eventTimeUsec$' },
+  { name: 'event_time_fidelity', type: 'TimeFidelity', parser: 'eventTimeFidelity$', engineOnly: true },
   { name: 'sensor_version', type: 'string', parser: 'sensorVersion$', engineOnly: true },
   { name: 'sensor_event_id', type: 'string', parser: 'sensorEventId$', engineOnly: true },
 ];
