@@ -447,6 +447,29 @@ class BridgeTest(unittest.TestCase):
         c.run_once(self.cfg(BRIDGE_LOOKBACK_HOURS="2", BRIDGE_WINDOW_MINUTES="60"))
         self.assertEqual([r["sessionId"] for r in self.sent()], [self.mock.entries[1]["sessionId"]])
 
+    def test_a_failed_batch_leaves_only_its_own_entries_to_send_again(self):
+        # One page of 3 entries goes one entry per batch. HTTP Ingest takes the first batch and
+        # refuses the key on the second, so the run stops. The next run sends the second and third
+        # entries, not the first again, though the window's end didn't move.
+        self.mock.entries = [entry(i, self.ago(10 - i)) for i in range(3)]
+        cfg = self.cfg(BRIDGE_WINDOW_MINUTES="1440")
+        cfg["batch_bytes"] = 1
+        self.mock.ingest_codes = [200, 401]
+        with self.assertRaises(c.IngestRefused):
+            c.run_once(cfg)
+        self.assertEqual([r["sessionId"] for r in self.sent()], [self.mock.entries[0]["sessionId"]])
+        self.assertNotIn("until", self.saved()["activity"])
+        self.mock.ingested.clear()
+        self.assertEqual(c.run_once(cfg), 2)
+        self.assertEqual([r["sessionId"] for r in self.sent()], [e["sessionId"] for e in self.mock.entries[1:]])
+
+    def test_the_run_log_names_the_window_it_read(self):
+        self.mock.entries = [entry(0, self.ago(10))]
+        c.run_once(self.cfg(BRIDGE_LOOKBACK_HOURS="2", BRIDGE_WINDOW_MINUTES="60"))
+        reqs = [r["query"] for r in self.mock.requests]
+        start, end = c._wd_time(c._parse_time(reqs[0]["from"]) + 1), reqs[-1]["to"]
+        self.assertIn(f"1 sent from the window {start} to {end}\n", self.logbuf.getvalue())
+
     def dead_letters(self):
         path = self.cfg()["dead_letter_file"]
         if not os.path.exists(path):

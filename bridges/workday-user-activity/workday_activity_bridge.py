@@ -450,26 +450,32 @@ class Sink:
         if not dry_run and not (cfg["ingest_url"] and cfg["ingest_key"]):
             raise BridgeError("NGSIEM_INGEST_URL and NGSIEM_INGEST_KEY are required unless --dry-run is set")
 
-    def send(self, records: list[dict], window: tuple[int, int]) -> int:
+    def send(self, records: list[dict], window: tuple[int, int], done=None) -> int:
         """Sends the records from one window and returns how many HTTP Ingest took (or dry-run
-        printed). The ones it refused are in the dead-letter file when this returns."""
+        printed). The ones it refused are in the dead-letter file when this returns. done, when
+        given, is called with the positions in records of each batch HTTP Ingest took, as soon as
+        it took it, and of the records set aside, once they are in the dead-letter file, so a
+        later batch that fails doesn't send them again."""
         before, self._refused = self.sent, []
         batch, size = [], 0
-        for rec in records:
+        for i, rec in enumerate(records):
             line = json.dumps(rec, separators=(",", ":"), ensure_ascii=False)
             n = len(line.encode("utf-8")) + 1
             if batch and size + n > self.cfg["batch_bytes"]:
-                self._post(batch)
+                self._post(batch, done)
                 batch, size = [], 0
-            batch.append(line)
+            batch.append((i, line))
             size += n
         if batch:
-            self._post(batch)
+            self._post(batch, done)
         if self._refused:
             self._dead_letter(window)
+            if done:
+                done([i for _, _, items in self._refused for i, _ in items])
         return self.sent - before
 
-    def _post(self, lines: list[str]) -> None:
+    def _post(self, items: list[tuple[int, str]], done=None) -> None:
+        lines = [line for _, line in items]
         body = ("\n".join(lines) + "\n").encode("utf-8")
         if self.dry_run:
             self.out.write(body.decode("utf-8"))
@@ -482,16 +488,16 @@ class Sink:
             try:
                 _request("POST", self.cfg["ingest_url"], headers, body, self.cfg["timeout"], "HTTP Ingest POST")
             except HttpStatus as e:
-                if e.code == 413 and len(lines) > 1:
+                if e.code == 413 and len(items) > 1:
                     LOG.info("HTTP Ingest refused a batch of %d entries as too large (HTTP 413); sending it in halves",
-                             len(lines))
-                    half = len(lines) // 2
-                    self._post(lines[:half])
-                    self._post(lines[half:])
+                             len(items))
+                    half = len(items) // 2
+                    self._post(items[:half], done)
+                    self._post(items[half:], done)
                     return
                 if e.code in (400, 413):
                     # Sending the same lines again would be refused again, so they are set aside.
-                    self._refused.append((e.code, _ingest_message(e.body), lines))
+                    self._refused.append((e.code, _ingest_message(e.body), items))
                     return
                 if e.code in (401, 403):
                     raise IngestRefused(f"HTTP Ingest at {_host(self.cfg['ingest_url'])} refused the key (HTTP {e.code}); "
@@ -500,6 +506,8 @@ class Sink:
                 raise
         self.sent += len(lines)
         self.batches += 1
+        if done:
+            done([i for i, _ in items])
 
     def _dead_letter(self, window: tuple[int, int]) -> None:
         """Appends each refused record to the dead-letter file as one JSON line, with the window it
@@ -509,12 +517,12 @@ class Sink:
         at, path, count = _wd_time(time.time()), self.cfg["dead_letter_file"], 0
         # The file holds user activity, so only the bridge's account can read it, like the state file.
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as fh:
-            for code, message, lines in self._refused:
-                for line in lines:
+            for code, message, items in self._refused:
+                for _, line in items:
                     fh.write(json.dumps({"set_aside_at": at, "window_start": start, "window_end": end, "status": code,
                                          "message": message, "record": json.loads(line)},
                                         separators=(",", ":"), ensure_ascii=False) + "\n")
-                count += len(lines)
+                count += len(items)
         codes = " and ".join(str(code) for code in sorted({code for code, _, _ in self._refused}))
         LOG.error("HTTP Ingest refused %d %s from the window %s to %s (HTTP %s); set aside in %s",
                   count, "entry" if count == 1 else "entries", start, end, codes, path)
@@ -609,13 +617,17 @@ def read_window(cfg: dict, seen: dict, sink: Sink, save, client: Workday, start:
                 t = _parse_time(e.get("requestTime"))
                 fresh[k] = (t if t is not None else now, e)
         if fresh:
-            batch = sorted(fresh.values(), key=lambda te: te[0])
+            batch = sorted(fresh.items(), key=lambda kv: kv[1][0])
+
+            def done(positions: list[int]) -> None:
+                # Entries are marked as seen batch by batch, once HTTP Ingest took them or they
+                # were set aside, so a later batch that fails sends only what wasn't taken.
+                seen.update({batch[i][0]: batch[i][1][0] for i in positions})
+                save()
+
             sent += sink.send([{RECORD_KEY: RECORD, TENANT_KEY: cfg["tenant"],
-                                **{f: v for f, v in e.items() if f not in (RECORD_KEY, TENANT_KEY)}} for _, e in batch],
-                              (start, end))
-            # Only now that HTTP Ingest took them, or they were set aside, are they marked as seen.
-            seen.update({k: t for k, (t, _) in fresh.items()})
-            save()
+                                **{f: v for f, v in e.items() if f not in (RECORD_KEY, TENANT_KEY)}}
+                               for _, (_, e) in batch], (start, end), done)
         offset += len(rows)
         # A page can hold fewer entries than the limit, so the end is an empty page or reaching total.
         if not rows or (total is not None and offset >= min(total, cap)):
@@ -651,7 +663,7 @@ def collect(cfg: dict, state: dict, sink: Sink, save, client: Workday, now: floa
             cur["seen"] = seen = dict(sorted(seen.items(), key=lambda kv: kv[1])[-SEEN_LIMIT:])
         cur["until"] = b
         save()
-    LOG.info("%d sent", sent)
+    LOG.info("%d sent from the window %s to %s", sent, _wd_time(start), _wd_time(end))
     return sent
 
 
