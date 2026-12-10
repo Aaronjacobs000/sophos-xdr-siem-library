@@ -85,5 +85,6 @@ Logtype 5001 is logged for every TCP SYN the honeypot sees, up to `portscan.synr
 
 - The samples are built from OpenCanary's source. No line was captured from a running OpenCanary.
 - The https module logs with the http logtypes, so only the destination port tells the two apart.
+- MSSQL logins with Windows authentication (9002) carry no user name. OpenCanary 0.9.10 logs them with an empty `USERNAME` and `PASSWORD`, and the code meant to read the user from the NTLM message calls a `logAuth` method the module doesn't have. Only SQL authentication (9001) gives the account tried.
 - A UDP service that listens on every address logs 0.0.0.0 as its own, which the parser leaves out of `destination_address`.
 - A user-defined module's `logdata` is copied only where it uses a key that one of OpenCanary's own modules uses, such as `USERNAME`. Fork the child parser to map your own keys.
