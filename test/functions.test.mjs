@@ -401,13 +401,19 @@ test('IF, AND and OR fail on a list of two or more', () => {
   assert.deepEqual(['a', 'b', 'c', 'e', 'f'].map((k) => v.get(k)), ['y', 'n', 'n', 'y', 'y']);
 });
 
-test('AND and OR evaluate both sides', () => {
-  assert.throws(() => run('x = FALSE AND INT("abc", 10) == 1'), /INT could not read/);
-  assert.throws(() => run('x = TRUE OR INT("abc", 10) == 1'), /INT could not read/);
+test('AND and OR stop once the left side decides', () => {
+  // What the engine returned in a lab tenant on 2026-12-11 (round 12 probes Q2 to Q6). In October
+  // 2026 it still ran both sides.
+  assert.equal(get('x = FALSE AND INT("abc", 10) == 1', 'x'), false);
+  assert.equal(get('x = TRUE OR INT("abc", 10) == 1', 'x'), true);
+  assert.equal(get('x = TRUE OR zz', 'x'), true);
+  assert.throws(() => run('x = TRUE AND INT("abc", 10) == 1'), /unable to AND: INT could not read/);
+  assert.throws(() => run('x = FALSE OR zz'), /unable to OR: variable does not exist: zz/);
+  assert.throws(() => run('x = zz AND TRUE'), /unable to AND: variable does not exist: zz/);
   // IF still runs only the branch it takes.
   assert.equal(get('x = IF FALSE THEN INT("abc", 10) ELSE 1', 'x'), 1);
-  const v = run('a = FALSE AND TRUE\nb = TRUE OR FALSE');
-  assert.deepEqual([v.get('a'), v.get('b')], [false, true]);
+  const v = run('a = FALSE AND TRUE\nb = TRUE OR FALSE\nc = TRUE AND "x"\nd = FALSE OR ""');
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((k) => v.get(k)), [false, true, true, false]);
 });
 
 test('NULL equals "" and nothing else', () => {
@@ -2099,4 +2105,27 @@ test('a DATETIME value compares with text that reads as a number, TRUE and FALSE
   // TRUE is 1 and FALSE is 0: t is one microsecond after the epoch here.
   const T1 = 't = DATETIME("1970-01-01T00:00:00.000001Z", "2006-01-02T15:04:05.999999Z07:00")\n';
   assert.deepEqual(['t > TRUE', 't >= TRUE', 't > FALSE'].map((e) => get(`${T1}x = ${e}`, 'x')), [false, true, true]);
+});
+
+test('a DATETIME value compares with a list of none or one item as that item, and fails on longer lists, objects and records', () => {
+  // What the engine returned in a lab tenant on 2026-12-11, one comparison per event (round 12
+  // probes B, C, E and F). t0 is the epoch, t1 one microsecond after it, and t 2026-10-13.
+  const T = 't = DATETIME("2026-10-13T00:00:00Z", "2006-01-02T15:04:05Z07:00")\n';
+  const T0 = 't = DATETIME("1970-01-01T00:00:00Z", "2006-01-02T15:04:05Z07:00")\n';
+  const T1 = 't = DATETIME("1970-01-01T00:00:00.000001Z", "2006-01-02T15:04:05.999999Z07:00")\n';
+  for (const [pre, expr, want] of [
+    [T, 't > [1]', true], [T, 't < [1]', false], [T, '[1] > t', false], [T, '[1] < t', true], [T, 't >= []', true],
+    [T1, 't > [1]', false], [T1, 't >= [1]', true], [T1, 't > [0]', true], [T1, 't < [2]', true], [T1, 't > []', true], [T1, 't < []', false],
+    [T0, 't > []', false], [T0, 't >= []', true], [T0, 't == []', true], [T0, 't < [0 - 1]', false],
+    [`${T}x = [1]\n`, 't > x', true], [T, 't > [t]', false], [T1, 't > [TRUE]', false], [T1, 't >= [[1]]', true],
+    [T1, 't >= SPLIT("1", ",")', true], [T1, 't == SPLIT("1", ",")', true],
+    [T, 't == [1]', false], [T, 't != [1]', true], [T1, 't == [1]', true], [T, 't == []', false], [T1, 't == [TRUE]', true],
+    // == and != read TRUE, FALSE and text that reads as a number the way < and > do.
+    [T1, 't == "1"', true], [T1, 't == TRUE', true], [T1, 't != "1"', false], [T0, 't == FALSE', true], [T1, '"1" == t', true],
+  ]) assert.equal(get(`${pre}x = ${expr}`, 'x'), want, `${pre}${expr}`);
+  for (const [pre, expr] of [
+    [T, 't > SPLIT("1,2", ",")'], [T, 't > JSON("{\\"a\\":1}")'], [T, 't > JSON("[1]")'], [`${T}r.x$ = "1"\n`, 't > r'],
+    [T, 't > SPLIT_NAME_VALUES("a=1", ";", "=", `"`)'], [`${T}r.x$ = "1"\n`, 't != r'], [`${T}r.x$ = "1"\n`, 'r < t'],
+    [T, 't > ["abc"]'], [T, 't > [1, 2]'], [T, 't > [NULL]'], [T, 't == ["abc"]'], [T, 't == [NULL]'], [T1, 't == SPLIT("1x", ",")'], [T, 't == "abc"'],
+  ]) assert.throws(() => run(`${pre}x = ${expr}`), /unable to compare: cannot convert time to string/, expr);
 });

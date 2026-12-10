@@ -10,11 +10,13 @@ import { upperSlug } from '../../core/generate.js';
 const COMMON = ['sensorType$', 'hostId$', 'eventTimeUsec$', 'sensorEventId$', 'sensorId$', 'sensorVersion$'];
 const ORIGIN_KIND = { alias: 'grey', shape: 'grey', enum: 'blue', you: 'amber' };
 
-function fieldOptions(schemaId) {
+// The fields the Map step offers for a schema. It leaves out the ones the engine fills itself, and
+// the ones it drops, such as Registry's ruleContext$.
+export function fieldOptions(schemaId) {
   const s = schemaInfo(schemaId);
   const all = [];
   for (const f of s.fields) {
-    if (f.parser === 'originalData$' || f.parser === 'tenantId$' || f.parser === 'resourceId$' || f.parser === 'ingestTimeUsec$') continue;
+    if (f.parser === 'originalData$' || f.parser === 'tenantId$' || f.parser === 'resourceId$' || f.parser === 'ingestTimeUsec$' || f.engineDrops) continue;
     const kind = typeKind(f.type);
     if (kind === 'message' && f.type !== 'KeyValuePairsIndexed' && !f.repeated) {
       for (const sub of messageType(f.type)) {

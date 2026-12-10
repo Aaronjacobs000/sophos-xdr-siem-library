@@ -16,7 +16,7 @@ import { query, isMultiPath } from './jsonpath.js';
 import { rootSplit } from './formats.js';
 import { goParse } from './gotime.js';
 import { normalize } from './normalize.js';
-import { GENERIC, schemaInfo } from './schemas.js';
+import { GENERIC, schemaInfo, fieldsByParser } from './schemas.js';
 
 export const ENGINE_NOTE = 'Emulator result, not run in Sophos NG-SIEM.';
 
@@ -31,12 +31,13 @@ class Ctx {
   note(level, code, message) {
     this.sink.push({ level, code, message, parser: this.parser, line: this.line });
   }
-  // Reading a variable that was never assigned fails the event in the engine (checked in a
-  // lab tenant). A variable assigned NULL is fine.
+  // Reading a variable that was never assigned fails the event when the read runs: "variable
+  // does not exist: x". A read in an IF branch that isn't taken, or on the side of AND or OR that
+  // isn't evaluated, doesn't (checked in a lab tenant, 2026-12-11). A variable assigned NULL is fine.
   get(name) {
     if (this.vars.has(name)) return this.vars.get(name);
     if (this.lenient) return null;
-    throw new RuntimeError(`variable ${name} is not set`, 'unset-var');
+    throw new RuntimeError(`variable does not exist: ${name}`, 'unset-var');
   }
   set(target, value) {
     const parts = target.split('.');
@@ -108,13 +109,13 @@ function index(base, idx) {
 // <, >, <= and >= compare as floats when both sides are numbers, TRUE or FALSE, or text that
 // reads as a number, so "10" > "9". Anything else compares as text: " 10" > 9 is false and
 // "abc" > 5 is true. NULL reads as "", so NULL < 1 is true and NULL >= 0 is false. A DATETIME
-// value compares as its microseconds with another one, a number, TRUE or FALSE, or text that reads
-// as a number, on either side: t > 5, t > "5" and t > TRUE are true. With NULL or other text, the
-// engine fails the event: "unable to compare: cannot convert time to string" (checked in a lab
-// tenant).
+// value compares as its microseconds with another one, a number, TRUE or FALSE, text that reads
+// as a number, or a list of none or one of those, on either side: t > 5, t > "5", t > TRUE and
+// t > [5] are true. With anything else the engine fails the event: "unable to compare: cannot
+// convert time to string" (checked in a lab tenant).
 function compare(op, a, b) {
   const ta = a instanceof TimeValue, tb = b instanceof TimeValue;
-  if ((ta || tb) && [a, b].every((v) => v instanceof TimeValue || v === null || v === undefined || ['number', 'boolean', 'string'].includes(typeof v))) {
+  if ((ta || tb) && !(a instanceof MatchValue) && !(b instanceof MatchValue)) {
     return cmp(op, timeOperand(a), timeOperand(b));
   }
   if (a === null || a === undefined) a = '';
@@ -125,26 +126,29 @@ function compare(op, a, b) {
 }
 const cmp = (op, a, b) => (op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : a >= b);
 
-// One side of a comparison with a DATETIME value, as a number of microseconds.
+// One side of a comparison with a DATETIME value, as a number of microseconds. A list written in
+// the parser or made by SPLIT() counts as 0 when it is empty and as its item when it has one, so
+// [[1]] is 1. A list of two or more, NULL, other text, a record, an object or a JSON value fails
+// the event (checked in a lab tenant, 2026-12-11).
 function timeOperand(v) {
   if (v instanceof TimeValue) return v.usec;
   if (typeof v === 'number') return v;
   if (typeof v === 'boolean') return Number(v);
-  const n = parseGoFloat(v);
+  if (isList(v) && v.length <= 1) return v.length ? timeOperand(v[0]) : 0;
+  const n = typeof v === 'string' ? parseGoFloat(v) : null;
   if (n !== null) return n;
-  throw new RuntimeError(`unable to compare: cannot convert time to string. A DATETIME value compares with another DATETIME, a number, TRUE, FALSE or text that reads as a number, not ${v === null || v === undefined ? 'NULL' : JSON.stringify(v)}`, 'time-compare');
+  const what = v === null || v === undefined ? 'NULL' : typeof v === 'string' ? JSON.stringify(v) : isList(v) ? `a list of ${v.length}` : typeName(v);
+  throw new RuntimeError(`unable to compare: cannot convert time to string. A DATETIME value compares with another DATETIME, a number, TRUE, FALSE, text that reads as a number or a list of one of those, not ${what}`, 'time-compare');
 }
 
-// == and != compare a DATETIME value with another one or with a number of microseconds. With
-// anything else, NULL included, the engine fails the event (checked in a lab tenant).
+// == and != compare a DATETIME value with another one, or with anything else < and > take, the
+// same way: t == TRUE, t == "5" and t == [5] read the other side as a number. NULL, other text, a
+// record or an object fails the event (checked in a lab tenant, 2026-12-11).
 function equal(a, b) {
   noRegex(a); noRegex(b);
   const ta = a instanceof TimeValue, tb = b instanceof TimeValue;
   if (!ta && !tb) return looseEqual(a, b);
-  if (ta && tb) return a.usec === b.usec;
-  const other = ta ? b : a;
-  if (typeof other === 'number') return (ta ? a : b).usec === other;
-  throw new RuntimeError(`cannot convert time to string: a DATETIME value can be compared with another DATETIME or a number, not ${typeName(other)}`, 'time-compare');
+  return timeOperand(a) === timeOperand(b);
 }
 
 function memberLabel(e) {
@@ -240,18 +244,23 @@ export function evaluate(ctx, e) {
     case 'if': return toBool(evaluate(ctx, e.c)) ? evaluate(ctx, e.a) : evaluate(ctx, e.b);
     case 'not': return !toBool(evaluate(ctx, e.e));
     case 'member': {
-      // Reading x.field$ before it was assigned fails the event, like any unset variable. That
+      // Reading x.field$ when x was never assigned fails the event, like any unset variable. That
       // includes the docs' append pattern eventMetadata$.record$ = eventMetadata$.record$ + [r]
-      // when nothing set the list first (checked in a lab tenant).
+      // when nothing set the list first. Reading a field a record or object doesn't have, as r.y$
+      // after only r.x$ = "1", makes Run Test answer "Internal system error" for the whole test,
+      // so the emulator fails the event and says so (checked in a lab tenant, 2026-12-11).
       const label = memberLabel(e);
       if (e.e.t === 'var' && !ctx.vars.has(e.e.name)) {
         if (ctx.lenient) return null;
-        throw new RuntimeError(`variable ${label} is not set`, 'unset-var');
+        throw new RuntimeError(`variable does not exist: ${label}`, 'unset-var');
       }
       const base = evaluate(ctx, e.e);
       if (base instanceof RecordValue && base.fields.has(e.name)) return base.fields.get(e.name);
       if (ctx.lenient) return null;
-      throw new RuntimeError(`variable ${label} is not set`, 'unset-var');
+      if (base instanceof RecordValue || base instanceof ObjValue) {
+        throw new RuntimeError(`${label} was never set`, 'unset-field');
+      }
+      throw new RuntimeError(`variable does not exist: ${label}`, 'unset-var');
     }
     case 'index': return index(evaluate(ctx, e.e), evaluate(ctx, e.i));
     case 'call': {
@@ -267,12 +276,22 @@ export function evaluate(ctx, e) {
       return fn(ctx, e.args.map((a) => evaluate(ctx, a)));
     }
     case 'bin': {
-      // AND and OR evaluate both sides, so an error on the right fails the event even when the
-      // left side decides the result (checked in a lab tenant).
+      // AND and OR stop once the left side decides: FALSE AND x and TRUE OR x don't evaluate x, so
+      // an error there, or an unset variable, doesn't fail the event. An error in a side that runs
+      // does, with "unable to AND: " or "unable to OR: " before it (checked in a lab tenant,
+      // 2026-12-11; in October 2026 both sides ran).
       if (e.op === 'AND' || e.op === 'OR') {
-        const l = toBool(evaluate(ctx, e.l));
-        const r = toBool(evaluate(ctx, e.r));
-        return e.op === 'AND' ? l && r : l || r;
+        const side = (x) => {
+          try {
+            return toBool(evaluate(ctx, x));
+          } catch (err) {
+            if (err instanceof RuntimeError && !err.where) err.message = `unable to ${e.op}: ${err.message}`;
+            throw err;
+          }
+        };
+        const l = side(e.l);
+        if (e.op === 'AND' ? !l : l) return l;
+        return side(e.r);
       }
       const a = evaluate(ctx, e.l);
       const b = evaluate(ctx, e.r);
@@ -408,70 +427,6 @@ function firstSyntaxError(compiled) {
   return null;
 }
 
-// Run Test rejects a parser that reads a variable before a statement sets it, wherever the read
-// is: in an IF branch that isn't taken, in a function's argument, or a field of a record that was
-// never set, as r.y$ after only r.x$ = "1". It returns no record for any line, only "variable
-// hostId$ is not set", and a later statement that sets the variable doesn't help (checked in a lab
-// tenant). A child also has the variables its parent sets, and !IMPORT those of the parser it
-// imports. A child of a global parser isn't checked here, since the emulator can't see what that
-// parent sets. Returns {parser, line, message} or null.
-const ROOT_NAMES = ['originalData$', 'message', 'sensorType$', 'sensorId$', 'eventTimeUsec$', 'eventTimeFidelity$'];
-
-function firstUnsetRead(compiled, byName) {
-  for (const p of compiled) {
-    if (p.flags.has('IMPORTONLY') || p.flags.has('DISABLED')) continue;
-    if (p.parent && !byName.has(p.parent)) continue;
-    const scope = { known: new Set(ROOT_NAMES), whole: new Set(ROOT_NAMES), hit: null };
-    if (p.parent) scanReads(byName.get(p.parent), { ...scope, hit: undefined }, byName, 0);
-    scanReads(p, scope, byName, 0);
-    if (scope.hit) return scope.hit;
-  }
-  return null;
-}
-
-// Walks a parser's statements in order: checks each read against the names set so far, then adds
-// the name the statement sets. scope.hit keeps the first read of an unset name; undefined means
-// only collect the names. A value set whole, as r = ... or r.a$ = ..., may be a record whose fields
-// the check can't see, so reads of its fields are left to the run.
-function scanReads(p, scope, byName, depth) {
-  const { known, whole } = scope;
-  const miss = (st, label) => { if (scope.hit === null) scope.hit = { parser: p.name, line: st.line, message: `variable ${label} is not set` }; };
-  const reads = (st, expr) => {
-    const bases = new Set();
-    walk(expr, (n) => {
-      if (n.t !== 'member') return;
-      let b = n;
-      while (b.t === 'member') b = b.e;
-      if (b.t !== 'var') return;
-      bases.add(b);
-      const label = memberLabel(n);
-      const parts = label.split('.');
-      const setWhole = parts.slice(0, -1).some((_, i) => whole.has(parts.slice(0, i + 1).join('.')));
-      if (!known.has(b.name) || (!setWhole && !known.has(label))) miss(st, label);
-    });
-    walk(expr, (n) => { if (n.t === 'var' && !bases.has(n) && !known.has(n.name)) miss(st, n.name); });
-  };
-  const sets = (target) => {
-    const parts = target.split('.');
-    whole.add(target);
-    for (let i = 1; i <= parts.length; i++) known.add(parts.slice(0, i).join('.'));
-  };
-  for (const st of p.script.statements) {
-    if (st.kind === 'import') {
-      const imported = byName.get(st.target);
-      if (imported && depth < 10) scanReads(imported, scope, byName, depth + 1);
-      continue;
-    }
-    if (st.kind === 'capture') {
-      if (st.sourceExpr) reads(st, st.sourceExpr);
-      else if (!known.has(st.source)) miss(st, st.source);
-    } else {
-      reads(st, st.expr);
-    }
-    sets(st.target);
-  }
-}
-
 // parsers: [{name, text, parent?, role?}]; samples: [string]; opts: {now}
 export function runParsers(parsers, samples, opts = {}) {
   const now = opts.now || new Date().toISOString();
@@ -492,18 +447,6 @@ export function runParsers(parsers, samples, opts = {}) {
     }));
   }
   const byName = new Map(compiled.map((p) => [p.name, p]));
-  const unset = firstUnsetRead(compiled, byName);
-  if (unset) {
-    const where = `${unset.parser} line ${unset.line}`;
-    return samples.map((sample, n) => ({
-      line: n + 1, sample, extractor_path: null, schema: GENERIC, normalized: null, notes: [],
-      error: `${where}: ${unset.message}`,
-      errorAt: { parser: unset.parser, line: unset.line },
-      result: 'Run Test rejects a parser that reads a variable before a statement sets it, even in an IF branch that isn\'t taken, so no line gets a record.',
-      rejected: true,
-      rejectedFor: 'unset-var',
-    }));
-  }
   const active = compiled.filter((p) => !p.flags.has('IMPORTONLY') && !p.flags.has('DISABLED'));
   const childrenOf = new Map();
   const top = [];
@@ -518,7 +461,7 @@ export function runParsers(parsers, samples, opts = {}) {
   const carriers = new Set();
   for (const p of active) for (const v of confirmVars(p)) carriers.add(v);
 
-  return samples.map((sample, n) => {
+  const results = samples.map((sample, n) => {
     const notes = [];
     const root = new Ctx(rootVars(sample, now), { now }, notes);
     const result = { line: n + 1, sample, extractor_path: null, schema: GENERIC, normalized: null, notes };
@@ -548,7 +491,9 @@ export function runParsers(parsers, samples, opts = {}) {
       const kids = childrenOf.get(current.name) || [];
       if (kids.length) {
         const hits = kids.filter((k) => confirms(k, new Ctx(ctx.vars, { now }, notes)));
-        if (hits.length > 1) notes.push({ level: 'warning', code: 'child-overlap', message: `children ${hits.map((k) => k.name).join(', ')} all match; the emulator used ${hits[0].name}` });
+        // The engine picks one at random the first time, then tries first whichever child took the
+        // last line (seen in a lab tenant, 2026-11-11).
+        if (hits.length > 1) notes.push({ level: 'warning', code: 'child-overlap', message: `children ${hits.map((k) => k.name).join(', ')} all match; the emulator used ${hits[0].name}. The engine picks one at random the first time, then whichever took the last line.` });
         if (hits.length) {
           const child = hits[0];
           const cctx = new Ctx(ctx.vars, { now }, notes);
@@ -589,7 +534,11 @@ export function runParsers(parsers, samples, opts = {}) {
         parser: current.name,
       };
       const vars = timedVars(ctx.vars, nowUsec, notes, current.name);
-      const records = real.map((sid) => ({ schema: sid, ...normalize(vars, sid, opts2) }));
+      // A field of another listed schema is dropped from this record without a warning.
+      const records = real.map((sid) => {
+        const others = real.filter((x) => x !== sid).flatMap((x) => [...fieldsByParser(x).keys()]);
+        return { schema: sid, ...normalize(vars, sid, others.length ? { ...opts2, carriers: new Set([...carriers, ...others]) } : opts2) };
+      });
       records.forEach((r, i) => withEventTime(r.record, nowUsec, now, i ? [] : notes, current.name, kept));
       result.normalized = records[0].record;
       if (records.length > 1) result.also = records.slice(1).map((r) => ({ schema: r.schema, normalized: r.record }));
@@ -605,6 +554,7 @@ export function runParsers(parsers, samples, opts = {}) {
         const where = e.where || { parser: current.name, line: null };
         result.error = `${where.parser || current.name}${where.line ? ` line ${where.line}` : ''}: ${e.message}`;
         result.errorAt = where;
+        result.errorCode = e.code;
         result.result = 'The parser stopped with an error. The line stays in the generic schema only.';
       } else {
         throw e;
@@ -615,6 +565,21 @@ export function runParsers(parsers, samples, opts = {}) {
     }
     return result;
   });
+  // A read of a field a record or object doesn't have makes Run Test answer only "Internal system
+  // error", with no record for any line, the lines that never ran it included (checked in a lab
+  // tenant, 2026-12-11).
+  const crash = results.find((r) => r.errorCode === 'unset-field');
+  if (crash) {
+    return results.map((r) => ({
+      line: r.line, sample: r.sample, extractor_path: null, schema: GENERIC, normalized: null, notes: [],
+      error: `Internal system error: ${crash.error}`,
+      errorAt: crash.errorAt,
+      result: 'Run Test answers "Internal system error" for the whole test when a line reads a field a record or object doesn\'t have, so no line gets a record.',
+      rejected: true,
+      rejectedFor: 'internal-error',
+    }));
+  }
+  return results;
 }
 
 // The comparable part of a result, as stored in a library entry's expected.json.

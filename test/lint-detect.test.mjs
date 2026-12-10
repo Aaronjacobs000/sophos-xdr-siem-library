@@ -919,3 +919,12 @@ test('lint: a number outside the range the schema page gives is a warning', () =
   const http = lintParsers([{ name: 'ACME_WEB', text: `${head}!SCHEMA=scwx.http\nblocked$ = 4\n` }], { samples: NDR_LINES.slice(0, 1) }).problems.filter((p) => p.code === 'range');
   assert.equal(http.length, 1);
 });
+
+test('the Map step never offers a field the engine drops, such as Registry\'s ruleContext$', async () => {
+  const { fieldOptions } = await import('../studio/app/views/map.js');
+  const values = (id) => fieldOptions(id).flatMap((o) => (o.options ? o.options.map((x) => x.value) : [o.value]));
+  assert.ok(!values('scwx.registry').some((v) => v.startsWith('ruleContext$')));
+  assert.ok(values('scwx.registry').includes('path$'));
+  const keys = [{ key: 'rule_context', path: '$.rule_context', values: ['x'], shape: 'text' }, { key: 'context', path: '$.context', values: ['x'], shape: 'text' }];
+  assert.ok(!suggestMappings(keys, 'scwx.registry').some((m) => m.field.startsWith('ruleContext$')));
+});

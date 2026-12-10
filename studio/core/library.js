@@ -181,7 +181,9 @@ export function validateMeta(meta, fileNames = null, opts = {}) {
     if (fileNames && !fileNames.includes(`${p.name}.parser.txt`)) err('meta', `parser ${p.name}: ${p.name}.parser.txt is missing`);
     if (!ROLES.includes(p.role)) err('meta', `parser ${p.name}: role must be ${ROLES.join(', ')}`);
     if (p.role === 'child' && !p.parent) err('meta', `parser ${p.name}: a child needs "parent"`);
-    if (p.schema !== undefined && !SCHEMA_IDS.includes(p.schema)) err('meta', `parser ${p.name}: schema ${p.schema} is not one custom parsers can use`);
+    // A parser whose !SCHEMA lists several schemas writes one record to each, so its schema here
+    // may list them too, separated by commas.
+    if (p.schema !== undefined) for (const s of String(p.schema).split(',').map((x) => x.trim())) if (!SCHEMA_IDS.includes(s)) err('meta', `parser ${p.name}: schema ${s} is not one custom parsers can use`);
   }
   for (const p of meta.parsers) if (p && p.parent && !names.has(p.parent)) warn('meta', `parser ${p.name}: parent ${p.parent} is not in this entry, so it is treated as a global parser`);
   if (fileNames) {

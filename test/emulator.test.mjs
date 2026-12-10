@@ -60,8 +60,9 @@ test('routes each line through the parent to the matching child', () => {
   assert.equal(r[1].extractor_path, 'ACME_GW_JSON_PARENT > ACME_GW_JSON_CHILD_NETFLOW');
   assert.equal(r[2].extractor_path, 'ACME_GW_JSON_PARENT');
   assert.equal(r[2].schema, 'scwx.generic');
-  // The generic event keeps the common fields the parent set.
-  assert.deepEqual(r[2].normalized, { sensor_type: 'Acme Gateway', sensor_id: 'gw01', event_time_usec: Date.UTC(2026, 9, 7, 22, 0, 3) * 1000 });
+  // The generic event keeps the common fields the parent set, and the engine fills
+  // event_time_fidelity (checked in a lab tenant).
+  assert.deepEqual(r[2].normalized, { sensor_type: 'Acme Gateway', sensor_id: 'gw01', event_time_usec: Date.UTC(2026, 9, 7, 22, 0, 3) * 1000, event_time_fidelity: 'MICRO' });
   assert.equal(r[3].extractor_path, null);
   assert.equal(r[3].normalized, null);
 });
@@ -154,7 +155,7 @@ ss_sso_success sscim success_on_behalf_of_token_exchange universal_logout_failed
 test('the docs\' append pattern fails until the list exists', () => {
   const t = '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=x\n!SCHEMA=scwx.nids\nr.key$ = "k"\nr.value$ = "v"\neventMetadata$.record$ = eventMetadata$.record$ + [r]';
   const [bad] = runParsers([{ name: 'A_B', text: t }], ['x']);
-  assert.match(bad.error, /variable eventMetadata\$\.record\$ is not set/);
+  assert.match(bad.error, /variable does not exist: eventMetadata\$\.record\$/);
   const [good] = runParsers([{ name: 'A_B', text: t.replace('eventMetadata$.record$ = eventMetadata$.record$ + [r]', 'eventMetadata$.record$ = [r]\neventMetadata$.record$ = eventMetadata$.record$ + [r]') }], ['x']);
   assert.equal(good.normalized.event_metadata.record.length, 2);
 });
@@ -167,7 +168,7 @@ test('captures keep every match, and an unset variable fails the event', () => {
   const [cmp] = runParsers([{ name: 'A_B', text: t + '\nauthSystem$ = IF miss != NULL THEN "a" ELSE "b"' }], ['x n=1']);
   assert.match(cmp.error, /cannot convert regex to string/);
   const [unset] = runParsers([{ name: 'A_B', text: '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=x\n!SCHEMA=scwx.auth\ntargetUserName$ = nothing' }], ['x']);
-  assert.match(unset.error, /variable nothing is not set/);
+  assert.match(unset.error, /variable does not exist: nothing/);
   const [indexed] = runParsers([{ name: 'A_B', text: '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=x\n!SCHEMA=scwx.auth\nacct = originalData$|user=(\\S+)\nname = acct[1]|^(\\w+)\ntargetUserName$ = name[1]' }], ['x user=alice$']);
   assert.equal(indexed.normalized.target_user_name, 'alice');
 });
@@ -187,6 +188,16 @@ test('!SCHEMA can list several schemas', () => {
   assert.equal(r.normalized.target_user_name, 'u');
   assert.equal(r.also[0].schema, 'scwx.cloudaudit');
   assert.equal(r.also[0].normalized.user_name, 'v');
+  // A field of the other schema isn't one to warn about; a field of neither is.
+  const notes = runParsers([{ name: 'A_B', text: `${t}\nnoSuchField$ = "z"` }], ['x'])[0].notes.filter((n) => n.code === 'not-a-field').map((n) => n.field);
+  assert.deepEqual(notes, ['noSuchField$', 'noSuchField$']);
+  // The lint checks a field against each listed schema that has it, enum values included: FAILED
+  // is a Thirdparty action, not an Auth one, so only the Auth record fails.
+  const lint = (body) => lintParsers([{ name: 'A_B', text: `!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=x\n!SCHEMA=scwx.thirdpartyalert,scwx.auth\n${body}` }]).problems;
+  assert.deepEqual(lint('targetUserName$ = "u"\ntitle$ = "t"').filter((p) => p.code === 'not-a-field'), []);
+  assert.deepEqual(lint('action$ = "FAILED"').filter((p) => p.code === 'enum').map((p) => p.message.split(':')[0] + ':' + /Auth\.Action|Thirdparty\.Action/.exec(p.message)[0]), ['action$:Auth.Action']);
+  assert.deepEqual(lint('action$ = 1').filter((p) => p.code === 'enum'), []);
+  assert.equal(lint('noSuchField$ = "z"').filter((p) => p.code === 'not-a-field').length, 1);
 });
 
 test('TRIM_ALL strips braces unless !TRIMALLOFF', () => {
@@ -715,43 +726,65 @@ test('the ingest time is a whole second, as the engine\'s is', () => {
   assert.equal(live.normalized.event_time_usec % 1e6, 0);
 });
 
-test('Run Test rejects a parser that reads a variable before a statement sets it, even in an IF branch that isn\'t taken', () => {
-  // What the engine returned in a lab tenant (round 11 probes U1 to U8): a top-level error and no
-  // record for any line, the one that doesn't match included.
+test('a variable read before it is set fails only the events where the read runs', () => {
+  // What the engine returned in a lab tenant on 2026-12-11 (round 12 probes, round 11's U1 to U8
+  // again): no static check any more. A read in an IF branch that isn't taken is fine, and a read
+  // that runs fails that event with "variable does not exist".
   const run1 = (body, lines = ['ZZPROBE line', 'other line']) => runParsers([{ name: 'P', text: `!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBE\n!SCHEMA=scwx.thirdpartyalert\nsummary$ = "ok"\n${body}\ntitle$ = "h=[" + STRING(h) + "]"` }], lines, { now: NOW });
-  for (const [body, error] of [
-    ['h = IF TRUE THEN "a" ELSE hostId$', 'P line 5: variable hostId$ is not set'],
-    ['h = IF TRUE THEN "a" ELSE fooVar', 'P line 5: variable fooVar is not set'],
-    ['h = IF TRUE THEN "a" ELSE UPPERCASE(hostId$)', 'P line 5: variable hostId$ is not set'],
-    ['h = IF TRUE THEN "a" ELSE hostId$\nhostId$ = "x"', 'P line 5: variable hostId$ is not set'],
-    ['r.x$ = "1"\nh = IF TRUE THEN "a" ELSE r.y$', 'P line 6: variable r.y$ is not set'],
-    ['h = hostId$', 'P line 5: variable hostId$ is not set'],
+  for (const body of [
+    'h = IF TRUE THEN "a" ELSE hostId$',
+    'h = IF TRUE THEN "a" ELSE fooVar',
+    'h = IF TRUE THEN "a" ELSE UPPERCASE(hostId$)',
+    'h = IF TRUE THEN "a" ELSE hostId$\nhostId$ = "x"',
+    'r.x$ = "1"\nh = IF TRUE THEN "a" ELSE r.y$',
   ]) {
-    const rs = run1(body);
-    assert.ok(rs.every((r) => r.rejected && r.rejectedFor === 'unset-var' && r.normalized === null && r.extractor_path === null && r.error === error), `${body}: ${JSON.stringify(rs.map((r) => r.error))}`);
+    const [hit, other] = run1(body);
+    assert.deepEqual([hit.normalized && hit.normalized.title, hit.rejected, other.extractor_path], ['h=[a]', undefined, null], body);
   }
+  for (const [body, error] of [
+    ['h = hostId$', 'P line 5: variable does not exist: hostId$'],
+    ['h = UPPERCASE(zz)', 'P line 5: variable does not exist: zz'],
+    ['h = q.y$', 'P line 5: variable does not exist: q.y$'],
+    ['m = zz|(?P<a>.*)\nh = "x"', 'P line 5: variable does not exist: zz'],
+    ['h = TRUE AND zz', 'P line 5: unable to AND: variable does not exist: zz'],
+    ['h = FALSE OR zz', 'P line 5: unable to OR: variable does not exist: zz'],
+  ]) {
+    const [hit, other] = run1(body);
+    assert.deepEqual([hit.error, hit.rejected, hit.extractor_path, other.extractor_path], [error, undefined, 'P', null], body);
+  }
+  // A field a record or object doesn't have makes Run Test answer "Internal system error" for the
+  // whole test, with no record for any line (round 12 probes P1, Q1, Q9 and G1).
+  for (const body of ['r.x$ = "1"\nh = r.y$', 'o = SPLIT_NAME_VALUES("a=1", ";", "=", `"`)\nh = o.b$', 'r.x$ = "1"\nh = IF message == "ZZPROBE hit" THEN r.y$ ELSE "fine"']) {
+    const rs = run1(body, ['other line', 'ZZPROBE hit', 'ZZPROBE safe']);
+    assert.ok(rs.every((r) => r.rejected && r.rejectedFor === 'internal-error' && r.normalized === null && /^Internal system error: P line 6: \w\.\w\$ was never set/.test(r.error)), `${body}: ${JSON.stringify(rs.map((r) => r.error))}`);
+  }
+  const crash = lintParsers([{ name: 'P', text: '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBE\n!SCHEMA=scwx.thirdpartyalert\nr.x$ = "1"\nsummary$ = r.y$' }], { samples: ['ZZPROBE'], now: NOW }).problems.find((p) => p.code === 'rejected');
+  assert.deepEqual([crash.line, /^Run Test answers only "Internal system error"/.test(crash.message)], [5, true]);
   // Functions in a branch that isn't taken don't run: CEF() of text with no header is fine there.
   assert.equal(run1('h = IF FALSE THEN CEF("no header here") ELSE "ok"', ['ZZPROBE line'])[0].normalized.title, 'h=[ok]');
-  // Fields of a record set from a whole value are left to the run, as are the variables of a parser
-  // that the parser imports or the parent sets.
-  assert.ok(!run1('r = ADDFIELD(NULL, "x$", ["1"])\nh = IF TRUE THEN "a" ELSE r.y$', ['ZZPROBE line'])[0].rejected);
-  assert.ok(!run1('q.x$ = "1"\nr.a$ = q\nh = IF TRUE THEN "a" ELSE r.a$.y$', ['ZZPROBE line'])[0].rejected);
-  const lib = { name: 'LIB', text: '!IMPORTONLY\nfromLib = "x"' };
-  assert.equal(runParsers([lib, { name: 'P', text: '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBE\n!SCHEMA=scwx.thirdpartyalert\n!IMPORT=LIB\ntitle$ = fromLib' }], ['ZZPROBE'], { now: NOW })[0].normalized.title, 'x');
+  // A child reads what its parent set; an unset read in a child fails only when it runs.
   const parent = { name: 'PARENT', text: '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBE\n!SCHEMA=scwx.generic\nkind = "a"' };
   const child = (body) => ({ name: 'CHILD', parent: 'PARENT', text: `!CONFIRMWITH=EXPRESSION\n!CONFIRMSTRING=kind == "a"\n!SCHEMA=scwx.thirdpartyalert\n${body}` });
   assert.equal(runParsers([parent, child('title$ = kind')], ['ZZPROBE'], { now: NOW })[0].normalized.title, 'a');
-  const bad = runParsers([parent, child('title$ = IF TRUE THEN kind ELSE nope')], ['ZZPROBE', 'other'], { now: NOW });
-  assert.ok(bad.every((r) => r.rejected && r.error === 'CHILD line 4: variable nope is not set'));
-  // A child of a global parser may read what that parser sets, which the emulator can't see, so only
-  // a read that runs fails, and only that event.
-  const global = { name: 'CHILD', text: '!PARENT=SNARE_Unsupported\n!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBE\n!SCHEMA=scwx.thirdpartyalert\ntitle$ = IF TRUE THEN "a" ELSE winEventId$' };
-  assert.equal(runParsers([global], ['ZZPROBE'], { now: NOW })[0].normalized.title, 'a');
-  // The lint says why, next to the read.
+  assert.equal(runParsers([parent, child('title$ = IF TRUE THEN kind ELSE nope')], ['ZZPROBE'], { now: NOW })[0].normalized.title, 'a');
+  assert.equal(runParsers([parent, child('title$ = nope')], ['ZZPROBE'], { now: NOW })[0].error, 'CHILD line 4: variable does not exist: nope');
+  // The lint flags the read, next to it, and no rejection.
   const lint = lintParsers([{ name: 'P', text: '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBE\n!SCHEMA=scwx.thirdpartyalert\nsummary$ = IF TRUE THEN "a" ELSE hostId$' }], { samples: ['ZZPROBE'], now: NOW });
-  const rejected = lint.problems.find((p) => p.code === 'rejected');
-  assert.deepEqual([rejected.parser, rejected.line], ['P', 4]);
-  assert.match(rejected.message, /reads a variable before a statement sets it \(variable hostId\$ is not set\), even in an IF branch that isn't taken/);
+  assert.ok(!lint.problems.some((p) => p.code === 'rejected'));
+  const read = lint.problems.find((p) => p.code === 'undefined-var');
+  assert.deepEqual([read.level, read.parser, read.line], ['error', 'P', 4]);
+  assert.match(read.message, /hostId\$ is read before it is set, so the engine fails the event when the read runs \("variable does not exist: hostId\$"\)/);
+});
+
+test('a child of a built-in parent may read what that parent sets, so the lint only warns', () => {
+  // In a lab tenant on 2026-12-11, a child of Azure_Monitor_Master read the parent's variable
+  // category, and an unset read in an IF branch that isn't taken ran fine (round 12 probes D1 to D7).
+  const global = { name: 'CHILD', text: '!PARENT=Azure_Monitor_Master\n!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBE\n!SCHEMA=scwx.thirdpartyalert\nsummary$ = "ok"\ntitle$ = category' };
+  const lint = lintParsers([global], {});
+  const read = lint.problems.find((p) => p.code === 'undefined-var');
+  assert.deepEqual([read.level, read.line], ['warning', 6]);
+  assert.match(read.message, /works only if the built-in parent Azure_Monitor_Master sets it/);
+  assert.equal(runParsers([{ ...global, text: global.text.replace('title$ = category', 'title$ = IF TRUE THEN "a" ELSE category') }], ['ZZPROBE'], { now: NOW })[0].normalized.title, 'a');
 });
 
 test('the engine drops rule_context from Registry events and keeps sensor_event_id in generic ones', () => {

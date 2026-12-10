@@ -45,7 +45,7 @@ function legend() {
 
 function card(e) {
   const m = e.meta;
-  const schemas = [...new Set((m.parsers || []).map((p) => p.schema).filter((s) => s && s !== 'scwx.generic'))];
+  const schemas = [...new Set((m.parsers || []).flatMap((p) => String(p.schema || '').split(',').map((s) => s.trim())).filter((s) => s && s !== 'scwx.generic'))];
   const a = h('a', { class: 'card', href: `#/parsers/${e.id}` });
   a.append(h('span', { class: 'vendor', text: m.vendor }), h('h2', { text: m.product }));
   const pills = h('span', { class: 'pills' }, popularSlot(`parsers/${e.id}`), pill(FORMAT_LABELS[m.format] || m.format, 'grey'), pill(SHIP_LABELS[m.ship_method] || m.ship_method, 'grey'));

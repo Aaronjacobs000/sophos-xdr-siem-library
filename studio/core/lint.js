@@ -107,6 +107,8 @@ export function lintParsers(parsers, opts = {}) {
       schema = schemaList(schema).find((x) => schemaInfo(x) && x !== GENERIC) || schemaList(schema)[0];
     }
     if (!schema && parentP) schema = parentP.schema ? schemaList(parentP.schema)[0] : null;
+    // Every schema the parser writes a record to, when !SCHEMA lists more than one.
+    const written = schemaList(d.SCHEMA || (parentP && parentP.schema) || '').filter((x) => x !== GENERIC && schemaInfo(x));
     if (!schema && !parentP && !isLib) {
       if (role === 'parent') add('info', 'schema', 'no !SCHEMA, so this parent uses the generic schema', p.name);
       else add('error', 'schema', 'set !SCHEMA to the destination schema, for example !SCHEMA=scwx.auth', p.name);
@@ -119,6 +121,15 @@ export function lintParsers(parsers, opts = {}) {
 
     const fields = schema && schemaInfo(schema) ? fieldsByParser(schema) : new Map();
     const known = new Set([...ROOT_VARS, ...(parentP ? assignedNames(parentP) : [])]);
+    // A read of a variable nothing set fails the event when the read runs, not when the parser is
+    // saved or tested: Run Test runs the rest, and a read in an IF branch that isn't taken, or after
+    // FALSE AND or TRUE OR, never fails (checked in a lab tenant, 2026-12-11). A child of a
+    // built-in parent can read what that parent sets, which the lint can't see, so it only warns.
+    const globalChild = Boolean(p.parent && !byName.has(p.parent));
+    const unsetRead = (name, st, fix = '') => {
+      if (globalChild) add('warning', 'undefined-var', `${name} is read before this parser sets it. That works only if the built-in parent ${p.parent} sets it; otherwise the engine fails the event when the read runs ("variable does not exist: ${name}").`, p.name, st.line);
+      else add('error', 'undefined-var', `${name} is read before it is set${parentP ? ` (here or in ${parentP.name})` : ''}, so the engine fails the event when the read runs ("variable does not exist: ${name}").${fix}`, p.name, st.line);
+    };
     const captures = new Set();
     for (const st of p.script.statements) {
       if (st.kind === 'import') {
@@ -131,7 +142,7 @@ export function lintParsers(parsers, opts = {}) {
         const sources = new Set();
         if (st.sourceExpr) walk(st.sourceExpr, (n) => { if (n.t === 'var') sources.add(n.name); });
         else sources.add(st.source);
-        for (const v of sources) if (!known.has(v)) add('error', 'undefined-var', `${v} is read before it is set; the engine fails the event`, p.name, st.line);
+        for (const v of sources) if (!known.has(v)) unsetRead(v, st);
         if (/\s#/.test(st.pattern)) add('warning', 'capture-comment', 'a capture pattern runs to the end of the line, so the comment here is part of the regex', p.name, st.line);
         for (const i of checkRe2(st.pattern)) { if (i.level === 'error') stats.regexBad++; add(i.level, 're2', i.message, p.name, st.line); }
         known.add(st.target);
@@ -149,7 +160,10 @@ export function lintParsers(parsers, opts = {}) {
         const full = label(n);
         if (full && !known.has(full) && !(b.t === 'var' && ROOT_VARS.has(b.name))) {
           const fix = full === 'eventMetadata$.record$' ? ' Set the list directly first, for example eventMetadata$.record$ = [r1, r2]; the docs\' append pattern only works once the list exists.' : '';
-          add('error', 'undefined-var', `${full} is read before it is set, so the engine fails the event.${fix}`, p.name, st.line);
+          // Reading a field a record doesn't have crashes the whole Run Test (checked in a lab
+          // tenant, 2026-12-11).
+          if (b.t === 'var' && known.has(b.name) && !globalChild) add('error', 'undefined-var', `${full} is read before it is set. ${b.name} has no such field yet, and reading it makes Run Test answer only "Internal system error" for the whole test.`, p.name, st.line);
+          else unsetRead(full, st, fix);
         }
       });
       walk(st.expr, (n) => {
@@ -172,8 +186,7 @@ export function lintParsers(parsers, opts = {}) {
         }
         if (n.t === 'var') {
           if (/^null$/i.test(n.name) && n.name !== 'NULL') add('warning', 'keyword-case', `${n.name} is read as a variable name; write NULL`, p.name, st.line);
-          else if (!known.has(n.name) && !n.name.endsWith('$')) add('error', 'undefined-var', `${n.name} is read before it is set${parentP ? ` (here or in ${parentP.name})` : ''}; the engine fails the event`, p.name, st.line);
-          else if (!known.has(n.name) && n.name.endsWith('$') && !memberBases.has(n)) add('error', 'undefined-var', `${n.name} is read before it is set${parentP ? ` (here or in ${parentP.name})` : ''}; the engine fails the event`, p.name, st.line);
+          else if (!known.has(n.name) && (!n.name.endsWith('$') || !memberBases.has(n))) unsetRead(n.name, st);
         }
         if (n.t === 'bin' && ['==', '!=', '+'].includes(n.op)) {
           for (const side of [n.l, n.r]) {
@@ -198,7 +211,8 @@ export function lintParsers(parsers, opts = {}) {
           }
         }
       });
-      checkTarget(st, p, fields, schema, add, stats, childrenOf);
+      if (written.length > 1) checkTargets(st, p, written, add, stats, childrenOf);
+      else checkTarget(st, p, fields, schema, add, stats, childrenOf);
       known.add(st.target.split('.')[0]);
       known.add(st.target);
     }
@@ -211,11 +225,11 @@ export function lintParsers(parsers, opts = {}) {
   let results = null;
   if (opts.samples && opts.samples.length) {
     results = runParsers(parsers, opts.samples, { now: opts.now });
-    // A syntax error, or a read of a variable before it is set, rejects the whole parser, so every
-    // line fails the same way: one entry, next to the line it points at, rather than one per line.
+    // A syntax error, or a read of a field a record doesn't have, fails the whole test, so every line
+    // fails the same way: one entry, next to the line it points at, rather than one per line.
     const rejected = results.filter((r) => r.rejected);
-    const why = rejected.length && rejected[0].rejectedFor === 'unset-var'
-      ? `Run Test rejects the whole parser because it reads a variable before a statement sets it (${rejected[0].error.replace(/^.*?: /, '')}), even in an IF branch that isn't taken, so no sample line gets a record.`
+    const why = rejected.length && rejected[0].rejectedFor === 'internal-error'
+      ? `Run Test answers only "Internal system error" for the whole test, so no sample line gets a record: ${rejected[0].error.replace(/^Internal system error: .*?: /, '')}, and reading a field a record or object doesn't have crashes the test.`
       : 'Run Test rejects the whole parser over this syntax error, so no sample line gets a record.';
     if (rejected.length) problems.push({ level: 'error', code: 'rejected', message: why, parser: rejected[0].errorAt.parser, line: rejected[0].errorAt.line, lines: rejected.map((r) => r.line) });
     const seen = new Map();
@@ -264,6 +278,22 @@ function checkDatetime(n, p, st, add) {
   if (!hasYear(layout.v) && !twoOn) add('warning', 'datetime-year', `DATETIME layout "${layout.v}" has no year, so Go reads year 0 and the engine stores a huge number. Pass TRUE as the third argument so the engine sets the year. TRUE uses the current year, or the year before when that would put the time more than 48 hours ahead, and replaces any year in the value. It also drops fractional seconds.`, p.name, st.line);
   if (hasYear(layout.v) && twoOn) add('warning', 'datetime-year', `DATETIME layout "${layout.v}" reads a year, but TRUE replaces it with the current year, or the year before when that would put the time more than 48 hours ahead. Leave out TRUE to keep the year in the value.`, p.name, st.line);
   if (!hasZone(layout.v)) add('info', 'datetime-utc', `DATETIME layout "${layout.v}" has no zone, so the engine reads the time as UTC`, p.name, st.line);
+}
+
+// A parser that lists several schemas writes one record to each, so a field is checked against
+// every listed schema that has it, an enum value included: a name one schema's enum takes can
+// fail the other's record. A field in none of them gets the usual warning once.
+function checkTargets(st, p, schemas, add, stats, childrenOf) {
+  const head = st.target.split('.')[0];
+  const having = schemas.filter((sid) => fieldsByParser(sid).has(head));
+  if (!having.length) { checkTarget(st, p, fieldsByParser(schemas[0]), schemas[0], add, stats, childrenOf); return; }
+  const seen = new Set();
+  const once = (level, code, message, parser, line) => {
+    if (seen.has(`${code}\n${message}`)) return;
+    seen.add(`${code}\n${message}`);
+    add(level, code, message, parser, line);
+  };
+  having.forEach((sid, i) => checkTarget(st, p, fieldsByParser(sid), sid, once, i ? { ...stats } : stats, childrenOf));
 }
 
 function checkTarget(st, p, fields, schema, add, stats, childrenOf) {
