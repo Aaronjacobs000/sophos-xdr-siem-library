@@ -17,7 +17,10 @@ export const GRAPHQL_URL = 'https://api.taegis.sophos.com/graphql';
 
 // searchResults refuses a limit above 1000.
 export const MAX_PAGE = 1000;
-// A search returns at most 10,000 rows, newest first, and its total then reads 10,000.
+// A search returns at most 10,000 rows, newest first, and its total then reads 10,000. Sophos's
+// search limits and fair use guide (2026-12-11) says 100,000 records per schema, but on 2026-12-13
+// a 30-day search that matched 45,194 records by aggregate still paged to exactly 10,000 rows with a
+// total of 10,000, and a second schema did the same. So the cap stays at the measured 10,000.
 export const ROW_CAP = 10000;
 
 const SEARCH_FIELDS = `urn status errors queryText createTime endTime expireTime
