@@ -38,47 +38,54 @@
       "name": "F5_BIGIP_ASM_SYSLOG_PARENT",
       "file": "F5_BIGIP_ASM_SYSLOG_PARENT.parser.txt",
       "role": "parent",
-      "schema": "scwx.generic"
+      "schema": "scwx.generic",
+      "reads": "ASM (Advanced WAF) web application firewall logs"
     },
     {
       "name": "F5_BIGIP_ASM_SYSLOG_CHILD_HTTP",
       "file": "F5_BIGIP_ASM_SYSLOG_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "F5_BIGIP_ASM_SYSLOG_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "requests with no violation"
     },
     {
       "name": "F5_BIGIP_ASM_SYSLOG_CHILD_NIDS",
       "file": "F5_BIGIP_ASM_SYSLOG_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "F5_BIGIP_ASM_SYSLOG_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "violations, blocked requests and attacks"
     },
     {
       "name": "F5_BIGIP_APM_SYSLOG_STANDALONE_AUTH",
       "file": "F5_BIGIP_APM_SYSLOG_STANDALONE_AUTH.parser.txt",
       "role": "standalone",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "APM access and sign-in logs"
     },
     {
       "name": "F5_BIGIP_AFM_SYSLOG_PARENT",
       "file": "F5_BIGIP_AFM_SYSLOG_PARENT.parser.txt",
       "role": "parent",
-      "schema": "scwx.generic"
+      "schema": "scwx.generic",
+      "reads": "AFM network firewall and DoS logs"
     },
     {
       "name": "F5_BIGIP_AFM_SYSLOG_CHILD_NETFLOW",
       "file": "F5_BIGIP_AFM_SYSLOG_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "F5_BIGIP_AFM_SYSLOG_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "network firewall events"
     },
     {
       "name": "F5_BIGIP_AFM_SYSLOG_CHILD_NIDS",
       "file": "F5_BIGIP_AFM_SYSLOG_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "F5_BIGIP_AFM_SYSLOG_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "DoS attacks"
     }
   ]
 }

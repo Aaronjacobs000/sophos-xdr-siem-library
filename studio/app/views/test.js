@@ -6,6 +6,7 @@ import { createEditor } from '../editor.js';
 import { call } from '../emulator-client.js';
 import { writeParsers } from '../plan.js';
 import { schemaInfo } from '../../core/schemas.js';
+import { parserSets, addText, nextStep, formLine } from '../../core/addsteps.js';
 import { makeZip } from '../../core/zip.js';
 import { TOOL_NAME, TOOL_VERSION, REPO } from '../../core/version.js';
 import { openShare, draftEntry } from './share.js';
@@ -43,7 +44,8 @@ export function renderTest(root) {
     const s = schemaInfo(p.schema || 'scwx.generic');
     sub.append(`${p.role === 'child' ? `Child of ${p.parent}` : p.role === 'parent' ? 'Parent' : 'Standalone'} · ${p.schema || 'schema from the parent'}${s ? '' : ''} · amber marks the first use of each behavior the docs don't show.`);
     clear(tabs);
-    state.parsers.forEach((x, i) => tabs.append(h('button', { class: `tab${i === state.testTab ? ' on' : ''}`, role: 'tab', 'aria-selected': i === state.testTab ? 'true' : 'false', onclick: () => { state.testTab = i; drawLeft(); paintMarkers(); } }, x.role === 'parent' ? 'Parent' : x.role === 'child' ? x.name.replace(/^.*_CHILD_/, 'Child: ') : 'Parser')));
+    const names = shortNames(state.parsers.map((x) => x.name));
+    state.parsers.forEach((x, i) => tabs.append(h('button', { class: `tab${i === state.testTab ? ' on' : ''}`, role: 'tab', 'aria-selected': i === state.testTab ? 'true' : 'false', onclick: () => { state.testTab = i; drawLeft(); paintMarkers(); } }, names[i])));
     clear(tools);
     tools.append(h('span', { class: 'sub', text: state.edited ? 'Edited by hand. Results update as you type.' : 'Edit the script here; results update as you type.' }));
     const btns = h('span', { class: 'actions' });
@@ -197,7 +199,7 @@ function drawRight(right, jump) {
     for (const p of shown) list.append(problemRow(p, jump));
     right.append(list);
   }
-  right.append(h('div', { class: 'callout' }, pill('Emulator', 'amber'), h('span', { text: 'Run in this browser, not in Sophos NG-SIEM. Next: add each parser under Security Operations > Integrations > Custom Parsers in Sophos Fusion, add the samples, Run Test 12 to 15 times, then turn on the parent before its children.' })));
+  right.append(h('div', { class: 'callout' }, pill('Emulator', 'amber'), h('span', { text: `Run in this browser, not in Sophos NG-SIEM. ${nextStep(state.parsers)} The test pack's README has the values to pick and every step.` })));
   const errors = probs.filter((p) => p.level === 'error').length;
   right.append(h('div', { class: 'actions' },
     h('button', { class: 'btn quiet', onclick: () => downloadPack(results), text: 'Download test pack' }),
@@ -205,32 +207,33 @@ function drawRight(right, jump) {
     h('button', { class: 'btn primary', onclick: () => copyAll(), text: state.parsers.length > 1 ? `Copy ${state.parsers.length} parser scripts` : 'Copy the parser script' })));
 }
 
+// The parsers in the order to add them: each parent, then its own children.
+const addOrder = () => parserSets(state.parsers).flatMap((s) => s.parsers);
+
 function copyAll() {
-  const order = [...state.parsers].sort((a, b) => (a.role === 'parent' ? -1 : b.role === 'parent' ? 1 : 0));
-  const text = order.length === 1 ? order[0].text : order.map((p) => `#### ${p.name} (${p.role}${p.parent ? ` of ${p.parent}` : ''}, ${p.schema || 'parent schema'}) ####\n${p.text}`).join('\n');
+  const order = addOrder();
+  const { format } = draftEntry(null).meta;
+  const text = order.length === 1 ? order[0].text : order.map((p) => `#### ${p.name} | ${formLine(p, order, format)} ####\n${p.text}`).join('\n');
   copyText(text, order.length === 1 ? 'Copied the script' : `Copied ${order.length} scripts. Paste each one into its own parser in Sophos Fusion.`);
 }
 
 function downloadPack(results) {
   const entry = draftEntry(results);
-  const order = [...state.parsers].sort((a, b) => (a.role === 'parent' ? -1 : b.role === 'parent' ? 1 : 0));
+  const order = addOrder();
   const readme = [
     `${TOOL_NAME} ${TOOL_VERSION} test pack`,
     `https://github.com/${REPO}`,
     '',
     'Emulator result, not run in Sophos NG-SIEM.',
     '',
-    'Add the parsers in Sophos Fusion under Security Operations > Integrations > Custom Parsers, in this order:',
-    ...order.map((p, i) => `  ${i + 1}. ${p.name} (${p.role === 'child' ? `child of ${p.parent}` : p.role}, ${p.schema || 'parent schema'})`),
+    `ADD ${order.length === 1 ? 'THIS PARSER' : 'THESE PARSERS'} TO SOPHOS FUSION`,
     '',
-    'Add the lines in samples.log as sample messages, use Parse Message and Run Test (12 to 15 runs),',
-    'and check the extractor path and the normalized fields against expected.json.',
-    'Turn on the parent before its children.',
+    ...addText(state.parsers, entry.meta.format, entry.expected),
     '',
     'Files:',
     '  *.parser.txt   one script per parser',
     '  samples.log    the sample lines',
-    '  expected.json  what the emulator produced for each line',
+    '  expected.json  what the emulator produced for each line, to compare with Run Test',
     '  meta.json      draft metadata, in case you share the parsers in the library',
   ].join('\n');
   const files = [{ path: 'README.txt', content: readme + '\n' }, ...order.map((p) => ({ path: `${p.name}.parser.txt`, content: p.text.endsWith('\n') ? p.text : `${p.text}\n` })),
@@ -243,11 +246,13 @@ function downloadPack(results) {
 }
 
 // ACME_FW_JSON_PARENT > ACME_FW_JSON_CHILD_NIDS reads as PARENT > CHILD_NIDS on the cards.
-function shortPath(path) {
-  const names = path.split(' > ');
-  if (names.length < 2) return path;
+const shortPath = (path) => shortNames(path.split(' > ')).join(' > ');
+
+// Parser names without the start they share.
+function shortNames(names) {
+  if (names.length < 2) return names;
   let p = names[0];
   for (const n of names) while (p && !n.startsWith(p)) p = p.slice(0, -1);
   p = p.slice(0, p.lastIndexOf('_') + 1);
-  return names.map((n) => n.slice(p.length) || n).join(' > ');
+  return names.map((n) => n.slice(p.length) || n);
 }

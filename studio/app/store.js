@@ -9,7 +9,7 @@ export const state = {
   source: { vendor: '', product: '', version: '', shipMethod: 'syslog' },
   plan: null,
   mapTab: 0,
-  parsers: null,       // [{name, role, parent, schema, text}]
+  parsers: null,       // [{name, role, parent, schema, reads, text}]
   edited: false,       // parser text changed by hand since it was generated
   testTab: 0,
   selectedLine: 0,

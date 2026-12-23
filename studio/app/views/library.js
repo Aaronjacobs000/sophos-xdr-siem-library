@@ -9,6 +9,7 @@ import { call } from '../emulator-client.js';
 import { resultCard, resultDetail } from './test.js';
 import { problemRow, SHIP_LABELS, FORMAT_LABELS, notesView, searchList } from './common.js';
 import { analyse } from '../plan.js';
+import { parserSets, setTitle, setSize, formValues, addIntro, addSteps, sampleIndexFor, checkQuery, isGlobalChild, richParts } from '../../core/addsteps.js';
 import { starSlot, popularSlot } from '../stars.js';
 import { rulesPanel, rulesFor, ruleHitsPanel } from './rules.js';
 
@@ -78,7 +79,7 @@ function drawEntry(root, e) {
       starSlot(`parsers/${e.id}`, `${m.vendor} ${m.product}`),
       h('button', { class: 'btn quiet', onclick: () => openInStudio(e, 'library'), text: 'Open in the studio' }),
       h('button', { class: 'btn primary', onclick: () => openInStudio(e, 'fork'), text: 'Fork it' })));
-  root.append(head);
+  root.append(head, addPanel(e));
   if (hasBridge(m)) root.append(bridgeSection(e));
   const rp = rulesPanel(e);
   if (rp) root.append(rp);
@@ -111,21 +112,6 @@ function drawEntry(root, e) {
   left.append(dl);
   if (typeof m.notes === 'string' && m.notes.trim()) left.append(notesView(m.notes));
   left.append(h('p', { class: 'sub' }, ext(githubUrl(`/tree/main/parsers/${e.id}`), 'View the files on GitHub')));
-
-  // Parsers
-  left.append(h('h3', { text: 'Parsers' }));
-  const tabs = h('div', { class: 'tabs', role: 'tablist' });
-  const code = h('pre', { class: 'code codeview' });
-  code.style.whiteSpace = 'pre';
-  let cur = 0;
-  const showParser = () => {
-    clear(tabs);
-    m.parsers.forEach((p, i) => tabs.append(h('button', { class: `tab${i === cur ? ' on' : ''}`, onclick: () => { cur = i; showParser(); } }, p.role === 'parent' ? 'Parent' : p.role === 'child' ? p.name.replace(/^.*_CHILD_/, 'Child: ') : 'Parser', p.schema ? pill(p.schema, p.schema === 'scwx.generic' ? 'grey' : 'blue') : null)));
-    clear(code);
-    code.append(highlightScript(e.texts[m.parsers[cur].name] || ''));
-  };
-  showParser();
-  left.append(tabs, h('div', { class: 'editortools' }, h('span', { class: 'sub', text: '' }), h('button', { class: 'btn quiet small', onclick: () => copyText(e.texts[m.parsers[cur].name] || '', `Copied ${m.parsers[cur].name}`), text: 'Copy this script' })), code);
 
   left.append(h('h3', { text: `Samples (${e.samples.length})` }));
   const sv = h('div', { class: 'code codeview' });
@@ -173,6 +159,73 @@ function drawEntry(root, e) {
   right.append(h('div', { class: 'callout blue' }, pill('Emulator', 'blue'), h('span', { text: withRules
     ? 'These results come from the Parser Studio emulator. Run Test in your own tenant before you turn a parser on. Run the rules too shows which library rule each parsed line would trigger: the same check the repo runs, not Sophos\'s rule engine.'
     : 'These results come from the Parser Studio emulator. Run Test in your own tenant before you turn a parser on.' })));
+}
+
+// The first thing on an entry page: each parser with its name, script and form values, and the steps
+// to add it in Sophos Fusion. core/addsteps.js works all of it out from meta.json and the samples.
+function addPanel(e) {
+  const parsers = e.meta.parsers;
+  const sets = parserSets(parsers);
+  const intro = addIntro(parsers);
+  const { before, steps } = addSteps(parsers);
+  const sec = h('section', { class: 'panel addpanel', 'aria-labelledby': 'add-h' },
+    h('h2', { id: 'add-h', text: `Add ${parsers.length === 1 ? 'this parser' : 'these parsers'} to Sophos Fusion` }));
+  if (intro) sec.append(h('p', { class: 'sub', text: intro }));
+  const how = h('div', { class: 'addhow' }, h('h3', { text: 'Steps' }));
+  if (before) how.append(h('p', { class: 'addbefore', text: before }));
+  how.append(h('ol', { class: 'steps-list' }, steps.map((s) => h('li', {}, rich(s.text), s.more.length ? h('ul', { class: 'more' }, s.more.map((t) => h('li', {}, rich(t)))) : null))));
+  const list = h('div', { class: 'addsets' });
+  for (const set of sets) {
+    const several = sets.length > 1;
+    const box = h('section', { class: 'addset' });
+    const title = several ? setTitle(set) : '';
+    if (title) box.append(h('h3', { text: title }));
+    if (title && setSize(set)) box.append(h('p', { class: 'sub', text: setSize(set) }));
+    const ordered = set.kind === 'family';
+    box.append(h(ordered ? 'ol' : 'ul', { class: 'addcards' }, set.parsers.map((p, i) => addCard(e, p, { order: ordered ? i + 1 : 0, titled: several && i === 0 && set.kind !== 'builtin' }))));
+    const query = checkQuery(set, e.expected);
+    if (query) {
+      box.append(h('div', { class: 'addcheck' }, h('span', { class: 'sub', text: 'Search that shows it\'s working' }),
+        h('div', { class: 'addline' }, h('code', { class: 'fname', text: query }), h('button', { class: 'btn quiet small', onclick: () => copyText(query, 'Copied the search'), text: 'Copy search' }))));
+    }
+    list.append(box);
+  }
+  sec.append(h('div', { class: 'grid g-add' }, how, list));
+  return sec;
+}
+
+const rich = (text) => richParts(text).map((p) => (p.b ? h('b', { text: p.b }) : p.code ? h('code', { text: p.code }) : p.text));
+
+const ROLE_LABELS = { parent: 'Parent', child: 'Child', standalone: 'Standalone' };
+
+// order: the parser's place in its set, or 0 when the order doesn't matter. titled: the set's title
+// already says what the parser reads.
+function addCard(e, p, { order, titled }) {
+  const text = e.texts[p.name] || '';
+  const sample = e.samples[sampleIndexFor(p.name, e.expected)];
+  const { rows, note } = formValues(p, e.meta.parsers, e.meta.format);
+  const code = h('pre', { class: 'code codeview scriptview', id: `script-${p.name}`, tabindex: '0', role: 'region', 'aria-label': `${p.name} script`, hidden: true });
+  const btn = (label, onclick, attrs = {}) => h('button', { class: 'btn quiet small', 'aria-label': `${label}: ${p.name}`, onclick, text: label, ...attrs });
+  const show = btn('Show script', () => toggle(code.hidden), { 'aria-expanded': 'false', 'aria-controls': code.id });
+  const toggle = (open) => {
+    if (open && !code.firstChild) code.append(highlightScript(text));
+    code.hidden = !open;
+    show.textContent = open ? 'Hide script' : 'Show script';
+    show.setAttribute('aria-label', `${show.textContent}: ${p.name}`);
+    show.setAttribute('aria-expanded', String(open));
+  };
+  if (e.meta.parsers.length === 1) toggle(true);
+  return h('li', { class: 'addcard' },
+    h('div', { class: 'addrole' }, order ? h('span', { class: 'addnum', text: String(order) }) : null,
+      pill(isGlobalChild(p, e.meta.parsers) ? 'Child of a built-in parser' : ROLE_LABELS[p.role] || p.role, p.role === 'parent' ? 'cyan' : 'blue'),
+      p.reads && !titled ? h('span', { class: 'sub', text: `Reads ${p.reads}` }) : null),
+    h('div', { class: 'addname' }, p.name.split(/(?<=_)/).flatMap((part, i) => (i ? [h('wbr'), part] : [part]))),
+    h('div', { class: 'btnrow' },
+      btn('Copy name', () => copyText(p.name, `Copied the name ${p.name}`)),
+      btn('Copy script', () => copyText(text, `Copied the script of ${p.name}`)),
+      sample ? btn('Copy sample line', () => copyText(sample, `Copied a sample line for ${p.name}`)) : null, show),
+    h('dl', { class: 'addform' }, rows.map((r) => h('div', {}, h('dt', { text: r.label }), h('dd', r.name ? { class: 'mono' } : {}, r.value)))),
+    note ? h('p', { class: 'sub', text: note }) : null, code);
 }
 
 // Sources that need a bridge: its README and script, from the same commit as the entry.
@@ -225,7 +278,7 @@ function openInStudio(e, kind) {
   state.confirm = null;
   state.unitSchemas = null;
   state.plan = null;
-  state.parsers = e.meta.parsers.map((p) => ({ name: p.name, role: p.role, parent: p.parent, schema: p.schema, text: e.texts[p.name] || '' }));
+  state.parsers = e.meta.parsers.map((p) => ({ name: p.name, role: p.role, parent: p.parent, schema: p.schema, reads: p.reads, text: e.texts[p.name] || '' }));
   state.edited = true;
   state.testTab = 0;
   state.selectedLine = 0;
