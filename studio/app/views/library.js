@@ -172,6 +172,8 @@ function addPanel(e) {
   const { before, steps } = addSteps(parsers, { bridge: hasBridge(e.meta), addAll });
   const sec = h('section', { class: 'panel addpanel', 'aria-labelledby': 'add-h' },
     h('h2', { id: 'add-h', text: `Add ${parsers.length === 1 ? 'this parser' : 'these parsers'} to Sophos Fusion` }));
+  const first = e.meta.read_first;
+  if (first) sec.append(h('div', { class: 'callout' }, h('span', {}, first.text, first.guide ? [' ', ext(first.guide, 'Open Sophos\'s setup guide')] : null)));
   if (intro) sec.append(h('p', { class: 'sub', text: intro }));
   const how = h('div', { class: 'addhow' }, h('h3', { text: 'Steps' }));
   if (before) how.append(h('p', { class: 'addbefore', text: before }));

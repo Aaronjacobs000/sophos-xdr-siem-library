@@ -2,8 +2,7 @@
   "vendor": "OpenBSD",
   "product": "OpenSSH sshd",
   "versions": [
-    "9",
-    "10"
+    "9.7 and earlier"
   ],
   "format": "syslog",
   "ship_method": "syslog",
@@ -17,10 +16,14 @@
   },
   "docs": [
     "https://github.com/openssh/openssh-portable/blob/master/auth.c",
-    "https://man.openbsd.org/sshd_config#LogLevel"
+    "https://man.openbsd.org/sshd_config#LogLevel",
+    "https://www.openssh.com/txt/release-9.8"
   ],
+  "read_first": {
+    "text": "Most people don't need this parser. Sophos Fusion's built-in parser already writes sshd's password, public key and PAM logons to Auth. Add this one for Kerberos or host-based logons, or to get the login method and target host in their own fields. The built-in parser can take these lines first, so follow Setup under About this entry when you add it. Neither parser reads logons from OpenSSH 9.8 or later."
+  },
   "summary": "This parser reads Accepted and Failed logon lines from OpenSSH sshd at LogLevel INFO, forwarded by the host's syslog daemon to the data collector. Each logon goes to Auth.",
-  "notes": "Setup:\n- Accepted and Failed logon lines come from sshd at LogLevel INFO, forwarded by the host's syslog daemon.\n\nTime:\n- The syslog time has no zone, so the parser reads it as UTC; keep the hosts on UTC or change the layout.\n\nMade up in the samples:\n- Samples are made up in the format OpenSSH's authlog() writes.\n\nKnown gaps:\n- The tenant's built-in sshd parser matches the same lines, and the engine picks one parser per line: in a lab tenant on 2026-10-13 the built-in parser took the four logon lines in 17 of 29 Run Tests.\n- Expect some sshd lines to keep the built-in mapping.",
+  "notes": "Setup:\n- Accepted and Failed logon lines come from sshd at LogLevel INFO, forwarded by the host's syslog daemon.\n- Make this parser a child of the built-in one, or the built-in can take its lines. On the form, tick Set Global Parent in Parser Script and leave Type at Parent parser (default), instead of what the card and step 2 say.\n- Then add one line to the script, under the !SAMPLE line. For password, public key and PAM logons it is !PARENT=Sshd_Auth. For Kerberos, host-based and BSD authentication logons it is !PARENT=Sshd_Master.\n- If you need both kinds, add the parser twice under different names, one with each line.\n\nField mapping:\n- Fields the built-in parser doesn't fill: the target host (target_host_name and host_id), the login method (auth_system, where the built-in writes SSHD for every logon) and failure_category when a logon to an existing account fails.\n- Logons the built-in parser doesn't put in Auth: gssapi-with-mic (Kerberos), hostbased and keyboard-interactive/bsdauth.\n- Only the built-in parser reads Invalid user lines and PAM authentication failures. It also fills the source user, which a child of Sshd_Auth keeps.\n\nTime:\n- The syslog time has no zone, so the parser reads it as UTC; keep the hosts on UTC or change the layout.\n\nMade up in the samples:\n- Samples are made up in the format OpenSSH's authlog() writes.\n\nTesting:\n- In a lab tenant on 2026-12-23 this parser, added as a standalone parser, took its lines in 19 to 22 of 40 Run Tests alone, and in none when a line only the built-in reads came before each one. The built-in parser took the rest.\n- As a child it took the logons listed for its !PARENT line in 40 of 40, alone and mixed, with the same values in its fields.\n\nKnown gaps:\n- OpenSSH 9.8 and later log these lines as sshd-session instead of sshd. Neither this parser nor the built-in one read them in 40 Run Tests, so they stay generic.\n- Sshd_Auth is a child of Sshd_Master, and Sophos's docs say a child parser can't have children of its own. It worked in the lab tenant, but Sophos could stop allowing it.",
   "parsers": [
     {
       "name": "OPENSSH_SSHD_SYSLOG_STANDALONE_AUTH",

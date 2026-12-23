@@ -73,6 +73,19 @@ Name the logs in up to 80 characters on one line, with no period at the end. The
 
 An entry with separate sets tells people they only need the sets for the logs they send. When the sets read the same logs between them, so people need every set, put `"add_all": true` in `meta.json`. [AWS Network Firewall](parsers/amazon-web-services/aws-network-firewall/) does: a built-in parser takes some of its records before the entry's own parent can, so the entry has children for both.
 
+### Say who doesn't need the entry
+
+When a parser built into Sophos Fusion already reads the logs, or can once the source is set up Sophos's way, say so in `read_first` in `meta.json`. The page shows it above the steps to add the parsers:
+
+```json
+"read_first": {
+  "text": "If you can change the gateway's setup, skip these parsers and follow Sophos's Acme guide.",
+  "guide": "https://docs.sophos.com/..."
+}
+```
+
+`text` is one paragraph of plain text, up to 500 characters. `guide` is optional: a docs.sophos.com link to Sophos's own setup guide. [Suricata](parsers/oisf/suricata/) uses both.
+
 ## What the checks look at
 
 Every pull request that touches `parsers/` and every parser issue form is checked with the code on the main branch:
@@ -80,6 +93,7 @@ Every pull request that touches `parsers/` and every parser issue form is checke
 - `meta.json` has the required fields, the folder holds only the allowed files, and its path is `parsers/<vendor>/<product>/` from the vendor and product in `meta.json`.
 - The About text has a `summary`, and `notes` in sections (see [Write the About text](#write-the-about-text)).
 - `reads`, when a parser has it, is one line of up to 80 characters with no period at the end.
+- `read_first`, when set, has a `text` of one paragraph up to 500 characters, and its `guide`, if it has one, is a docs.sophos.com link.
 - The parsers lint without errors.
 - The emulator's output for `samples.log` matches `expected.json`.
 - Samples, parsers and metadata contain no secrets or keys, no private or real IP addresses, no real email addresses or hostnames, and no company names that could be customers.
