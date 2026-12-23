@@ -1,0 +1,31 @@
+{
+  "title": "Sophos Endpoint containment activity",
+  "vendor": "Sophos",
+  "product": "Sophos Endpoint",
+  "use_case": "Let one playbook look up devices, block an IP address and isolate a device in more than one Sophos Fusion tenant in the same run. A playbook that calls this activity runs it once for each connection set, and each set's connection names a tenant.",
+  "trigger": "None. It doesn't run by itself: a library playbook calls it, and you pick it and its connections when you configure that playbook.",
+  "connections": [
+    "Unofficial_SophosEndpointContainment 1.0.0, the library's Sophos Endpoint containment connector, with one connection for each tenant to act in"
+  ],
+  "requires": "A library playbook that calls it, such as Thinkst Canary containment 2.0.0, an API credential of each tenant to act in, and Sophos Fusion playbooks under Security Operations > Automations",
+  "license": "MIT",
+  "risk_tier": "reversible action",
+  "mdr_note": "Sophos MDR doesn't run or watch this activity. The playbook that calls it decides which cases to act on. A block or an isolation can touch a device Sophos MDR is working on, in any tenant that has a connection set.",
+  "rollback": "Sophos lifts a block after the days the playbook asks for. To lift it sooner, delete the address from Block compromised IP addresses in Global Settings, in the tenant it was blocked in. An isolation has no end date: release the device on its device page.",
+  "tested": {
+    "validated": "2026-12-23",
+    "tenant": {
+      "date": "2026-12-23",
+      "region": "us01"
+    }
+  },
+  "connector": "connectors/sophos/sophos-endpoint-containment",
+  "author": "Aaronjacobs000",
+  "docs": [
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Automations/Playbooks/",
+    "https://developer.sophos.com/reference/endpoint-v1/",
+    "https://docs.sophos.com/fusion/customer/help/en-us/index.html?contextId=block-ips"
+  ],
+  "summary": "This is an activity that library playbooks call, not a playbook to run by itself. It looks up the devices that have an IP address, blocks an address and isolates a device through the Sophos Endpoint containment connector, in the tenant its connection names. Give the playbook that calls it one connection set for each tenant, and one run acts in all of them.",
+  "notes": "Setup:\n- Import the Sophos Endpoint containment connector first, then this template, then the playbook that calls it.\n- Pick it under Select Activities when you configure the playbook, and add a connection set for each tenant under Configure Activities.\n\nHow it works:\n- It implements Sophos's Execute Endpoint Command interface, because the Sophos Fusion console imports playbooks and connectors but not new interfaces. So it also shows as a choice in Sophos's own endpoint command playbooks. It does nothing there: it only knows find_devices, block_address and isolate_device.\n- isolate_device looks the device up again and isolates it only when it finds it in its own tenant with that address.\n- block_address leaves an address alone when the newest 50 blocks already hold it. Dry run is on unless the playbook turns it off.\n\nTesting:\n- On 2026-12-23 it passed playbookValidateDSLV2 with no errors or warnings in us01 and eu02, and a renamed copy was imported and deleted in both. In us01 it was also imported through the console, which leaves it out of the Templates list.\n- In us01, one playbook run blocked a documentation address in a us01 and an eu02 tenant through two connection sets. Both blocks were read back in their own tenant and lifted. From eu02 it looked up a device and dry ran a block in both.\n- With made-up device records, isolate_device acted only in the tenant that had the device.\n\nKnown gaps:\n- Isolation never ran on a real device: no test device was online that the tests could isolate.\n- No device was seen enforcing a block."
+}
