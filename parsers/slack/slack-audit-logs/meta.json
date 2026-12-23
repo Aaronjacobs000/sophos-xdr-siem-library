@@ -32,21 +32,24 @@
       "file": "SLACK_AUDIT_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "SLACK_AUDIT_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, failures and sign-outs"
     },
     {
       "name": "SLACK_AUDIT_JSON_CHILD_THIRDPARTYALERT",
       "file": "SLACK_AUDIT_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "SLACK_AUDIT_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "anomalies Slack detected"
     },
     {
       "name": "SLACK_AUDIT_JSON_CHILD_CLOUDAUDIT",
       "file": "SLACK_AUDIT_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "SLACK_AUDIT_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other audit entry, such as user, channel and app changes"
     }
   ],
   "bridge": "bridges/slack-audit-logs"

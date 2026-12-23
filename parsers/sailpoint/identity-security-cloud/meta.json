@@ -33,14 +33,16 @@
       "file": "SAILPOINT_ISC_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "SAILPOINT_ISC_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, failures, lockouts and sign-outs"
     },
     {
       "name": "SAILPOINT_ISC_JSON_CHILD_CLOUDAUDIT",
       "file": "SAILPOINT_ISC_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "SAILPOINT_ISC_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other audit event, such as provisioning and access changes"
     }
   ],
   "bridge": "bridges/sailpoint-isc-events"

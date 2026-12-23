@@ -26,19 +26,22 @@
       "name": "ANTHROPIC_CLAUDE_ACTIVITY_JSON_STANDALONE_AUTH",
       "file": "ANTHROPIC_CLAUDE_ACTIVITY_JSON_STANDALONE_AUTH.parser.txt",
       "role": "standalone",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, sign-outs and identity checks"
     },
     {
       "name": "ANTHROPIC_CLAUDE_ACTIVITY_JSON_STANDALONE_MGMT",
       "file": "ANTHROPIC_CLAUDE_ACTIVITY_JSON_STANDALONE_MGMT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "admin changes, such as members, roles, keys and SSO"
     },
     {
       "name": "ANTHROPIC_CLAUDE_ACTIVITY_JSON_STANDALONE_ACTIVITY",
       "file": "ANTHROPIC_CLAUDE_ACTIVITY_JSON_STANDALONE_ACTIVITY.parser.txt",
       "role": "standalone",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "what users and keys did with chats, files, projects and sessions"
     }
   ]
 }

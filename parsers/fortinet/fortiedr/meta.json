@@ -37,14 +37,16 @@
       "file": "FORTINET_FORTIEDR_KV_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTIEDR_KV_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "security events"
     },
     {
       "name": "FORTINET_FORTIEDR_KV_CHILD_MGMT",
       "file": "FORTINET_FORTIEDR_KV_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTIEDR_KV_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "audit trail records"
     }
   ]
 }

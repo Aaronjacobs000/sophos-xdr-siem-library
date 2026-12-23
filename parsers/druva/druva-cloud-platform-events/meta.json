@@ -35,21 +35,24 @@
       "file": "DRUVA_DCP_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "DRUVA_DCP_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "console sign-ins"
     },
     {
       "name": "DRUVA_DCP_JSON_CHILD_THIRDPARTYALERT",
       "file": "DRUVA_DCP_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "DRUVA_DCP_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "data anomaly and new location alerts, and Threat Watch matches"
     },
     {
       "name": "DRUVA_DCP_JSON_CHILD_CLOUDAUDIT",
       "file": "DRUVA_DCP_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "DRUVA_DCP_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "other administrator and API activity"
     }
   ]
 }

@@ -33,14 +33,16 @@
       "file": "ZSCALER_ZPA_LSS_JSON_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "ZSCALER_ZPA_LSS_JSON_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "User Activity records"
     },
     {
       "name": "ZSCALER_ZPA_LSS_JSON_CHILD_AUTH",
       "file": "ZSCALER_ZPA_LSS_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "ZSCALER_ZPA_LSS_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "User Status records"
     }
   ]
 }

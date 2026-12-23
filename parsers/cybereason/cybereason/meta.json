@@ -31,21 +31,24 @@
       "file": "CYBEREASON_CEF_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "CYBEREASON_CEF_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "MalOps"
     },
     {
       "name": "CYBEREASON_CEF_CHILD_AUTH",
       "file": "CYBEREASON_CEF_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "CYBEREASON_CEF_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "console sign-ins"
     },
     {
       "name": "CYBEREASON_CEF_CHILD_MGMT",
       "file": "CYBEREASON_CEF_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "CYBEREASON_CEF_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "other console user actions"
     }
   ]
 }

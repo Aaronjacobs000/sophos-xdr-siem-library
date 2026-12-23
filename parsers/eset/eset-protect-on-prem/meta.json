@@ -29,14 +29,16 @@
       "file": "ESET_PROTECT_JSON_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "ESET_PROTECT_JSON_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "firewall detections"
     },
     {
       "name": "ESET_PROTECT_JSON_CHILD_ANTIVIRUS",
       "file": "ESET_PROTECT_JSON_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "ESET_PROTECT_JSON_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "antivirus detections"
     }
   ]
 }

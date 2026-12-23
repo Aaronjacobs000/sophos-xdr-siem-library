@@ -39,14 +39,16 @@
       "file": "FORTINET_FORTIMAIL_KV_CHILD_EMAIL.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTIMAIL_KV_PARENT",
-      "schema": "scwx.email"
+      "schema": "scwx.email",
+      "reads": "history and antispam logs"
     },
     {
       "name": "FORTINET_FORTIMAIL_KV_CHILD_ANTIVIRUS",
       "file": "FORTINET_FORTIMAIL_KV_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTIMAIL_KV_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "antivirus logs"
     }
   ]
 }

@@ -32,28 +32,32 @@
       "file": "WITHSECURE_ELEMENTS_JSON_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "WITHSECURE_ELEMENTS_JSON_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "malware, AMSI and DeepGuard detections"
     },
     {
       "name": "WITHSECURE_ELEMENTS_JSON_CHILD_THIRDPARTYALERT",
       "file": "WITHSECURE_ELEMENTS_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "WITHSECURE_ELEMENTS_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "every other security event, such as EDR incidents"
     },
     {
       "name": "WITHSECURE_ELEMENTS_JSON_CHILD_AUTH",
       "file": "WITHSECURE_ELEMENTS_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "WITHSECURE_ELEMENTS_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "administrator logins"
     },
     {
       "name": "WITHSECURE_ELEMENTS_JSON_CHILD_CLOUDAUDIT",
       "file": "WITHSECURE_ELEMENTS_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "WITHSECURE_ELEMENTS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other audit log action"
     }
   ],
   "bridge": "bridges/withsecure-elements-events"

@@ -34,21 +34,24 @@
       "file": "CYLANCEPROTECT_SYSLOG_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "CYLANCEPROTECT_SYSLOG_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "threat, memory protection and script control events"
     },
     {
       "name": "CYLANCEPROTECT_SYSLOG_CHILD_AUTH",
       "file": "CYLANCEPROTECT_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "CYLANCEPROTECT_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins to the console"
     },
     {
       "name": "CYLANCEPROTECT_SYSLOG_CHILD_CLOUDAUDIT",
       "file": "CYLANCEPROTECT_SYSLOG_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "CYLANCEPROTECT_SYSLOG_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "what console users and API applications did"
     }
   ]
 }

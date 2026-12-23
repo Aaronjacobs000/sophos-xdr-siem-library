@@ -32,14 +32,16 @@
       "file": "BITDEFENDER_GZ_JSONRPC_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "BITDEFENDER_GZ_JSONRPC_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "malware detections"
     },
     {
       "name": "BITDEFENDER_GZ_JSONRPC_CHILD_THIRDPARTYALERT",
       "file": "BITDEFENDER_GZ_JSONRPC_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "BITDEFENDER_GZ_JSONRPC_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "EDR and XDR incidents, network attacks and other detections"
     }
   ]
 }

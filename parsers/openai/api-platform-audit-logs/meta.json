@@ -26,13 +26,15 @@
       "name": "OPENAI_API_AUDIT_JSON_STANDALONE_AUTH",
       "file": "OPENAI_API_AUDIT_JSON_STANDALONE_AUTH.parser.txt",
       "role": "standalone",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins and logouts"
     },
     {
       "name": "OPENAI_API_AUDIT_JSON_STANDALONE_MGMT",
       "file": "OPENAI_API_AUDIT_JSON_STANDALONE_MGMT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "audit events other than logins, such as API key and user changes"
     }
   ]
 }

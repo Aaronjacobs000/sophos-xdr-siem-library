@@ -29,13 +29,15 @@
       "name": "NUTANIX_PC_AUDIT_JSON_STANDALONE_CLOUDAUDIT",
       "file": "NUTANIX_PC_AUDIT_JSON_STANDALONE_CLOUDAUDIT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "Prism Central audit logs"
     },
     {
       "name": "NUTANIX_FLOW_HITLOG_SYSLOG_STANDALONE_NETFLOW",
       "file": "NUTANIX_FLOW_HITLOG_SYSLOG_STANDALONE_NETFLOW.parser.txt",
       "role": "standalone",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "Flow Network Security policy hit logs"
     }
   ]
 }

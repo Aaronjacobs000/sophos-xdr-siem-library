@@ -46,21 +46,24 @@
       "file": "HUAWEI_VRP_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "HUAWEI_VRP_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, failures, sign-outs and lockouts"
     },
     {
       "name": "HUAWEI_VRP_SYSLOG_CHILD_MGMT",
       "file": "HUAWEI_VRP_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "HUAWEI_VRP_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "commands and local account changes"
     },
     {
       "name": "HUAWEI_VRP_SYSLOG_CHILD_NIDS",
       "file": "HUAWEI_VRP_SYSLOG_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "HUAWEI_VRP_SYSLOG_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "attack defense messages"
     }
   ]
 }

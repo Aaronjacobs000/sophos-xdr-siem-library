@@ -39,21 +39,24 @@
       "file": "AUDIOCODES_SBC_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "AUDIOCODES_SBC_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "Activity Log sign-ins and sign-outs"
     },
     {
       "name": "AUDIOCODES_SBC_SYSLOG_CHILD_MGMT",
       "file": "AUDIOCODES_SBC_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "AUDIOCODES_SBC_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "Activity Log changes and CLI commands"
     },
     {
       "name": "AUDIOCODES_SBC_SYSLOG_CHILD_THIRDPARTYALERT",
       "file": "AUDIOCODES_SBC_SYSLOG_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "AUDIOCODES_SBC_SYSLOG_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "alarms"
     }
   ]
 }

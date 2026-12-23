@@ -35,14 +35,16 @@
       "file": "ARUBA_AOSCX_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "ARUBA_AOSCX_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins and sign-outs, and 802.1X and MAC authentication"
     },
     {
       "name": "ARUBA_AOSCX_SYSLOG_CHILD_MGMT",
       "file": "ARUBA_AOSCX_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "ARUBA_AOSCX_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "commands, user changes and configuration changes"
     }
   ]
 }

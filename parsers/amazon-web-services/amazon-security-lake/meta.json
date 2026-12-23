@@ -36,42 +36,48 @@
       "file": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "AMAZON_SECURITY_LAKE_OCSF_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "AWS API activity, such as CloudTrail events and EKS audit logs"
     },
     {
       "name": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_AUTH",
       "file": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "AMAZON_SECURITY_LAKE_OCSF_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, such as CloudTrail console sign-ins"
     },
     {
       "name": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_NETFLOW",
       "file": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "AMAZON_SECURITY_LAKE_OCSF_JSON_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "VPC Flow Logs"
     },
     {
       "name": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_HTTP",
       "file": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "AMAZON_SECURITY_LAKE_OCSF_JSON_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "AWS WAF logs"
     },
     {
       "name": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_DNSQUERY",
       "file": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_DNSQUERY.parser.txt",
       "role": "child",
       "parent": "AMAZON_SECURITY_LAKE_OCSF_JSON_PARENT",
-      "schema": "scwx.dnsquery"
+      "schema": "scwx.dnsquery",
+      "reads": "Route 53 Resolver query logs"
     },
     {
       "name": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_THIRDPARTYALERT",
       "file": "AMAZON_SECURITY_LAKE_OCSF_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "AMAZON_SECURITY_LAKE_OCSF_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "findings, such as those from Security Hub"
     }
   ],
   "bridge": "bridges/amazon-security-lake"

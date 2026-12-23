@@ -33,14 +33,16 @@
       "file": "RSA_AM_CSV_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "RSA_AM_CSV_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "authentications, sign-outs and lockouts (audit.runtime lines)"
     },
     {
       "name": "RSA_AM_CSV_CHILD_CLOUDAUDIT",
       "file": "RSA_AM_CSV_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "RSA_AM_CSV_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "admin and system log lines (audit.admin and system lines)"
     }
   ]
 }

@@ -30,27 +30,31 @@
       "name": "TOMCAT_ACCESS_STANDALONE_HTTP",
       "file": "TOMCAT_ACCESS_STANDALONE_HTTP.parser.txt",
       "role": "standalone",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "Tomcat access logs, in the default common pattern or JSON"
     },
     {
       "name": "TOMCAT_JULI_PARENT",
       "file": "TOMCAT_JULI_PARENT.parser.txt",
       "role": "parent",
-      "schema": "scwx.generic"
+      "schema": "scwx.generic",
+      "reads": "Tomcat's own logs, such as catalina.out and the localhost and manager logs"
     },
     {
       "name": "TOMCAT_JULI_CHILD_AUTH",
       "file": "TOMCAT_JULI_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "TOMCAT_JULI_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins refused because the user is locked out"
     },
     {
       "name": "TOMCAT_JULI_CHILD_MGMT",
       "file": "TOMCAT_JULI_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "TOMCAT_JULI_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "web application deployments and shutdowns"
     }
   ]
 }

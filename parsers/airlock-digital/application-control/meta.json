@@ -35,21 +35,24 @@
       "file": "AIRLOCK_DIGITAL_JSON_CHILD_PROCESS.parser.txt",
       "role": "child",
       "parent": "AIRLOCK_DIGITAL_JSON_PARENT",
-      "schema": "scwx.process"
+      "schema": "scwx.process",
+      "reads": "executions the policy allowed"
     },
     {
       "name": "AIRLOCK_DIGITAL_JSON_CHILD_THIRDPARTYALERT",
       "file": "AIRLOCK_DIGITAL_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "AIRLOCK_DIGITAL_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "blocked, audit mode and one-time password executions"
     },
     {
       "name": "AIRLOCK_DIGITAL_JSON_CHILD_MGMT",
       "file": "AIRLOCK_DIGITAL_JSON_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "AIRLOCK_DIGITAL_JSON_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "server activity and policy changes"
     }
   ]
 }

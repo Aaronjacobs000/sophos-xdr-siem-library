@@ -32,21 +32,24 @@
       "file": "APPGATE_SDP_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "APPGATE_SDP_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "client, administrator and appliance sign-ins"
     },
     {
       "name": "APPGATE_SDP_JSON_CHILD_NETFLOW",
       "file": "APPGATE_SDP_JSON_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "APPGATE_SDP_JSON_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "connections through a Gateway"
     },
     {
       "name": "APPGATE_SDP_JSON_CHILD_CLOUDAUDIT",
       "file": "APPGATE_SDP_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "APPGATE_SDP_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "administrator changes"
     }
   ]
 }

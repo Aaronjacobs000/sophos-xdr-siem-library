@@ -33,14 +33,16 @@
       "file": "BEYONDTRUST_SRA_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "BEYONDTRUST_SRA_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins, logouts and password changes"
     },
     {
       "name": "BEYONDTRUST_SRA_SYSLOG_CHILD_MGMT",
       "file": "BEYONDTRUST_SRA_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "BEYONDTRUST_SRA_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "other events, such as user, policy and vault account changes"
     }
   ]
 }

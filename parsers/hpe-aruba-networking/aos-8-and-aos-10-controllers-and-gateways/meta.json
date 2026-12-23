@@ -33,21 +33,24 @@
       "file": "ARUBA_AOS_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "ARUBA_AOS_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "user and management authentication"
     },
     {
       "name": "ARUBA_AOS_SYSLOG_CHILD_MGMT",
       "file": "ARUBA_AOS_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "ARUBA_AOS_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "configuration commands and management user changes"
     },
     {
       "name": "ARUBA_AOS_SYSLOG_CHILD_THIRDPARTYALERT",
       "file": "ARUBA_AOS_SYSLOG_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "ARUBA_AOS_SYSLOG_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "rogue and interfering access points"
     }
   ]
 }

@@ -38,14 +38,16 @@
       "file": "VMWARE_ESXI_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "VMWARE_ESXI_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "host logins and lockouts"
     },
     {
       "name": "VMWARE_ESXI_SYSLOG_CHILD_MGMT",
       "file": "VMWARE_ESXI_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "VMWARE_ESXI_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "commands typed in the ESXi Shell"
     }
   ]
 }

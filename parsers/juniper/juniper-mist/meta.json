@@ -33,21 +33,24 @@
       "file": "JUNIPER_MIST_WEBHOOK_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "JUNIPER_MIST_WEBHOOK_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "configuration changes (audits webhooks)"
     },
     {
       "name": "JUNIPER_MIST_WEBHOOK_JSON_CHILD_THIRDPARTYALERT",
       "file": "JUNIPER_MIST_WEBHOOK_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "JUNIPER_MIST_WEBHOOK_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "security, infrastructure and Marvis alarms (alarms webhooks)"
     },
     {
       "name": "JUNIPER_MIST_WEBHOOK_JSON_CHILD_AUTH",
       "file": "JUNIPER_MIST_WEBHOOK_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "JUNIPER_MIST_WEBHOOK_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "network sign-ins (nac-events webhooks)"
     }
   ],
   "bridge": "bridges/webhook-relay"

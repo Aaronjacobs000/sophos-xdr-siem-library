@@ -33,14 +33,16 @@
       "file": "GITLAB_AUDIT_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "GITLAB_AUDIT_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, failures and locked users"
     },
     {
       "name": "GITLAB_AUDIT_JSON_CHILD_CLOUDAUDIT",
       "file": "GITLAB_AUDIT_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "GITLAB_AUDIT_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other audit event, such as Git, member and token activity"
     }
   ]
 }

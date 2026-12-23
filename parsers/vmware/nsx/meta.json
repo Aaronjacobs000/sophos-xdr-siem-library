@@ -37,21 +37,24 @@
       "file": "VMWARE_NSX_SYSLOG_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "VMWARE_NSX_SYSLOG_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "firewall packet logs"
     },
     {
       "name": "VMWARE_NSX_SYSLOG_CHILD_AUTH",
       "file": "VMWARE_NSX_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "VMWARE_NSX_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "NSX Manager logins and logouts"
     },
     {
       "name": "VMWARE_NSX_SYSLOG_CHILD_MGMT",
       "file": "VMWARE_NSX_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "VMWARE_NSX_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "API calls, CLI commands and other audit messages"
     }
   ]
 }

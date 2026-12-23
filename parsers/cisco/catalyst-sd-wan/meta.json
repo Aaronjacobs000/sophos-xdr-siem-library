@@ -36,28 +36,32 @@
       "file": "CISCO_SDWAN_SYSLOG_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "CISCO_SDWAN_SYSLOG_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "packets dropped by an implicit ACL"
     },
     {
       "name": "CISCO_SDWAN_SYSLOG_CHILD_NIDS",
       "file": "CISCO_SDWAN_SYSLOG_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "CISCO_SDWAN_SYSLOG_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "intrusion prevention alerts"
     },
     {
       "name": "CISCO_SDWAN_SYSLOG_CHILD_HTTP",
       "file": "CISCO_SDWAN_SYSLOG_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "CISCO_SDWAN_SYSLOG_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "URL filtering alerts"
     },
     {
       "name": "CISCO_SDWAN_SYSLOG_CHILD_ANTIVIRUS",
       "file": "CISCO_SDWAN_SYSLOG_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "CISCO_SDWAN_SYSLOG_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "Advanced Malware Protection alerts"
     }
   ]
 }

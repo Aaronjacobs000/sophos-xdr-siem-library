@@ -33,21 +33,24 @@
       "file": "WEBEX_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "WEBEX_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "user and admin sign-ins and sign-outs"
     },
     {
       "name": "WEBEX_JSON_CHILD_CLOUDAUDIT",
       "file": "WEBEX_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "WEBEX_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "admin changes made in Control Hub"
     },
     {
       "name": "WEBEX_JSON_CHILD_CALLS",
       "file": "WEBEX_JSON_CHILD_CALLS.parser.txt",
       "role": "child",
       "parent": "WEBEX_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "Webex Calling call records"
     }
   ],
   "bridge": "bridges/webex-audit-and-call-history"

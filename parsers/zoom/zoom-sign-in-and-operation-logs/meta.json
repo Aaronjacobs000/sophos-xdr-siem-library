@@ -30,14 +30,16 @@
       "file": "ZOOM_REPORTS_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "ZOOM_REPORTS_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins and sign-outs"
     },
     {
       "name": "ZOOM_REPORTS_JSON_CHILD_CLOUDAUDIT",
       "file": "ZOOM_REPORTS_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "ZOOM_REPORTS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "operation logs"
     }
   ],
   "bridge": "bridges/zoom-report-logs"

@@ -30,21 +30,24 @@
       "file": "TPLINK_OMADA_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "TPLINK_OMADA_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "controller, VPN, portal and 802.1X sign-ins"
     },
     {
       "name": "TPLINK_OMADA_JSON_CHILD_THIRDPARTYALERT",
       "file": "TPLINK_OMADA_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "TPLINK_OMADA_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "gateway attack detections"
     },
     {
       "name": "TPLINK_OMADA_JSON_CHILD_MGMT",
       "file": "TPLINK_OMADA_JSON_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "TPLINK_OMADA_JSON_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "audit logs"
     }
   ],
   "bridge": "bridges/tp-link-omada-logs"

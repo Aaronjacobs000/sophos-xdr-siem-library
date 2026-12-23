@@ -36,14 +36,16 @@
       "file": "FORCEPOINT_DLP_CEF_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "FORCEPOINT_DLP_CEF_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "DLP incidents and risk ranking cases"
     },
     {
       "name": "FORCEPOINT_DLP_CEF_CHILD_MGMT",
       "file": "FORCEPOINT_DLP_CEF_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "FORCEPOINT_DLP_CEF_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "audit log messages"
     }
   ]
 }

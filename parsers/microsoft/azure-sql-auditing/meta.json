@@ -29,14 +29,16 @@
       "file": "AZURE_SQL_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "Azure_Monitor_Master",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins and logouts"
     },
     {
       "name": "AZURE_SQL_JSON_CHILD_CLOUDAUDIT",
       "file": "AZURE_SQL_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "Azure_Monitor_Master",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other audited action, such as queries"
     }
   ]
 }

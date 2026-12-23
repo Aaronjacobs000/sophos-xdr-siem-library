@@ -35,21 +35,24 @@
       "file": "TRENDMICRO_DDI_CEF_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "TRENDMICRO_DDI_CEF_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "threat, web reputation and disruptive application logs"
     },
     {
       "name": "TRENDMICRO_DDI_CEF_CHILD_MGMT",
       "file": "TRENDMICRO_DDI_CEF_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "TRENDMICRO_DDI_CEF_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "system logs"
     },
     {
       "name": "TRENDMICRO_DDI_CEF_CHILD_THIRDPARTYALERT",
       "file": "TRENDMICRO_DDI_CEF_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "TRENDMICRO_DDI_CEF_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "Virtual Analyzer file analysis results"
     }
   ]
 }

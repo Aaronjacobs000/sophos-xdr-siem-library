@@ -31,14 +31,16 @@
       "file": "SPLASHTOP_SIEM_ECS_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "SPLASHTOP_SIEM_ECS_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "failed logins"
     },
     {
       "name": "SPLASHTOP_SIEM_ECS_CHILD_CLOUDAUDIT",
       "file": "SPLASHTOP_SIEM_ECS_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "SPLASHTOP_SIEM_ECS_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "team changes and session logs"
     }
   ]
 }

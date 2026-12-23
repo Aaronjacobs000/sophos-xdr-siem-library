@@ -36,14 +36,16 @@
       "file": "MSSQL_AUDIT_SNARE_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "SNARE_Unsupported",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins and logouts"
     },
     {
       "name": "MSSQL_AUDIT_SNARE_CHILD_MGMT",
       "file": "MSSQL_AUDIT_SNARE_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "SNARE_Unsupported",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "every other audited action, such as queries and permission changes"
     }
   ]
 }

@@ -37,35 +37,40 @@
       "file": "STORMSHIELD_SNS_KV_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "STORMSHIELD_SNS_KV_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "connection, filter and NAT logs"
     },
     {
       "name": "STORMSHIELD_SNS_KV_CHILD_NIDS",
       "file": "STORMSHIELD_SNS_KV_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "STORMSHIELD_SNS_KV_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "intrusion prevention alarms"
     },
     {
       "name": "STORMSHIELD_SNS_KV_CHILD_HTTP",
       "file": "STORMSHIELD_SNS_KV_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "STORMSHIELD_SNS_KV_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "HTTP proxy logs"
     },
     {
       "name": "STORMSHIELD_SNS_KV_CHILD_AUTH",
       "file": "STORMSHIELD_SNS_KV_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "STORMSHIELD_SNS_KV_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "user authentication and SSL VPN sign-ins"
     },
     {
       "name": "STORMSHIELD_SNS_KV_CHILD_MGMT",
       "file": "STORMSHIELD_SNS_KV_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "STORMSHIELD_SNS_KV_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "commands administrators ran on the firewall"
     }
   ]
 }

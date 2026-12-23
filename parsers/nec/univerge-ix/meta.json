@@ -36,35 +36,40 @@
       "file": "NEC_IX_SYSLOG_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "NEC_IX_SYSLOG_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "IP filter logs"
     },
     {
       "name": "NEC_IX_SYSLOG_CHILD_NIDS",
       "file": "NEC_IX_SYSLOG_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "NEC_IX_SYSLOG_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "intrusion detection and IPS logs"
     },
     {
       "name": "NEC_IX_SYSLOG_CHILD_ANTIVIRUS",
       "file": "NEC_IX_SYSLOG_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "NEC_IX_SYSLOG_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "viruses found"
     },
     {
       "name": "NEC_IX_SYSLOG_CHILD_HTTP",
       "file": "NEC_IX_SYSLOG_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "NEC_IX_SYSLOG_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "URL filtering and web guard logs"
     },
     {
       "name": "NEC_IX_SYSLOG_CHILD_AUTH",
       "file": "NEC_IX_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "NEC_IX_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins and failures"
     }
   ]
 }

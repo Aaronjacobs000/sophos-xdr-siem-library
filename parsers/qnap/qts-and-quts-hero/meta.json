@@ -35,21 +35,24 @@
       "file": "QNAP_QULOG_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "QNAP_QULOG_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins, failures and logouts"
     },
     {
       "name": "QNAP_QULOG_SYSLOG_CHILD_FILEMOD",
       "file": "QNAP_QULOG_SYSLOG_CHILD_FILEMOD.parser.txt",
       "role": "child",
       "parent": "QNAP_QULOG_SYSLOG_PARENT",
-      "schema": "scwx.filemod"
+      "schema": "scwx.filemod",
+      "reads": "file and folder changes"
     },
     {
       "name": "QNAP_QULOG_SYSLOG_CHILD_MGMT",
       "file": "QNAP_QULOG_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "QNAP_QULOG_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "event log lines that name a user"
     }
   ]
 }

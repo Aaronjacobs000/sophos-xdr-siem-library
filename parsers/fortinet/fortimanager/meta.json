@@ -32,21 +32,24 @@
       "file": "FORTINET_FORTIMANAGER_KV_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "Fortinet_Event",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "administrator sign-ins"
     },
     {
       "name": "FORTINET_FORTIMANAGER_SYSTEM_KV_CHILD_MGMT",
       "file": "FORTINET_FORTIMANAGER_SYSTEM_KV_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "Fortinet_Event",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "system events, such as restarts, CLI commands and settings changes"
     },
     {
       "name": "FORTINET_FORTIMANAGER_KV_CHILD_MGMT",
       "file": "FORTINET_FORTIMANAGER_KV_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "Fortinet_Master_non-cef",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "configuration events, such as object changes and policy installs"
     }
   ]
 }

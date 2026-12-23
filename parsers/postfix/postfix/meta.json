@@ -37,14 +37,16 @@
       "file": "POSTFIX_SYSLOG_CHILD_EMAIL.parser.txt",
       "role": "child",
       "parent": "POSTFIX_SYSLOG_PARENT",
-      "schema": "scwx.email"
+      "schema": "scwx.email",
+      "reads": "mail queued, delivered, rejected or held"
     },
     {
       "name": "POSTFIX_SYSLOG_CHILD_AUTH",
       "file": "POSTFIX_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "POSTFIX_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "SMTP sign-ins"
     }
   ]
 }

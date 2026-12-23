@@ -31,14 +31,16 @@
       "file": "ONELOGIN_EVENTS_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "ONELOGIN_EVENTS_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, sign-outs, lockouts and password changes"
     },
     {
       "name": "ONELOGIN_EVENTS_JSON_CHILD_CLOUDAUDIT",
       "file": "ONELOGIN_EVENTS_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "ONELOGIN_EVENTS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other event, such as user, role and app changes"
     }
   ]
 }

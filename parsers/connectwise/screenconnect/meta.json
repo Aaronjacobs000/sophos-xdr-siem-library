@@ -33,14 +33,16 @@
       "file": "SCREENCONNECT_WEBREQUEST_KV_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "SCREENCONNECT_WEBREQUEST_KV_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins, password changes, and session connects and disconnects"
     },
     {
       "name": "SCREENCONNECT_WEBREQUEST_KV_CHILD_MANAGEMENTEVENT",
       "file": "SCREENCONNECT_WEBREQUEST_KV_CHILD_MANAGEMENTEVENT.parser.txt",
       "role": "child",
       "parent": "SCREENCONNECT_WEBREQUEST_KV_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "other session events, such as commands run and files sent"
     }
   ]
 }

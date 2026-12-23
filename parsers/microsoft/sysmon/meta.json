@@ -29,35 +29,40 @@
       "file": "MICROSOFT_SYSMON_SNARE_CHILD_PROCESS.parser.txt",
       "role": "child",
       "parent": "SNARE_Unsupported",
-      "schema": "scwx.process"
+      "schema": "scwx.process",
+      "reads": "process creation (event 1)"
     },
     {
       "name": "MICROSOFT_SYSMON_SNARE_CHILD_NETFLOW",
       "file": "MICROSOFT_SYSMON_SNARE_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "SNARE_Unsupported",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "network connections (event 3)"
     },
     {
       "name": "MICROSOFT_SYSMON_SNARE_CHILD_DNSQUERY",
       "file": "MICROSOFT_SYSMON_SNARE_CHILD_DNSQUERY.parser.txt",
       "role": "child",
       "parent": "SNARE_Unsupported",
-      "schema": "scwx.dnsquery"
+      "schema": "scwx.dnsquery",
+      "reads": "DNS queries (event 22)"
     },
     {
       "name": "MICROSOFT_SYSMON_SNARE_CHILD_FILEMOD",
       "file": "MICROSOFT_SYSMON_SNARE_CHILD_FILEMOD.parser.txt",
       "role": "child",
       "parent": "SNARE_Unsupported",
-      "schema": "scwx.filemod"
+      "schema": "scwx.filemod",
+      "reads": "files created and deleted (events 11, 23 and 26 to 29)"
     },
     {
       "name": "MICROSOFT_SYSMON_SNARE_CHILD_REGISTRY",
       "file": "MICROSOFT_SYSMON_SNARE_CHILD_REGISTRY.parser.txt",
       "role": "child",
       "parent": "SNARE_Unsupported",
-      "schema": "scwx.registry"
+      "schema": "scwx.registry",
+      "reads": "registry changes (events 12 to 14)"
     }
   ]
 }

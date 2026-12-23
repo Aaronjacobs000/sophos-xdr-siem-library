@@ -36,28 +36,32 @@
       "file": "FIREBLOCKS_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "FIREBLOCKS_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "audit log sign-ins, failures, and password and 2FA resets"
     },
     {
       "name": "FIREBLOCKS_JSON_CHILD_THIRDPARTYALERT",
       "file": "FIREBLOCKS_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "FIREBLOCKS_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "audit log alerts, such as transactions blocked, rejected or flagged"
     },
     {
       "name": "FIREBLOCKS_JSON_CHILD_CLOUDAUDIT",
       "file": "FIREBLOCKS_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "FIREBLOCKS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other audit log event"
     },
     {
       "name": "FIREBLOCKS_JSON_CHILD_WEBHOOK",
       "file": "FIREBLOCKS_JSON_CHILD_WEBHOOK.parser.txt",
       "role": "child",
       "parent": "FIREBLOCKS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "webhook notifications"
     }
   ],
   "bridge": "bridges/fireblocks-audit-logs"

@@ -26,19 +26,22 @@
       "name": "OPENAI_CHATGPT_CLP_JSON_STANDALONE_AUTH",
       "file": "OPENAI_CHATGPT_CLP_JSON_STANDALONE_AUTH.parser.txt",
       "role": "standalone",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "AUTH_LOG records: sign-ins, sign-outs and password resets"
     },
     {
       "name": "OPENAI_CHATGPT_CLP_JSON_STANDALONE_AUDIT",
       "file": "OPENAI_CHATGPT_CLP_JSON_STANDALONE_AUDIT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "AUDIT_LOG records: changes to settings, roles, keys and sharing"
     },
     {
       "name": "OPENAI_CHATGPT_CLP_JSON_STANDALONE_CONVERSATION",
       "file": "OPENAI_CHATGPT_CLP_JSON_STANDALONE_CONVERSATION.parser.txt",
       "role": "standalone",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "CONVERSATION_MESSAGE records: who sent each message, when and with which model"
     }
   ]
 }

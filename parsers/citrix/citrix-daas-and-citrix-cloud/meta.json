@@ -34,21 +34,24 @@
       "file": "CITRIX_CLOUD_JSON_CHILD_CLOUDAUDIT_SYSTEMLOG.parser.txt",
       "role": "child",
       "parent": "CITRIX_CLOUD_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "Citrix Cloud System Log records"
     },
     {
       "name": "CITRIX_CLOUD_JSON_CHILD_CLOUDAUDIT_CONFIGLOG",
       "file": "CITRIX_CLOUD_JSON_CHILD_CLOUDAUDIT_CONFIGLOG.parser.txt",
       "role": "child",
       "parent": "CITRIX_CLOUD_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "Citrix DaaS Configuration Logging operations"
     },
     {
       "name": "CITRIX_CLOUD_JSON_CHILD_AUTH",
       "file": "CITRIX_CLOUD_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "CITRIX_CLOUD_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "connections to virtual apps and desktops"
     }
   ],
   "bridge": "bridges/citrix-cloud-logs"

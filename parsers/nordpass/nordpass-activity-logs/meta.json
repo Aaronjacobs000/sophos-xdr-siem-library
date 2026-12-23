@@ -31,14 +31,16 @@
       "file": "NORDPASS_ACTIVITY_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "NORDPASS_ACTIVITY_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins and vault unlocks"
     },
     {
       "name": "NORDPASS_ACTIVITY_JSON_CHILD_CLOUDAUDIT",
       "file": "NORDPASS_ACTIVITY_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "NORDPASS_ACTIVITY_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other activity, such as items viewed, shared or deleted"
     }
   ],
   "bridge": "bridges/nordpass-activity-logs"
