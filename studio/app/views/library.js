@@ -9,7 +9,7 @@ import { call } from '../emulator-client.js';
 import { resultCard, resultDetail } from './test.js';
 import { problemRow, SHIP_LABELS, FORMAT_LABELS, notesView, searchList } from './common.js';
 import { analyse } from '../plan.js';
-import { parserSets, setTitle, setSize, formValues, addIntro, addSteps, readsText, sampleIndexFor, checkQuery, queryNote, isGlobalChild, richParts } from '../../core/addsteps.js';
+import { parserSets, setTitle, setSize, formValues, addIntro, addSteps, readsText, sampleLineFor, setSearches, isGlobalChild, richParts } from '../../core/addsteps.js';
 import { starSlot, popularSlot } from '../stars.js';
 import { rulesPanel, rulesFor, ruleHitsPanel } from './rules.js';
 
@@ -165,9 +165,11 @@ function drawEntry(root, e) {
 // to add it in Sophos Fusion. core/addsteps.js works all of it out from meta.json and the samples.
 function addPanel(e) {
   const parsers = e.meta.parsers;
-  const sets = parserSets(parsers);
-  const intro = addIntro(parsers);
-  const { before, steps } = addSteps(parsers, { bridge: hasBridge(e.meta) });
+  const addAll = e.meta.add_all === true;
+  const sets = parserSets(parsers, { addAll });
+  const searches = setSearches(parsers, e.expected, { addAll });
+  const intro = addIntro(parsers, { addAll });
+  const { before, steps } = addSteps(parsers, { bridge: hasBridge(e.meta), addAll });
   const sec = h('section', { class: 'panel addpanel', 'aria-labelledby': 'add-h' },
     h('h2', { id: 'add-h', text: `Add ${parsers.length === 1 ? 'this parser' : 'these parsers'} to Sophos Fusion` }));
   if (intro) sec.append(h('p', { class: 'sub', text: intro }));
@@ -175,7 +177,7 @@ function addPanel(e) {
   if (before) how.append(h('p', { class: 'addbefore', text: before }));
   how.append(h('ol', { class: 'steps-list' }, steps.map((s) => h('li', {}, rich(s.text), s.more.length ? h('ul', { class: 'more' }, s.more.map((t) => h('li', {}, rich(t)))) : null))));
   const list = h('div', { class: 'addsets' });
-  for (const set of sets) {
+  for (const [n, set] of sets.entries()) {
     const several = sets.length > 1;
     const box = h('section', { class: 'addset' });
     const title = several ? setTitle(set) : '';
@@ -183,11 +185,11 @@ function addPanel(e) {
     if (title && setSize(set)) box.append(h('p', { class: 'sub', text: setSize(set) }));
     const ordered = set.kind === 'family';
     box.append(h(ordered ? 'ol' : 'ul', { class: 'addcards' }, set.parsers.map((p, i) => addCard(e, p, { order: ordered ? i + 1 : 0, reads: readsText(p, set, several && i === 0 && set.kind !== 'builtin') }))));
-    const query = checkQuery(set, e.expected, parsers.length > 1);
+    const { query, note } = searches[n];
     if (query) {
       box.append(h('div', { class: 'addcheck' }, h('span', { class: 'sub', text: 'Search that shows it\'s working' }),
         h('div', { class: 'addline' }, h('code', { class: 'fname', text: query }), h('button', { class: 'btn quiet small', onclick: () => copyText(query, 'Copied the search'), text: 'Copy search' })),
-        queryNote(set) ? h('p', { class: 'sub', text: queryNote(set) }) : null));
+        note ? h('p', { class: 'sub', text: note }) : null));
     }
     list.append(box);
   }
@@ -202,7 +204,7 @@ const ROLE_LABELS = { parent: 'Parent', child: 'Child', standalone: 'Standalone'
 // order: the parser's place in its set, or 0 when the order doesn't matter.
 function addCard(e, p, { order, reads }) {
   const text = e.texts[p.name] || '';
-  const sample = e.samples[sampleIndexFor(p.name, e.expected)];
+  const sample = sampleLineFor(p.name, text, e.samples, e.expected);
   const { rows, note } = formValues(p, e.meta.parsers, e.meta.format);
   const code = h('pre', { class: 'code codeview scriptview', id: `script-${p.name}`, tabindex: '0', role: 'region', 'aria-label': `${p.name} script`, hidden: true });
   const btn = (label, onclick, attrs = {}) => h('button', { class: 'btn quiet small', 'aria-label': `${label}: ${p.name}`, onclick, text: label, ...attrs });

@@ -228,7 +228,7 @@ function downloadPack(results) {
     '',
     `ADD ${order.length === 1 ? 'THIS PARSER' : 'THESE PARSERS'} TO SOPHOS FUSION`,
     '',
-    ...addText(state.parsers, entry.meta.format, entry.expected),
+    ...addText(state.parsers, entry.meta.format, entry.expected, { addAll: entry.meta.add_all === true }),
     '',
     'Files:',
     '  *.parser.txt   one script per parser',

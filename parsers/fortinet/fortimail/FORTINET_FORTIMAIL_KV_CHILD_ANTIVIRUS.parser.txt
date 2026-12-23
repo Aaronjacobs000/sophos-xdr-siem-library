@@ -1,14 +1,49 @@
 !SAMPLE=<6>date=2026-10-13 time=01:24:32 device_id=FEVM020000123456 log_id=0100000924 type=virus subtype=infected pri=information from="invoices@example.org" to="jdoe@example.com" src=203.0.113.9 session_id="pzkrnvltgw" msg="The file invoice_1013.zip is infected with EICAR_TEST_FILE."
-!CONFIRMWITH=EXPRESSION
-!CONFIRMSTRING=eventType$=="virus"
+!PARENT=Fortinet_Master_non-cef
+!CONFIRMWITH=PATTERN
+!CONFIRMSTRING=\bdevice_id=FE\S*\s+log_id=\d{9,10}\s+type=virus\s+(?:subtype=\S+\s+)?pri=
 !SCHEMA=scwx.antivirus
 
 # Parser Studio 0.1.0: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
 # Emulator result, not run in Sophos NG-SIEM. Test with Parse Message and Run Test before you turn it on.
-# Source: Fortinet FortiMail remote logging (key=value).
-# Child of FORTINET_FORTIMAIL_KV_PARENT: antivirus (type=virus) logs to Antivirus. The action
-# taken is in the matching history log (same session_id), not here.
-# kv, client, eventType$, sensorType$, hostId$ and eventTimeUsec$ come from the parent.
+# Source: Fortinet FortiMail remote logging (key=value), syslog to the data collector:
+#   <PRI>date=<date> time=<time> [eventtime=<ms> tz="<+-HHMM>"] device_id=<serial> log_id=<10 digits>
+#   type=<type> [subtype=<subtype>] pri=<level> <body>
+# FortiMail writes log_id, device_id and pri; FortiGate writes logid, devid and level.
+# FortiMail serial numbers start with FE, so the confirm string asks for device_id=FE: FortiManager
+# writes the same log_id, type and pri keys with an FMG serial.
+# Child of the built-in Fortinet_Master_non-cef, which takes these lines first. In Sophos Fusion, turn on Set
+# Global Parent in Parser Script. The parser reads the whole line itself, not the parent's variables.
+# Antivirus (type=virus) logs go to Antivirus. The action taken is in the matching history log (same
+# session_id), not here.
+
+kvm = originalData$|(?P<kv>date=\d{4}-\d{2}-\d{2}\s.*)$
+# CEF() reads the pairs: it keeps a quoted value whole even when it holds " key=" text, which
+# SPLIT_NAME_VALUES cuts in Sophos NG-SIEM, and it ends an unquoted value at the next " key=".
+kv = CEF("CEF:0|Fortinet|FortiMail|0|kv|kv|0|" + kvm["kv"])
+
+# event_type is FortiMail's type.
+sensorType$ = "Fortinet FortiMail"
+eventType$ = kv["type"]
+hostId$ = kv["device_id"]
+
+# Event time: eventtime (epoch ms, FortiMail 8.0), else date and time in the zone tz names,
+# else date and time read as UTC.
+ms = STRING(kv["eventtime"])
+dt = STRING(kv["date"]) + " " + STRING(kv["time"])
+tz = STRING(kv["tz"])
+eventTimeUsec$ = DATETIME(dt, "2006-01-02 15:04:05")
+eventTimeUsec$ = IF tz != "" THEN DATETIME(dt + " " + tz, "2006-01-02 15:04:05 -0700") ELSE eventTimeUsec$
+eventTimeUsec$ = IF ms != "" THEN INT(ms, 10) * 1000 ELSE eventTimeUsec$
+
+# client_ip is new in 8.0; older logs put the address in client_name as [a.b.c.d], and
+# antivirus logs in src.
+client = STRING(kv["client_ip"])
+cname = STRING(kv["client_name"])
+bracket = cname|^\[(?P<ip>[0-9A-Fa-f.:]+)\]$
+client = IF client == "" THEN bracket["ip"] ELSE client
+client = IF client == "" AND IS_VALID_IP(cname) THEN cname ELSE client
+client = IF client == "" THEN STRING(kv["src"]) ELSE client
 
 # msg: "The file <file> is infected with <virus>." virus_name is new in 8.0.
 msg = STRING(kv["msg"])

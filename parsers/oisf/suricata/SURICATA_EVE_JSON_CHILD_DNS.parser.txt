@@ -1,14 +1,29 @@
 !SAMPLE=Oct  7 22:16:10 ids01 suricata[2201]: {"timestamp":"2026-10-07T22:16:10.004512+0000","flow_id":2093384551023887,"in_iface":"eth1","event_type":"dns","src_ip":"192.0.2.50","src_port":53122,"dest_ip":"192.0.2.53","dest_port":53,"proto":"UDP","dns":{"version":3,"type":"request","id":16000,"queries":[{"rrname":"update.example.com","rrtype":"A"}]}}
-!CONFIRMWITH=EXPRESSION
-!CONFIRMSTRING=eventType$=="dns"
+!PARENT=suricata_generic
+!CONFIRMWITH=PATTERN
+!CONFIRMSTRING=suricata(\[\d+\])?:\s*\{"timestamp":"[^"]+","flow_id":\d+(?:,"[^"]+":(?:"[^"]*"|-?\d+))*,"event_type":"dns"
 !SCHEMA=scwx.dnsquery
+!TRIMALLOFF
 
 # Parser Studio 0.1.0: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
 # Emulator result, not run in Sophos NG-SIEM. Test with Parse Message and Run Test before you turn it on.
 # Source: Suricata EVE JSON (eve-log with type: syslog), JSON over syslog to the data collector.
-# Child of SURICATA_EVE_JSON_PARENT: dns records to the DNS schema.
+# Child of the built-in suricata_generic, which takes these lines first. In Sophos Fusion, turn on Set
+# Global Parent in Parser Script. The parser reads the whole line itself, not the parent's variables.
+# DNS records go to the DNS schema.
+# !TRIMALLOFF stops TRIM_ALL() stripping braces from JSON values.
+
+# Cut the JSON object off the end of the syslog line, then parse it.
+jsonMatch = originalData$|(\{.*})$
+json = IF jsonMatch[1] != "" THEN JSON(jsonMatch[1]) ELSE NULL
+
+eventType$ = json["$.event_type"]
+sensorType$ = "Suricata"
+
+# Every EVE record carries a time with a zone offset.
+eventTime = DATETIME(json["$.timestamp"], "2006-01-02T15:04:05.999999999Z0700")
+
 # Setting query_name lets the Domain Generation Algorithms and Domain Watchlist detectors use these events.
-# json, eventTime, eventType$ and sensorType$ come from the parent.
 
 eventTimeUsec$ = eventTime
 sourceAddress$ = json["$.src_ip"]

@@ -1,0 +1,73 @@
+!SAMPLE={"firewall_name":"egress-fw-01","availability_zone":"ap-southeast-2a","event_timestamp":"1791927900","event":{"timestamp":"2026-10-13T21:45:00.001522+0000","flow_id":1043925713291104,"tcp":{"tcp_flags":"1b","syn":true,"fin":true,"psh":true,"ack":true},"app_proto":"tls","src_ip":"192.0.2.41","src_port":51874,"netflow":{"pkts":14,"bytes":3412,"start":"2026-10-13T21:44:21.338410+0000","end":"2026-10-13T21:44:58.910271+0000","age":37,"min_ttl":63,"max_ttl":63},"event_type":"netflow","dest_ip":"198.51.100.25","proto":"TCP","dest_port":443,"tls_inspected":true}}
+!PARENT=suricata_generic
+!CONFIRMWITH=PATTERN
+!CONFIRMSTRING=^\s*\{\s*"firewall_name"\s*:\s*"[^"]*"\s*,\s*"availability_zone"\s*:\s*"[^"]*"\s*,\s*"event_timestamp"\s*:.*"event_type"\s*:\s*"netflow"
+!SCHEMA=scwx.netflow
+!TRIMALLOFF
+
+# Parser Studio 0.1.0: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
+# Emulator result, not run in Sophos NG-SIEM. Test with Parse Message and Run Test before you turn it on.
+# Source: AWS Network Firewall alert, flow and TLS logs, one JSON record per line, through S3 Ingest.
+# Each record wraps a Suricata EVE event: firewall_name, availability_zone, event_timestamp and event.
+# Child of the built-in suricata_generic. In Sophos Fusion, turn on Set Global Parent in Parser Script.
+# suricata_generic also matches a record whose event starts with timestamp and flow_id, and can take it
+# before the parent in this entry does. It never sees records in another order, so add both. This is the
+# same code as AWS_NETWORK_FIREWALL_JSON_CHILD_NETFLOW and its parent, so either way gives the same record.
+# Flow log events (EVE netflow) go to Netflow.
+# !TRIMALLOFF stops TRIM_ALL() stripping braces from JSON values.
+
+json = JSON(originalData$)
+
+eventType$ = json["$.event.event_type"]
+sensorType$ = "AWS Network Firewall"
+hostId$ = json["$.firewall_name"]
+
+# event.timestamp is the EVE time with a zone offset (alert and flow) or a Z (TLS).
+eventTimeUsec$ = DATETIME(json["$.event.timestamp"], "2006-01-02T15:04:05.999999999Z0700")
+
+# protocol takes the IANA number; EVE logs a name.
+proto = UPPERCASE(STRING(json["$.event.proto"]))
+protoNumber = NULL
+protoNumber = IF proto == "TCP" THEN 6 ELSE protoNumber
+protoNumber = IF proto == "UDP" THEN 17 ELSE protoNumber
+protoNumber = IF proto == "ICMP" THEN 1 ELSE protoNumber
+protoNumber = IF proto == "IPV6-ICMP" THEN 58 ELSE protoNumber
+protoNumber = IF proto == "SCTP" THEN 132 ELSE protoNumber
+protoNumber = IF proto == "GRE" THEN 47 ELSE protoNumber
+
+# Setting source_address and destination_address lets the IP Watchlist detector use these events.
+
+sourceAddress$ = json["$.event.src_ip"]
+sourcePort$ = json["$.event.src_port"]
+destinationAddress$ = json["$.event.dest_ip"]
+destinationPort$ = json["$.event.dest_port"]
+protocol$ = protoNumber
+applicationName$ = json["$.event.app_proto"]
+
+# A netflow record covers one direction of a connection, so the packets and bytes are what the
+# source sent. The reply direction is a second record with the addresses swapped and the same flow_id.
+txPacketCount$ = json["$.event.netflow.pkts"]
+txByteCount$ = json["$.event.netflow.bytes"]
+startTimestampUsec$ = DATETIME(json["$.event.netflow.start"], "2006-01-02T15:04:05.999999999Z0700")
+endTimestampUsec$ = DATETIME(json["$.event.netflow.end"], "2006-01-02T15:04:05.999999999Z0700")
+
+r1.key$ = "flow_id"
+r1.value$ = STRING(json["$.event.flow_id"])
+r2.key$ = "availability_zone"
+r2.value$ = STRING(json["$.availability_zone"])
+r3.key$ = "age_seconds"
+r3.value$ = STRING(json["$.event.netflow.age"])
+# Assign the list first: reading eventMetadata$.record$ before it is set fails the event.
+eventMetadata$.record$ = [r1, r2, r3]
+r4.key$ = "tcp_flags"
+r4.value$ = STRING(json["$.event.tcp.tcp_flags"])
+eventMetadata$.record$ = IF r4.value$ != "" THEN eventMetadata$.record$ + [r4] ELSE eventMetadata$.record$
+r5.key$ = "icmp_type"
+r5.value$ = STRING(json["$.event.icmp_type"])
+eventMetadata$.record$ = IF r5.value$ != "" THEN eventMetadata$.record$ + [r5] ELSE eventMetadata$.record$
+r6.key$ = "icmp_code"
+r6.value$ = STRING(json["$.event.icmp_code"])
+eventMetadata$.record$ = IF r6.value$ != "" THEN eventMetadata$.record$ + [r6] ELSE eventMetadata$.record$
+r7.key$ = "tls_inspected"
+r7.value$ = STRING(json["$.event.tls_inspected"])
+eventMetadata$.record$ = IF r7.value$ != "" THEN eventMetadata$.record$ + [r7] ELSE eventMetadata$.record$

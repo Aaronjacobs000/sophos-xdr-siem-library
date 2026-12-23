@@ -27,6 +27,7 @@ export function draftEntry(results) {
     format: plan ? FORMAT_FROM_ANALYSIS[plan.format] || 'other' : origin ? origin.format : 'other',
     ship_method: state.source.shipMethod || (origin && origin.ship_method) || 'syslog',
     ...(bridgeOf(origin) ? { bridge: bridgeOf(origin) } : {}),
+    ...(origin && origin.add_all === true ? { add_all: true } : {}),
     author: state.shareAuthor || '',
     license: 'MIT',
     sample_source: 'synthetic',

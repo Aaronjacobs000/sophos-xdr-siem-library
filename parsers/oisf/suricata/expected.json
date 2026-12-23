@@ -1,7 +1,7 @@
 [
   {
     "line": 1,
-    "extractor_path": "SURICATA_EVE_JSON_PARENT > SURICATA_EVE_JSON_CHILD_NIDS",
+    "extractor_path": "SURICATA_EVE_JSON_CHILD_NIDS",
     "schema": "scwx.nids",
     "normalized": {
       "sensor_type": "Suricata",
@@ -40,7 +40,7 @@
   },
   {
     "line": 2,
-    "extractor_path": "SURICATA_EVE_JSON_PARENT > SURICATA_EVE_JSON_CHILD_NIDS",
+    "extractor_path": "SURICATA_EVE_JSON_CHILD_NIDS",
     "schema": "scwx.nids",
     "normalized": {
       "sensor_type": "Suricata",
@@ -78,7 +78,7 @@
   },
   {
     "line": 3,
-    "extractor_path": "SURICATA_EVE_JSON_PARENT > SURICATA_EVE_JSON_CHILD_DNS",
+    "extractor_path": "SURICATA_EVE_JSON_CHILD_DNS",
     "schema": "scwx.dnsquery",
     "normalized": {
       "sensor_type": "Suricata",
@@ -93,7 +93,7 @@
   },
   {
     "line": 4,
-    "extractor_path": "SURICATA_EVE_JSON_PARENT > SURICATA_EVE_JSON_CHILD_DNS",
+    "extractor_path": "SURICATA_EVE_JSON_CHILD_DNS",
     "schema": "scwx.dnsquery",
     "normalized": {
       "sensor_type": "Suricata",
@@ -109,7 +109,7 @@
   },
   {
     "line": 5,
-    "extractor_path": "SURICATA_EVE_JSON_PARENT > SURICATA_EVE_JSON_CHILD_NETFLOW",
+    "extractor_path": "SURICATA_EVE_JSON_CHILD_NETFLOW",
     "schema": "scwx.netflow",
     "normalized": {
       "sensor_type": "Suricata",
@@ -146,7 +146,7 @@
   },
   {
     "line": 6,
-    "extractor_path": "SURICATA_EVE_JSON_PARENT > SURICATA_EVE_JSON_CHILD_NETFLOW",
+    "extractor_path": "SURICATA_EVE_JSON_CHILD_NETFLOW",
     "schema": "scwx.netflow",
     "normalized": {
       "sensor_type": "Suricata",
@@ -184,13 +184,8 @@
   },
   {
     "line": 7,
-    "extractor_path": "SURICATA_EVE_JSON_PARENT",
+    "extractor_path": null,
     "schema": "scwx.generic",
-    "normalized": {
-      "sensor_type": "Suricata",
-      "sensor_id": "ids01",
-      "event_time_usec": 1791411584000000,
-      "event_time_fidelity": "MICRO"
-    }
+    "normalized": null
   }
 ]

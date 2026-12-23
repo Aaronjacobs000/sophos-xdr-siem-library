@@ -14,7 +14,7 @@
   "reference_time": "2026-10-14T00:00:00Z",
   "tested": {
     "emulator": "0.1.0",
-    "tenant": "2026-10-14"
+    "tenant": "2026-12-23"
   },
   "docs": [
     "https://docs.fortinet.com/document/fortimail/7.4.0/log-reference/890875/log-message-syntax",
@@ -25,20 +25,14 @@
     "https://docs.fortinet.com/document/fortimail/8.0.0/log-reference/292270/schema",
     "https://docs.fortinet.com/document/fortimail/7.6.4/cli-reference/820362"
   ],
-  "summary": "These parsers read FortiMail history, antispam and antivirus logs, sent to the data collector over syslog. History and antispam logs go to Email and antivirus logs go to Antivirus, while event, system event and encryption logs stay generic.",
-  "notes": "Setup:\n- Under Log & Report > Log Settings > Remote, send history, antispam and antivirus logs to the data collector over syslog (udp or tcp-legacy for newline framing) with CSV format off.\n\nField mapping:\n- History (type=statistics) logs, one per recipient with the final disposition, and antispam logs go to Email; antivirus logs go to Antivirus.\n- Event, system event and encryption logs stay generic.\n- disposition and classifier arrive as English text or as hex codes, and both are read.\n- The parent's confirm string asks for a FortiMail serial (device_id=FE), because FortiManager writes the same log_id, type and pri keys; in a lab tenant on 2026-10-16 it still took the FortiMail lines in 3 of 5 Run Tests and no FortiManager line in 5, where the old string took both.\n- The pairs are read with CEF(), because Sophos NG-SIEM's SPLIT_NAME_VALUES cuts a quoted value that holds \" key=\" text, such as a subject: in Run Test on 2026-10-16 it cut such a subject, and with CEF() all 99 fields of the samples matched the emulator.\n- The engine also stored event_type on the antivirus records, a field its antivirus schema has but the docs' table doesn't list.\n\nTime:\n- date and time are in the appliance's zone: the parser uses eventtime or tz when FortiMail sends them (8.0) and otherwise reads the time as UTC.\n\nMade up in the samples:\n- Samples are made up from Fortinet's log reference examples.\n\nTesting:\n- Each child, combined with the parent into one parser, passed Run Test in a lab tenant on 2026-10-13 when it took the lines.\n- On 2026-10-14 each child also passed Run Test in a lab tenant as a separate parser under its parent when it took the lines, but the built-in parser still won most runs: the email child took its lines in 5 of 13 Run Tests, the antivirus child in 3 of 5, and the built-in parser took the line only the parent reads both times.\n\nKnown gaps:\n- The tenant's built-in Fortinet_Master_non-cef parser matches the same lines and normalizes nothing; the engine picks one parser per line, and in a lab tenant on 2026-10-13 the FortiMail parent took the lines in 5 of 12 Run Tests and the combined children in 9 of 24.\n- Expect some lines to stay generic.",
+  "summary": "These parsers read FortiMail history, antispam and antivirus logs, sent to the data collector over syslog, and run under Sophos Fusion's built-in Fortinet parser. History and antispam logs go to Email and antivirus logs go to Antivirus. Event, system event and encryption logs aren't read.",
+  "notes": "Setup:\n- Under Log & Report > Log Settings > Remote, send history, antispam and antivirus logs to the data collector over syslog (udp or tcp-legacy for newline framing) with CSV format off.\n\nSaving in the console:\n- Both parsers are children of the built-in Fortinet_Master_non-cef, which takes FortiMail lines first and leaves them in the generic schema. Tick Set Global Parent in Parser Script for each one.\n\nIf you added the earlier version with a parent:\n- Add the new parsers first. Two parsers can't share a name, so end each name with something like _NEW. Test them and turn them on. Run Test can still show the old names until you delete those.\n- Then delete the two old children, then FORTINET_FORTIMAIL_KV_PARENT. While both versions are on, each history, antispam and antivirus log goes to one of them and is read the same way, so none is missed.\n\nField mapping:\n- History (type=statistics) logs, one per recipient with the final disposition, and antispam logs go to Email; antivirus logs go to Antivirus.\n- Event, system event and encryption logs stay with the built-in parser in the generic schema, without the sensor_type and event time the earlier parent gave them.\n- disposition and classifier arrive as English text or as hex codes, and both are read.\n- The confirm strings ask for a FortiMail serial (device_id=FE), because FortiManager writes the same log_id, type and pri keys.\n- The pairs are read with CEF(), because Sophos NG-SIEM's SPLIT_NAME_VALUES cuts a quoted value that holds \" key=\" text, such as a subject (Run Test, 2026-10-16).\n- The built-in parent adds the FortiMail log_id as sensor_event_id. The engine also stores event_type on the antivirus records, a field its antivirus schema has but the docs' table doesn't list.\n\nTime:\n- date and time are in the appliance's zone: the parser uses eventtime or tz when FortiMail sends them (8.0) and otherwise reads the time as UTC.\n\nMade up in the samples:\n- Samples are made up from Fortinet's log reference examples.\n\nTesting:\n- On 2026-12-23 in a lab tenant each parser took all of its lines in 40 of 40 Run Tests alone and 40 of 40 with FortiGate lines mixed in (96 of 96 fields). Neither took the other's lines, and FortiGate, FortiManager and FortiSandbox lines came out the same with and without them.\n- The earlier version took its lines in 11 of 40 runs alone and in none when mixed.",
   "parsers": [
-    {
-      "name": "FORTINET_FORTIMAIL_KV_PARENT",
-      "file": "FORTINET_FORTIMAIL_KV_PARENT.parser.txt",
-      "role": "parent",
-      "schema": "scwx.generic"
-    },
     {
       "name": "FORTINET_FORTIMAIL_KV_CHILD_EMAIL",
       "file": "FORTINET_FORTIMAIL_KV_CHILD_EMAIL.parser.txt",
       "role": "child",
-      "parent": "FORTINET_FORTIMAIL_KV_PARENT",
+      "parent": "Fortinet_Master_non-cef",
       "schema": "scwx.email",
       "reads": "history and antispam logs"
     },
@@ -46,7 +40,7 @@
       "name": "FORTINET_FORTIMAIL_KV_CHILD_ANTIVIRUS",
       "file": "FORTINET_FORTIMAIL_KV_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
-      "parent": "FORTINET_FORTIMAIL_KV_PARENT",
+      "parent": "Fortinet_Master_non-cef",
       "schema": "scwx.antivirus",
       "reads": "antivirus logs"
     }

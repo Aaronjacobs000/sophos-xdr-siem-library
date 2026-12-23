@@ -1,14 +1,35 @@
 !SAMPLE=Oct  7 22:14:14 ids01 suricata[2201]: {"timestamp":"2026-10-07T22:14:13.752399+0000","flow_id":1676750115612680,"in_iface":"eth1","event_type":"flow","src_ip":"192.0.2.37","src_port":49175,"dest_ip":"203.0.113.45","dest_port":35361,"proto":"TCP","app_proto":"http","flow":{"pkts_toserver":3869,"pkts_toclient":1523,"bytes_toserver":3536402,"bytes_toclient":94102,"start":"2026-10-07T22:13:33.324862+0000","end":"2026-10-07T22:14:13.752399+0000","age":40,"state":"closed","reason":"shutdown","alerted":true}}
-!CONFIRMWITH=EXPRESSION
-!CONFIRMSTRING=eventType$=="flow"
+!PARENT=suricata_generic
+!CONFIRMWITH=PATTERN
+!CONFIRMSTRING=suricata(\[\d+\])?:\s*\{"timestamp":"[^"]+","flow_id":\d+(?:,"[^"]+":(?:"[^"]*"|-?\d+))*,"event_type":"flow"
 !SCHEMA=scwx.netflow
+!TRIMALLOFF
 
 # Parser Studio 0.1.0: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
 # Emulator result, not run in Sophos NG-SIEM. Test with Parse Message and Run Test before you turn it on.
 # Source: Suricata EVE JSON (eve-log with type: syslog), JSON over syslog to the data collector.
-# Child of SURICATA_EVE_JSON_PARENT: flow records to Netflow.
+# Child of the built-in suricata_generic, which takes these lines first. In Sophos Fusion, turn on Set
+# Global Parent in Parser Script. The parser reads the whole line itself, not the parent's variables.
+# Flow records go to Netflow.
+# !TRIMALLOFF stops TRIM_ALL() stripping braces from JSON values.
+
+# Cut the JSON object off the end of the syslog line, then parse it.
+jsonMatch = originalData$|(\{.*})$
+json = IF jsonMatch[1] != "" THEN JSON(jsonMatch[1]) ELSE NULL
+
+eventType$ = json["$.event_type"]
+sensorType$ = "Suricata"
+
+# Every EVE record carries the 5-tuple and a time with a zone offset.
+eventTime = DATETIME(json["$.timestamp"], "2006-01-02T15:04:05.999999999Z0700")
+proto = UPPERCASE(STRING(json["$.proto"]))
+protoNumber = IF proto == "TCP" THEN 6 ELSE 0
+protoNumber = IF proto == "UDP" THEN 17 ELSE protoNumber
+protoNumber = IF proto == "ICMP" THEN 1 ELSE protoNumber
+protoNumber = IF proto == "IPV6-ICMP" THEN 58 ELSE protoNumber
+protoNumber = IF proto == "SCTP" THEN 132 ELSE protoNumber
+
 # Setting source_address and destination_address lets the IP Watchlist detector use these events.
-# json, eventTime, protoNumber, eventType$ and sensorType$ come from the parent.
 
 eventTimeUsec$ = eventTime
 sourceAddress$ = json["$.src_ip"]
