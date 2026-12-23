@@ -66,7 +66,7 @@ export const isGlobalChild = (p, parsers) => p.role === 'child' && !(parsers || 
 // What to call a set when an entry has several: what its first parser reads, or its shape. A
 // standalone parser with no reads has none: its card says all there is to say.
 export function setTitle(set) {
-  if (set.kind === 'builtin') {
+  if (set.kind === 'builtin' && !(set.parsers.length === 1 && set.parsers[0].reads)) {
     const parents = [...new Set(set.parsers.map((p) => p.parent))];
     return parents.length === 1 ? `Children of the built-in ${parents[0]}` : 'Children of built-in parsers';
   }
