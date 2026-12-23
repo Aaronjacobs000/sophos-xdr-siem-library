@@ -20,7 +20,7 @@ To build an entry with a coding agent, try the unofficial [Sophos Fusion agent s
 
 Build and test the parsers in [Parser Studio](https://aaronjacobs000.github.io/sophos-xdr-siem-library/#/build/sample), then choose **Share to the library** on the Test step. Fill in the details and run the library checks; they are the same checks the repo runs. When they pass, pick a route.
 
-If the parser already works in your tenant, paste its sample lines into Parser Studio, go on to the Test step, and paste your script over the one it wrote before you share. For a parent with children, the git clone route below is easier.
+If the parser already works in your tenant, paste its sample lines into Parser Studio, go on to the Test step, and paste your script over the one it wrote before you share. Change its `!SAMPLE` line to one of those sample lines. For a parent with children, the git clone route below is easier.
 
 ### Route 1: pull request in the browser
 
@@ -95,6 +95,7 @@ Every pull request that touches `parsers/` and every parser issue form is checke
 - `reads`, when a parser has it, is one line of up to 80 characters with no period at the end.
 - `read_first`, when set, has a `text` of one paragraph up to 500 characters, and its `guide`, if it has one, is a docs.sophos.com link.
 - The parsers lint without errors.
+- Each parser's `!SAMPLE` line is a line in `samples.log`, so no other log line is published.
 - The emulator's output for `samples.log` matches `expected.json`.
 - Samples, parsers and metadata contain no secrets or keys, no private or real IP addresses, no real email addresses or hostnames, and no company names that could be customers.
 - No top-level parser's confirm string matches another entry's samples.

@@ -265,8 +265,9 @@ export function cefValuePattern(key) {
 
 // A LEEF line whose delimiter field holds an =, which is a line with | between its pairs. LEEF()
 // can't read its pairs, and LEEF(line, "|") reads every pair but the first (see parseLeef). A Go
-// pattern, also run as a JavaScript one.
-export const LEEF_PIPES = 'LEEF:[^|]*(?:\\|[^|]*){4}\\|[^|]*=[^|]*\\|';
+// pattern, also run as a JavaScript one. The = is [=], since Sophos Fusion won't save a parser with
+// *= in it.
+export const LEEF_PIPES = 'LEEF:[^|]*(?:\\|[^|]*){4}\\|[^|]*[=][^|]*\\|';
 
 // Only the first character of the delimiter field counts, so a hex form such as x5E splits on x.
 function leefDelimiter(spec) {

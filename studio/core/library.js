@@ -14,7 +14,9 @@
 //   expected.json        the emulator result for each sample line
 
 import { runParsers, expectedShape } from './engine.js';
+import { parseScript } from './language.js';
 import { lintParsers } from './lint.js';
+import { sampleIndexFor } from './addsteps.js';
 import { scanText } from './scan.js';
 import { gitleaksProblems } from './gitleaks.js';
 import { SCHEMA_IDS } from './schemas.js';
@@ -271,6 +273,22 @@ export function vendorNames(entries) {
   return [...new Set((entries || []).map((e) => e && e.meta && e.meta.vendor).filter((v) => typeof v === 'string' && v.trim()))];
 }
 
+// A parser's !SAMPLE line must be a line of samples.log. Contributors clean samples.log before they
+// share it, and a real log line can stay behind in !SAMPLE. The message doesn't quote the line, since
+// the report is public. Spaces around a line don't count: Parser Studio drops the ones at the end.
+// results: the emulator's, one per sample line.
+function sampleLineProblems(parsers, samples, results) {
+  const lines = new Set(samples.map((l) => l.trim()));
+  const out = [];
+  for (const p of parsers) {
+    const own = (parseScript(p.text).directives.SAMPLES || []).map((l) => l.trim()).filter(Boolean);
+    if (own.every((l) => lines.has(l))) continue;
+    const i = sampleIndexFor(p.name, results);
+    out.push({ level: 'error', code: 'sample-line', message: `the !SAMPLE line isn't in samples.log. Replace it with a line from samples.log that this parser reads${i === -1 ? '' : `, such as line ${i + 1}`}, so no other log line is published.`, file: `${p.name}.parser.txt` });
+  }
+  return out;
+}
+
 // entry: {id, meta, texts: {NAME: text}, samples: [lines], expected, files: [{path, content}]}
 // opts.library: other entries, for the overlap check. opts.bridges: see validateMeta.
 // opts.allowNames: vendor names a sample may use as a company name (see scanText).
@@ -317,6 +335,7 @@ export function validateEntry(entry, opts = {}) {
       if (p.level === 'info' || p.code === 'unmatched') continue;
       problems.push({ level: p.level === 'inferred' ? 'info' : p.level, code: `lint:${p.code}`, message: `${p.parser ? `${p.parser}${p.line ? ` line ${p.line}` : ''}: ` : ''}${p.message}`, file: p.parser ? `${p.parser}.parser.txt` : null });
     }
+    problems.push(...sampleLineProblems(parsers, entry.samples, results));
     for (const d of compareExpected(results, entry.expected)) problems.push({ level: 'error', code: 'expected', message: d, file: 'expected.json' });
   }
   return { ok: !problems.some((p) => p.level === 'error'), problems, results };

@@ -18,7 +18,7 @@ const LEVEL_ORDER = { error: 0, warning: 1, inferred: 2, info: 3 };
 // Sophos Fusion refuses to save a parser whose code holds *= anywhere, in a comment or a regex
 // too ("code contains restricted syntax: *="), though Run Test accepts it. +=, -=, /= and %=
 // save, and so do single-quoted strings (checked in a lab tenant).
-const RESTRICTED = ['*='];
+export const RESTRICTED = ['*='];
 
 function literalStrings(e) {
   // Values an expression can produce when it's a literal or an IF chain of them.

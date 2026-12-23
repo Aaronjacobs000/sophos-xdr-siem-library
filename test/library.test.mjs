@@ -291,6 +291,29 @@ test('CI: an entry whose folder doesn\'t match its vendor and product fails', as
   assert.ok(report.entries.find((x) => x.id === 'dnsmasq/dns-masq').problems.some((p) => p.level === 'error' && p.code === 'folder'));
 });
 
+test('a !SAMPLE line has to be a line of samples.log, and the error says which line to use without quoting it', async () => {
+  const e = await loadEntryFromDir(path.join(ROOT, 'parsers/dnsmasq/dnsmasq'), ROOT);
+  const [{ name }] = e.parsers;
+  const found = (edit) => validateEntry({ ...e, files: undefined, texts: { ...e.texts, [name]: edit(e.texts[name]) } }).problems.filter((p) => p.code === 'sample-line');
+  assert.deepEqual(found((t) => t), []);
+  // Parser Studio drops the spaces at the end of a sample line, so they don't count.
+  assert.deepEqual(found((t) => t.replace(/^!SAMPLE=.*$/m, (l) => `${l}  `)), []);
+  const error = { level: 'error', code: 'sample-line', message: "the !SAMPLE line isn't in samples.log. Replace it with a line from samples.log that this parser reads, such as line 1, so no other log line is published.", file: `${name}.parser.txt` };
+  assert.deepEqual(found((t) => t.replace(/^!SAMPLE=.*$/m, '!SAMPLE=left over from a tenant')), [error]);
+  assert.deepEqual(found((t) => `!SAMPLE=left over from a tenant\n${t}`), [error], 'a second !SAMPLE line');
+});
+
+test('CI: samples.log changed without the !SAMPLE line that came from it fails', async () => {
+  const dir = 'parsers/dnsmasq/dnsmasq';
+  const { code, report } = await ciRun(async (pr) => {
+    const f = path.join(pr, dir, 'samples.log');
+    await writeFile(f, (await readFile(f, 'utf8')).replace(/dnsmasq\[\d+\]/g, 'dnsmasq[4242]'));
+    return [`${dir}/samples.log`];
+  }, 'Aaronjacobs000');
+  assert.equal(code, 1);
+  assert.deepEqual(report.entries[0].problems.filter((p) => p.level === 'error').map((p) => p.code), ['sample-line']);
+});
+
 test('library search finds the entries that need a bridge when you search for "bridge"', async () => {
   const meta = { vendor: 'OpenAI', product: 'API Platform audit logs', author: 'octocat', format: 'json', parsers: [{ name: 'OPENAI_AUDIT_JSON_STANDALONE', schema: 'scwx.cloudaudit' }] };
   assert.ok(searchText({ ...meta, bridge: 'bridges/ai-compliance-logs' }).includes('bridge'));
@@ -368,7 +391,7 @@ async function addFixtureEntry(pr) {
   meta.parsers[0].name = 'ACME_WEB_PROXY_STANDALONE_HTTP';
   meta.parsers[0].file = 'ACME_WEB_PROXY_STANDALONE_HTTP.parser.txt';
   await writeFile(path.join(to, 'meta.json'), JSON.stringify(meta, null, 2));
-  const text = (await readFile(path.join(to, 'SQUID_ACCESS_SYSLOG_STANDALONE_HTTP.parser.txt'), 'utf8')).replace(/squid\(/g, 'acmeproxy(').replace(/squid\(\?:/g, 'acmeproxy(?:');
+  const text = (await readFile(path.join(to, 'SQUID_ACCESS_SYSLOG_STANDALONE_HTTP.parser.txt'), 'utf8')).replace(/squid\(/g, 'acmeproxy(').replace(/squid\(\?:/g, 'acmeproxy(?:').replace(/squid\[/g, 'acmeproxy[');
   await rm(path.join(to, 'SQUID_ACCESS_SYSLOG_STANDALONE_HTTP.parser.txt'));
   await writeFile(path.join(to, 'ACME_WEB_PROXY_STANDALONE_HTTP.parser.txt'), text.replace('squid(?:\\[\\d+\\])?:', 'acmeproxy(?:\\[\\d+\\])?:'));
   const samples = (await readFile(path.join(to, 'samples.log'), 'utf8')).replace(/squid\[/g, 'acmeproxy[');
@@ -522,12 +545,14 @@ test('validateEntry passes the allowed names to the sample scan', async () => {
 // Aaronjacobs000, and writes the expected.json the emulator gives for them.
 async function setSysmonCompany(pr, company) {
   const dir = path.join(pr, 'parsers/microsoft/sysmon');
-  const f = path.join(dir, 'samples.log');
-  await writeFile(f, (await readFile(f, 'utf8')).replace(/Company: -/g, `Company: ${company}`));
+  for (const name of ['samples.log', 'MICROSOFT_SYSMON_SNARE_CHILD_PROCESS.parser.txt']) {
+    const f = path.join(dir, name);
+    await writeFile(f, (await readFile(f, 'utf8')).replace(/Company: -/g, `Company: ${company}`));
+  }
   const e = await loadEntryFromDir(dir, pr);
   const { expectedFrom } = await import('../studio/core/library.js');
   await writeFile(path.join(dir, 'expected.json'), JSON.stringify(expectedFrom(runParsers(e.parsers, e.samples, { now: e.meta.reference_time })), null, 2) + '\n');
-  return ['parsers/microsoft/sysmon/samples.log', 'parsers/microsoft/sysmon/expected.json'];
+  return ['samples.log', 'MICROSOFT_SYSMON_SNARE_CHILD_PROCESS.parser.txt', 'expected.json'].map((name) => `parsers/microsoft/sysmon/${name}`);
 }
 
 test('CI: a sample may name a vendor on the base branch, such as Microsoft Corporation, but not a customer', async () => {
