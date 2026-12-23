@@ -1,4 +1,4 @@
-!SAMPLE=<13>1 2026-10-21T10:02:20+11:00 fw-syd-01 routerd - - - id=firewall time="2026-10-21 10:02:20" fw="fw-syd-01" tz=+1100 startime="2026-10-21 10:02:20" pri=5 service=routerd msg="routerd daemon configuration reloaded, modules: pbr_route, ip_version: all (reason: Refresh)" logtype="system"
+!SAMPLE=<13>1 2026-10-21T10:02:20+11:00 fw-syd-01 routerd - - - ﻿id=firewall time="2026-10-21 10:02:20" fw="fw-syd-01" tz=+1100 startime="2026-10-21 10:02:20" pri=5 service=routerd msg="Asynchronous reload is enabled" logtype="system"
 !CONFIRMWITH=PATTERN
 !CONFIRMSTRING=\btime="?\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}"? fw="?[^"\s]+"? tz=[+-]\d{4} startime=
 !SCHEMA=scwx.generic

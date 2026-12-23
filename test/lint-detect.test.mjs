@@ -2,7 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lintParsers, overlaps } from '../studio/core/lint.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { lintParsers, overlaps, RESTRICTED } from '../studio/core/lint.js';
 import { analyseSample, analyseLine, textTemplate } from '../studio/core/detect.js';
 import { suggestMappings, pickSchema, guessEnum } from '../studio/core/mapping.js';
 import { buildPlan, writeParsers, keysFor, remap, setUnitSchema } from '../studio/app/plan.js';
@@ -10,6 +12,10 @@ import { runParsers, execute, rootVars } from '../studio/core/engine.js';
 import { extraction } from '../studio/core/generate.js';
 import { toPlain } from '../studio/core/values.js';
 import { GENERIC as GENERIC_ID } from '../studio/core/schemas.js';
+import { loadLibrary } from '../tools/lib/fs-library.mjs';
+import { trackedEntries, isTracked } from './tracked.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const codes = (r) => r.problems.map((p) => `${p.level}:${p.code}`);
 
@@ -235,6 +241,24 @@ test('lint: *= anywhere in the code is an error, because Sophos Fusion won\'t sa
   assert.deepEqual(hit('m = originalData$|(?P<k>\\w*=)'), ['error:4']);
   assert.deepEqual(hit('x = "a*=b"'), ['error:4']);
   assert.deepEqual(hit('m = originalData$|(?P<k>\\w*[=])\n# x += 1, x -= 1, x /= 2 and x %= 2 save'), []);
+});
+
+test('the studio writes no parser that Sophos Fusion won\'t save, for any library entry\'s samples', async () => {
+  const tracked = trackedEntries(ROOT);
+  const refused = new Set();
+  let written = 0;
+  for (const e of (await loadLibrary(ROOT)).filter((x) => isTracked(tracked, x.id))) {
+    // Each line on its own too, since the parsers read a mixed sample in its most common format.
+    for (const lines of [e.samples, ...e.samples.map((l) => [l])]) {
+      const plan = buildPlan(analyseSample(lines), { vendor: e.meta.vendor, product: e.meta.product, shipMethod: e.meta.ship_method });
+      for (const p of writeParsers(plan, lines)) {
+        written++;
+        for (const l of p.text.split('\n')) if (RESTRICTED.some((r) => l.includes(r))) refused.add(`${e.id}: ${l}`);
+      }
+    }
+  }
+  assert.deepEqual([...refused], []);
+  assert.ok(written > 1000, `${written} parsers written`);
 });
 
 test('editor: NOT is colored as a keyword', async () => {

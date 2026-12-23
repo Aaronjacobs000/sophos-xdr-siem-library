@@ -1,4 +1,4 @@
-!SAMPLE=<13>1 2026-10-21T08:57:40+11:00 fw-syd-01 authd - - - id=firewall time="2026-10-21 08:57:40" fw="fw-syd-01" tz=+1100 startime="2026-10-21 08:57:40" user="mlee" src=203.0.113.61 domain="corp.example.com" confid=1 ruleid=0 method="OPENVPN" error=3 msg="Authentication Failed" logtype="auth"
+!SAMPLE=<13>1 2026-10-21T08:57:40+11:00 fw-syd-01 authd - - - ﻿id=firewall time="2026-10-21 08:57:40" fw="fw-syd-01" tz=+1100 startime="2026-10-21 08:57:40" user="mlee" src=203.0.113.61 domain="corp.example.com" confid=1 ruleid=0 method="OPENVPN" error=3 msg="Authentication Failed" logtype="auth"
 !CONFIRMWITH=EXPRESSION
 !CONFIRMSTRING=eventType$=="auth"
 !SCHEMA=scwx.auth
