@@ -15,7 +15,7 @@ RingCentral still calls the Audit Trail API beta. It returns the last 180 days o
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/ringcentral/ringex-audit-trail` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parser from `parsers/ringcentral/ringex-audit-trail` under Security Operations > Integrations > Custom Parsers, and use Run Test with your own records before you turn it on.
 
 **RingCentral.**
 

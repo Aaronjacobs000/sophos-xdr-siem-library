@@ -21,7 +21,7 @@ Start with the audit log: it is the record Fireblocks itself points SIEM tools a
 
 ## Add the parsers
 
-In Sophos Fusion, go to Security Operations > Integrations > Custom Parsers. Add `FIREBLOCKS_JSON_PARENT` first, then each child with the parent as its parent parser. Use Run Test with your own records before you turn them on.
+In Sophos Fusion, go to Security Operations > Integrations > Custom Parsers. Add `FIREBLOCKS_JSON_PARENT` first, then each child with the parent as its parent parser. Test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 | Parser | Events |
 | --- | --- |

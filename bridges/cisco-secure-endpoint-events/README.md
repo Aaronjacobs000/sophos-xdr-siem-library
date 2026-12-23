@@ -14,7 +14,7 @@ Python 3.9 or later, standard library only. One file: `cisco_secure_endpoint_bri
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/cisco/cisco-secure-endpoint` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/cisco/cisco-secure-endpoint` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Cisco Secure Endpoint.** In the Secure Endpoint console, go to Administration > Organization Settings > Configure API Credentials (or Accounts > API Credentials) and choose New API Credential. Name it, choose the **Read-only** scope, and save. Copy the 3rd party API client ID and the API key; the key isn't shown again. Leave Command Line Capture off unless you want command lines in events, which needs an administrator account with single sign-on or two-factor authentication. Don't reuse the read and write credentials that Cisco XDR and other integrations create for themselves.
 

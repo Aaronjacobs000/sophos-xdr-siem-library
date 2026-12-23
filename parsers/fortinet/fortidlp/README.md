@@ -10,7 +10,7 @@ FortiDLP webhooks can add their own `Authorization` header, so they post straigh
    - Headers: `Authorization:Bearer <integration key>`.
    - Delivery and rate limiting: leave Batching enabled off.
 3. Click the webhook's row and choose Test to check FortiDLP can reach the URL.
-4. Add the four parsers in Sophos Fusion under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own events before you turn them on.
+4. Add the four parsers in Sophos Fusion under Security Operations > Integrations > Custom Parsers, parent first. Test the parent with your own events in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 Leave batching off. A batch arrives as one body with a `detections`, `incidents`, `audit_logs` or `actions` array, which HTTP Ingest stores as one record and these parsers don't read.
 

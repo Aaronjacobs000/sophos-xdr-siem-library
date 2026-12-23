@@ -14,7 +14,7 @@ Python 3.9 or later, standard library only. One file: `google_workspace_audit_br
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/google/google-workspace-audit-logs` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/google/google-workspace-audit-logs` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Google Cloud.** In a Google Cloud project, turn on the Admin SDK API. Under IAM & Admin > Service Accounts, create a service account (it needs no IAM roles), then Keys > Add Key > Create new key > JSON, and save the file where only the bridge's account can read it. Note the service account's client ID (Unique ID). If an organization policy blocks key creation (`iam.disableServiceAccountKeyCreation`), an organization administrator has to allow it for this project.
 

@@ -12,7 +12,7 @@ Python 3.9 or later, standard library only. One file: `druva_events_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/druva/druva-cloud-platform-events` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/druva/druva-cloud-platform-events` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Druva.** A Druva Cloud Administrator goes to the Druva Cloud Platform Console, Global Navigation > Integration Center > API Credentials, chooses New Credentials, names them (for example `sophos-ngsiem-bridge`) and saves the Client ID and Secret Key; the Secret Key is shown once. Druva requires a Druva Cloud Administrator to set up credentials for its Endpoints, Data Governance and Cyber Resilience APIs, its credentials have every OAuth scope, and it documents no read-only role for these events. So keep these credentials for the bridge alone, turn on Network Restriction for them with the bridge's public address, and keep the Secret Key in a secrets manager.
 

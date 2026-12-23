@@ -10,7 +10,7 @@ Python 3.9 or later, standard library only. One file: `kaseya_vsa10_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/kaseya/vsa-10` under Security Operations > Integrations > Custom Parsers, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/kaseya/vsa-10` under Security Operations > Integrations > Custom Parsers, and use Run Test with your own records before you turn each one on.
 
 **VSA 10.** Under Configuration > API Access > Third-Party Tokens, create a token for the bridge with read access to the audit log only, and restrict it to the bridge's IP address. Copy the token ID and secret.
 

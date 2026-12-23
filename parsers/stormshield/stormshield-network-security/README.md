@@ -26,4 +26,4 @@ Add the parent first, then each child with the parent as its parent parser:
 | `STORMSHIELD_SNS_KV_CHILD_AUTH` | Authentication and SSL VPN sign-in results to Auth |
 | `STORMSHIELD_SNS_KV_CHILD_MGMT` | Administration commands (l_server) to Management Event, with the user, client address and command |
 
-Use Run Test with your own lines before you turn the parsers on.
+Test the parent with your own lines in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.

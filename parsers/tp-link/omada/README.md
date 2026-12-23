@@ -19,4 +19,4 @@ Add the parent first, then each child with the parent as its parent parser:
 | `TPLINK_OMADA_JSON_CHILD_THIRDPARTYALERT` | Gateway attack detections and rogue DHCP servers (`OSG_ATK`, `OSG_SF_ATK`, `OSG_ARP_ATK`, `OSG_LARGE_PING_ATTACK`, `OSG_ROGUE_DHCP_SERVER_DETECTED`) to Thirdparty |
 | `TPLINK_OMADA_JSON_CHILD_MGMT` | Every audit log to Management Event |
 
-Use Run Test with your own records before you turn the parsers on.
+Test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.

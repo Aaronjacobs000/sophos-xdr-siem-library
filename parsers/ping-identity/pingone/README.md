@@ -18,7 +18,7 @@ This route hasn't been tested end to end: in a lab tenant the sample events reac
 
 ## Add the parsers
 
-In Sophos Fusion, go to Security Operations > Integrations > Custom Parsers. Add `PINGONE_ACTIVITY_JSON_PARENT` first, then each child with the parent as its parent parser. Use Run Test with your own events before you turn them on.
+In Sophos Fusion, go to Security Operations > Integrations > Custom Parsers. Add `PINGONE_ACTIVITY_JSON_PARENT` first, then each child with the parent as its parent parser. Test the parent with your own events in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 | Parser | Events |
 | --- | --- |

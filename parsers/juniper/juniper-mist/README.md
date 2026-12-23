@@ -12,7 +12,7 @@ Mist sends these topics as a batch, `{"topic": ..., "events": [...]}`, with seve
 
 ## Set it up
 
-1. In Sophos Fusion, set up an HTTP Ingest integration (Security Operations > Integrations > Marketplace > Custom > HTTP Ingest) and add these parsers under Custom Parsers, parent first.
+1. In Sophos Fusion, set up an HTTP Ingest integration (Security Operations > Integrations > Marketplace > Custom > HTTP Ingest) and add these parsers under Custom Parsers, parent first. Test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 2. Run the webhook relay with `NGSIEM_INGEST_URL` and `NGSIEM_INGEST_KEY` from that integration, `MIST_WEBHOOK_SECRET` set to a random secret of at least 32 characters, and `BRIDGE_SPLIT_BATCHES=1`, behind a TLS proxy the Mist cloud can reach.
 3. In the Mist portal, go to Organization > Settings for an organization webhook, or Organization > Site Configuration and a site for a site webhook. Under Webhooks, choose Add Webhook: Webhook Type HTTP Post, URL `https://<relay name>/mist`, Topics Audits, Alarms and NAC Events, and under Advanced Settings, Secret set to the same secret.
 4. Add each topic at the organization or the site, not both, or each event arrives twice.

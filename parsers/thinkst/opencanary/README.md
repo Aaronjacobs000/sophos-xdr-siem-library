@@ -24,7 +24,7 @@ This is the syslog handler from OpenCanary's configuration docs, pointed at the 
 
 ## Add the parsers
 
-In Sophos Fusion, go to Security Operations > Integrations > Custom Parsers. Add `OPENCANARY_JSON_PARENT` first, then `OPENCANARY_JSON_CHILD_THIRDPARTYALERT` with the parent as its parent parser. Paste a few of your own lines as sample messages and use Run Test before you turn them on, parent first.
+In Sophos Fusion, go to Security Operations > Integrations > Custom Parsers. Add `OPENCANARY_JSON_PARENT` first, then `OPENCANARY_JSON_CHILD_THIRDPARTYALERT` with the parent as its parent parser. Test the parent with your own lines in Run Test and turn it on, then do the same for the child. A child can't be tested while its parent is off.
 
 | Parser | Events |
 | --- | --- |

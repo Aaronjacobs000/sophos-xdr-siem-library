@@ -28,4 +28,4 @@ Add the parent first, then each child with the parent as its parent parser:
 
 The firewall messages of USG and HiSecEngine firewalls (policy, session, IPS, antivirus, URL filtering and SSL VPN) are in the Huawei USG and HiSecEngine firewalls entry.
 
-Use Run Test with your own lines before you turn the parsers on.
+Test the parent with your own lines in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
