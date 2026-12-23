@@ -183,7 +183,7 @@ function addPanel(e) {
     if (title && setSize(set)) box.append(h('p', { class: 'sub', text: setSize(set) }));
     const ordered = set.kind === 'family';
     box.append(h(ordered ? 'ol' : 'ul', { class: 'addcards' }, set.parsers.map((p, i) => addCard(e, p, { order: ordered ? i + 1 : 0, titled: several && i === 0 && set.kind !== 'builtin' }))));
-    const query = checkQuery(set, e.expected);
+    const query = checkQuery(set, e.expected, parsers.length > 1);
     if (query) {
       box.append(h('div', { class: 'addcheck' }, h('span', { class: 'sub', text: 'Search that shows it\'s working' }),
         h('div', { class: 'addline' }, h('code', { class: 'fname', text: query }), h('button', { class: 'btn quiet small', onclick: () => copyText(query, 'Copied the search'), text: 'Copy search' }))));

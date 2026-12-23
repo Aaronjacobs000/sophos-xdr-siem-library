@@ -16,7 +16,7 @@
 // plainText strips it for a text file.
 
 import { GENERIC } from './schemas.js';
-import { qlName } from './ql.js';
+import { qlName, qlString } from './ql.js';
 
 export const PARSERS_PATH = 'Security Operations > Integrations > Custom Parsers';
 
@@ -69,7 +69,8 @@ export function setTitle(set) {
     const parents = [...new Set(set.parsers.map((p) => p.parent))];
     return parents.length === 1 ? `Children of the built-in ${parents[0]}` : 'Children of built-in parsers';
   }
-  return set.parsers[0].reads || (set.kind === 'family' ? 'Parent and children' : '');
+  const { reads } = set.parsers[0];
+  return reads ? reads[0].toUpperCase() + reads.slice(1) : set.kind === 'family' ? 'Parent and children' : '';
 }
 
 // How many parsers a set has, or '' for one standalone parser.
@@ -122,11 +123,12 @@ export function addSteps(parsers, { where = 'page' } = {}) {
   const has = (kind) => sets.some((s) => s.kind === kind);
   const family = sets.some((s) => s.kind === 'family' && s.parsers.length > 1);
   const builtin = has('builtin');
+  const several = (parsers || []).length > 1;
   const page = where === 'page';
   const values = page ? 'on its card' : 'listed for it above';
   let before = '';
   if (family) before = `${sets.length > 1 ? 'In a set with a parent, do' : 'Do'} steps 1 to 5 for the parent first, then for each child. A child can't be tested or turned on while its parent is off.`;
-  else if ((parsers || []).length > 1) before = 'Do steps 1 to 5 for each parser you add, in any order.';
+  else if (several) before = 'Do steps 1 to 5 for each parser you add, in any order.';
 
   const tick = !builtin ? 'Leave the **Override Global Parser** and **Set Global Parent in Parser Script** checkboxes clear. The form hides them for a child or standalone parser.'
     : sets.length === 1 ? 'Tick **Set Global Parent in Parser Script** and leave **Override Global Parser** clear.'
@@ -134,6 +136,7 @@ export function addSteps(parsers, { where = 'page' } = {}) {
   const names = [
     family ? 'The names are only suggestions. What links a child to its parent is the one you pick in the **Parent parser** list, so if you rename the parent, pick its new name there.' : 'The name is only a suggestion.',
     builtin ? 'There is no built-in parent to pick: the script names it on its `!PARENT` line.' : '',
+    '**Source data format** only picks the starter script, which you replace in step 3.',
   ].filter(Boolean);
   return {
     before,
@@ -151,8 +154,8 @@ export function addSteps(parsers, { where = 'page' } = {}) {
         ].filter(Boolean) },
       { text: 'Select **Close** on the test result, then **Exit**. In the parser\'s **Actions** column, select the play icon (**Enable**), then **Enable** to confirm.',
         more: builtin ? ['The **Parent** column shows XDR Main Parser (root) for a child of a built-in parser. That\'s expected.'] : [] },
-      { text: `When new logs arrive, run the search ${!page ? 'above' : (parsers || []).length === 1 ? 'under the parser' : 'under its parsers'} in **Data Lake Search**. Records in the results mean it's working.`,
-        more: sets.some((s) => s.parsers.length > 1) ? ['Look for each schema in the search. One stays empty until a log its parser reads arrives.'] : [] },
+      { text: `When new logs arrive, run the search ${!page ? 'above' : (parsers || []).length === 1 ? 'under the parser' : 'under its parsers'} in **Security Operations > Data Lake Search**. ${several ? 'It counts the records of each parser: a row that ends with a parser\'s name means that parser is working.' : 'Records in the results mean it\'s working.'}`,
+        more: several ? [`${family ? 'A parent usually has no row, since its children make the records. ' : ''}A ${family ? 'child' : 'parser'} has no row until a log it reads arrives.`] : [] },
     ],
   };
 }
@@ -174,9 +177,10 @@ export function sampleIndexFor(name, expected) {
   return own !== -1 ? own : paths.findIndex((p) => p.includes(name));
 }
 
-// The search that shows a set's records: its schemas and the sensor types its samples give, or ''
-// when no sample line gives one.
-export function checkQuery(set, expected) {
+// The search that shows a set works: its schemas and the sensor types its samples give, or '' when no
+// sample line gives one. byParser counts the records of each parser, for an entry with several. The
+// generic records a parent keeps are left out, since most logs never leave any.
+export function checkQuery(set, expected, byParser = false) {
   const names = new Set(set.parsers.map((p) => p.name));
   const all = [...new Set(set.parsers.flatMap(schemasOf))];
   const schemas = all.some((s) => s !== GENERIC) ? all.filter((s) => s !== GENERIC) : all;
@@ -184,9 +188,8 @@ export function checkQuery(set, expected) {
     .filter((r) => r && r.normalized && names.has(String(r.extractor_path || '').split(' > ').pop()))
     .map((r) => r.normalized.sensor_type).filter((t) => typeof t === 'string' && t))];
   if (!schemas.length || !types.length) return '';
-  // Escapes only work in a string written e'...'.
-  const quoted = types.map((t) => (/['\\]/.test(t) ? `e'${t.replace(/['\\]/g, '\\$&')}'` : `'${t}'`));
-  return `FROM ${schemas.map(qlName).join(', ')} WHERE sensor_type ${quoted.length === 1 ? `= ${quoted[0]}` : `IN (${quoted.join(', ')})`}`;
+  const quoted = types.map(qlString);
+  return `FROM ${schemas.map(qlName).join(', ')} WHERE sensor_type ${quoted.length === 1 ? `= ${quoted[0]}` : `IN (${quoted.join(', ')})`}${byParser ? ' | aggregate count by normalizer_revision' : ''}`;
 }
 
 // One parser's form values on a line, for a heading above its script.
@@ -210,12 +213,14 @@ export function addText(parsers, format, expected) {
   if (intro) out.push(intro, '');
   let n = 0;
   for (const set of sets) {
-    if (sets.length > 1 && setTitle(set)) out.push(`${setTitle(set)}:`);
+    const title = sets.length > 1 ? setTitle(set) : '';
+    if (title) out.push(`${title}:`);
     for (const p of set.parsers) {
       const f = formValues(p, parsers, format);
-      out.push(`  ${++n}. ${p.name}`, ...f.rows.map((r) => `       ${r.label}: ${r.value}`), ...(f.note ? [`       ${f.note}`] : []));
+      const titled = title && p === set.parsers[0] && set.kind !== 'builtin';
+      out.push(`  ${++n}. ${p.name}`, ...(p.reads && !titled ? [`       Reads ${p.reads}`] : []), ...f.rows.map((r) => `       ${r.label}: ${r.value}`), ...(f.note ? [`       ${f.note}`] : []));
     }
-    const q = checkQuery(set, expected);
+    const q = checkQuery(set, expected, parsers.length > 1);
     if (q) out.push(`  Search: ${q}`);
     out.push('');
   }
