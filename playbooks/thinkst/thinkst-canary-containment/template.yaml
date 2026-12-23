@@ -1,0 +1,437 @@
+apiVersion: v0.0.1
+kind: Playbook
+name: Unofficial_Thinkst_Canary_Containment
+version: 1.0.0
+title: Thinkst Canary containment (unofficial)
+description: When someone touches a Thinkst Canary, posts the touch to Teams, Slack or Google Chat and comments on the case. Blocking the source address on every Sophos-protected device and isolating the source device are separate settings, both off until you turn them on. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
+documentation: |
+    # Overview
+    Runs each time a touch joins a Thinkst Canary case, the first one included, or by hand from a case. It works in stages, each with its own setting:
+
+    1. Post to chat (on): which canary, what was touched, the source address, host and user, when, which Sophos device has that address now, and the case link.
+    2. Block the source address (off): adds it to Block compromised IP addresses for 1 day or more, which every Windows and Linux device running Sophos Endpoint follows.
+    3. Isolate the source device (off): isolates the one online Sophos device that has the source address now.
+
+    Every run comments on the case with what it did, what it didn't, and why. Sophos doesn't make, maintain or support this playbook.
+
+    # Safety
+    - Dry run is on until you turn it off. It records what it would do, and still posts.
+    - It does nothing to an address on Allowed addresses, and nothing at all while that list is empty or has an entry it can't read.
+    - It does nothing when the case has more than one source address, when more than one device could have had the address, when the touch is older than Max age, or when the device lookup fails.
+    - It leaves servers, excluded devices and public addresses alone unless you say otherwise.
+
+    # Another tenant
+    Blocking, isolating and the device lookup happen in the tenant the Sophos Endpoint containment connection names, which can be a different tenant from the one the case is in.
+changeNotes: First version
+tags:
+    - Category:Network
+    - Type:Response
+connectorCategories:
+    - Generic
+connectors:
+    - Unofficial_SophosEndpointContainment:1.0.0
+    - Taegis.Case:1.0.5
+    - Taegis.Alert:1.3.6
+    - Taegis.Event:1.2.2
+playbooks:
+    - Taegis.Wait_For_Case_Processing:1.0.0
+    - Taegis.GetCaseDetections:1.0.0
+interfaces:
+    - Taegis.SendNotificationMessage:1.1.1
+triggerHints:
+    - isProactiveResponse: false
+      type: platform
+      config:
+        events:
+            - Detections Added
+        source: case
+        filter: "caseTitle(inputs).startsWith('Thinkst Canary')"
+    - isProactiveResponse: false
+      type: actions
+      config:
+        category: response
+        context: case
+        name: Thinkst Canary containment (unofficial)
+inputs:
+    properties:
+        configuration:
+            properties:
+                allowed_addresses:
+                    description: IP addresses and CIDR ranges never to block or isolate, such as vulnerability scanners, the Canary Console, domain controllers, gateways and NAT addresses. While this is empty, nothing is blocked or isolated.
+                    items:
+                        type: string
+                    title: Allowed addresses
+                    type: array
+                block_days:
+                    default: 1
+                    description: Days until Sophos lifts the block by itself, 1 to 365
+                    title: Block for (days)
+                    type: integer
+                block_public_addresses:
+                    default: false
+                    description: Also block a public source address. A Canarytoken can report your own internet address as the source.
+                    title: Block public addresses
+                    type: boolean
+                block_source_address:
+                    default: false
+                    description: Block the source address on every Windows and Linux device running Sophos Endpoint
+                    title: Block the source address
+                    type: boolean
+                check_host_name:
+                    default: true
+                    description: Do nothing when the Canary event names a source host and the device with that address has another name. Turn it off if your reverse DNS gives generic names.
+                    title: Host name must match
+                    type: boolean
+                dry_run:
+                    default: true
+                    description: When on, the playbook only records what it would block and isolate, and still posts
+                    title: Dry run
+                    type: boolean
+                excluded_devices:
+                    description: Host names or Sophos device IDs. When one of them is the source, nothing is blocked or isolated.
+                    items:
+                        type: string
+                    title: Excluded devices
+                    type: array
+                include_servers:
+                    default: false
+                    description: Also block and isolate when the source is a server
+                    title: Include servers
+                    type: boolean
+                include_sophos_managed:
+                    default: false
+                    description: Also run on cases Sophos MDR manages
+                    title: Include Sophos-managed cases
+                    type: boolean
+                isolate_source_device:
+                    default: false
+                    description: Isolate the Sophos device that has the source address now
+                    title: Isolate the source device
+                    type: boolean
+                max_age_minutes:
+                    default: 60
+                    description: Block and isolate only when the last touch is at most this old, since an address can move to another device
+                    title: Max age (minutes)
+                    type: integer
+                never_block:
+                    description: IP addresses and CIDR ranges never to block, such as guest and BYOD Wi-Fi. A Sophos device there can still be isolated.
+                    items:
+                        type: string
+                    title: Never block
+                    type: array
+                post_to_chat:
+                    default: true
+                    description: Post each run through Send Notification Message
+                    title: Post to chat
+                    type: boolean
+                tenant_label:
+                    default: ""
+                    description: The name of the tenant the Sophos Endpoint containment connection acts in, for the comment and the post. Leave it empty when it is this tenant.
+                    title: Tenant acted in
+                    type: string
+            title: Playbook settings
+            type: object
+    type: object
+outputs:
+    properties:
+        block_id:
+            description: The ID of the block it made, or empty
+            type: string
+        results:
+            description: The block and the isolation, each with its action, result (done, would, already, skipped, failed or off) and text
+            type: array
+        source_address:
+            description: The source address, or empty
+            type: string
+        status:
+            description: SUCCESS or FAIL
+            type: string
+    type: object
+dsl:
+    name: Unofficial_Thinkst_Canary_Containment
+    description: Posts a Thinkst Canary touch to chat, and blocks its source address and isolates its source device when those settings are on.
+    outcomeStatus: finish.variables.status
+    outcomeMessage: finish.variables.message
+    outputs:
+        block_id: block_result.variables.id
+        results: results.variables.list
+        source_address: source.variables.ip
+        status: finish.variables.status
+    tasks:
+        - name: setup
+          let:
+            dry_run: "inputs.?configuration.dry_run.orValue(true) != false"
+            post: "inputs.?configuration.post_to_chat.orValue(true) != false"
+            block: "inputs.?configuration.block_source_address.orValue(false) == true"
+            block_public: "inputs.?configuration.block_public_addresses.orValue(false) == true"
+            days: "cel.bind(n, int(inputs.?configuration.block_days.orValue(1)), n < 1 ? 1 : n > 365 ? 365 : n)"
+            isolate: "inputs.?configuration.isolate_source_device.orValue(false) == true"
+            servers: "inputs.?configuration.include_servers.orValue(false) == true"
+            match_name: "inputs.?configuration.check_host_name.orValue(true) != false"
+            max_age: "cel.bind(n, int(inputs.?configuration.max_age_minutes.orValue(60)), n < 1 ? 1 : n)"
+            allowed: "inputs.?configuration.allowed_addresses.orValue([]).map(e, string(e).trim()).filter(e, e != '')"
+            never: "inputs.?configuration.never_block.orValue([]).map(e, string(e).trim()).filter(e, e != '')"
+            excluded: "inputs.?configuration.excluded_devices.orValue([]).map(e, string(e).trim().lowerAscii()).filter(e, e != '')"
+            sophos_managed: "inputs.?configuration.include_sophos_managed.orValue(false) == true"
+            in_tenant: "cel.bind(t, inputs.?configuration.tenant_label.orValue(''), t == null || string(t).trim() == '' ? '' : ' in ' + string(t).trim())"
+            case_id: "type(caseId(inputs)) == type('') ? caseId(inputs) : ''"
+            tenant_id: "type(caseTenantId(inputs)) == type('') && caseTenantId(inputs) != '' ? caseTenantId(inputs) : string(TDR.tenant)"
+            not_touches:
+                - "'canary disconnected'"
+                - "'canary settings changed'"
+                - "'console settings changed'"
+                - "'flock settings changed'"
+                - "'network settings roll-back'"
+                - "'dummy incident'"
+                - "'this is a dummy incident'"
+        - name: fetch_case
+          condition: "setup.variables.case_id != ''"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id shortId managedBy primaryStatus { isClosed }'
+        - name: check
+          let:
+            stop: >-
+                setup.variables.case_id == '' ? 'The playbook ran without a case, so it did nothing.' :
+                !has(fetch_case, 'outputs.case.id') ? 'The case could not be read, so nothing was done.' :
+                fetch_case.outputs.case.?primaryStatus.isClosed.orValue(false) == true ? 'The case is closed, so nothing was done.' :
+                !setup.variables.sophos_managed && fetch_case.outputs.case.?managedBy.orValue('') != 'CUSTOMER' ? 'The case is not self-managed, so nothing was done. Include Sophos-managed cases is off.' : ''
+        - name: wait_case
+          condition: "check.variables.stop == ''"
+          exec: Taegis.Wait_For_Case_Processing
+          optional: true
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            case_id: setup.variables.case_id
+            sleep_time: '5s'
+            states:
+                - 'detections'
+        - name: case_detections
+          condition: "check.variables.stop == ''"
+          exec: Taegis.GetCaseDetections
+          optional: true
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            case_id: setup.variables.case_id
+            fields: 'id event_ids { id }'
+            limit: 100
+        - name: events_wanted
+          let:
+            ids: "flatten(case_detections.?outputs.detections.orValue([]).filter(d, d != null).map(d, d.?event_ids.orValue([])).filter(l, l != null).map(l, l.map(e, string(e.?id.orValue(''))))).filter(i, i != '').distinct()"
+        - name: read_events
+          condition: "size(events_wanted.variables.ids) > 0"
+          action: Taegis.Event.events
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            ids: "events_wanted.variables.ids.slice(0, size(events_wanted.variables.ids) > 100 ? 100 : size(events_wanted.variables.ids))"
+        # The Thinkst Canary records on the case, each with the incident the Canary Console sent. A changed setting or a canary going offline isn't a touch.
+        - name: records
+          let:
+            list: >-
+                (has(read_events, 'outputs') && type(read_events.outputs) == type([]) ? read_events.outputs : [])
+                .filter(e, e != null && e.?values.sensor_type.orValue('') == 'Thinkst Canary' && !(string(e.values.?title.orValue('')).trim().lowerAscii() in setup.variables.not_touches))
+                .map(e, {'v': e.values, 'd': cel.bind(raw, e.values.?original_data.orValue(''), type(raw) == type('') && raw.trim().startsWith('{') && raw.trim().endsWith('}') ?
+                  cel.bind(d, decodeJSON(raw).?description.orValue({}), type(d) == type({}) ? d : {}) : {})})
+        # What each record says. The Canary Console's incident fills in what the record leaves empty. Text a visitor could have typed loses its link and code characters.
+        - name: touches
+          let:
+            list: >-
+                records.variables.list.map(r, cel.bind(ev, cel.bind(l, r.d.?events.orValue([]), type(l) == type([]) ? l.filter(e, type(e) == type({})) : []), {
+                  'what': [r.v.?title.orValue(''), r.d.?description.orValue('')].filter(x, x != null && x != '')[?0].orValue('Canary touched'),
+                  'canary': [r.d.?name.orValue(''), r.d.?memo.orValue('')].filter(x, x != null && x != '' && x != 'N/A')[?0].orValue(''),
+                  'canary_ip': [r.v.?destination_address.orValue(''), r.d.?dst_host.orValue('')].filter(x, x != null && x != '')[?0].orValue(''),
+                  'port': [r.v.?destination_port.orValue(''), r.d.?dst_port.orValue('')].filter(x, x != null).map(x, string(x)).filter(x, x != '' && x != '0')[?0].orValue(''),
+                  'item': ev.map(e, e.?FILENAME.orValue('')).filter(x, x != null && x != '')[?0].orValue(''),
+                  'source': [r.v.?source_address.orValue(''), r.d.?src_host.orValue('')].filter(x, x != null).map(x, string(x).trim().lowerAscii()).map(x, x.startsWith('::ffff:') && isIP(x.substring(7)) ? x.substring(7) : x).filter(x, x != '')[?0].orValue(''),
+                  'host': [r.v.?source_host_name.orValue(''), r.d.?src_host_reverse.orValue('')].filter(x, x != null && x != '' && !isIP(string(x)))[?0].orValue(''),
+                  'user': [r.v.?source_user_name.orValue('')].filter(x, x != null && x != '')[?0].orValue(''),
+                  'times': (ev.map(e, e.?timestamp.orValue('')) + [r.d.?created.orValue('')]).filter(x, x != null).map(x, string(x)).filter(x, x.matches('^[0-9]{9,10}$')).map(x, int(x)) +
+                    [r.v.?created_time_usec.orValue(0)].filter(x, x != null).map(x, int(x) / 1000000).filter(x, x > 0)
+                }))
+        - name: source
+          let:
+            ips: "touches.variables.list.map(t, t.source).filter(s, s != '').distinct()"
+            ip: "cel.bind(l, touches.variables.list.map(t, t.source).filter(s, s != '').distinct(), size(l) == 1 ? l[0] : '')"
+            hosts: "touches.variables.list.map(t, string(t.host)).filter(h, h != '').map(h, h.matches('^[A-Za-z0-9._-]+$') ? h : '(unreadable name)').distinct()"
+            touched: "cel.bind(l, flatten(touches.variables.list.map(t, t.times)).sort(), size(l) > 0 ? l[size(l) - 1] : 0)"
+            show: >-
+                {'what': touches.variables.list.map(t, t.what + (t.port != '' ? ' on port ' + t.port : '')).distinct(), 'canary': touches.variables.list.map(t, t.canary == '' ? t.canary_ip : t.canary_ip == '' ? t.canary : t.canary + ' (' + t.canary_ip + ')').filter(x, x != '').distinct(),
+                 'item': touches.variables.list.map(t, t.item).filter(x, x != '').distinct(), 'user': touches.variables.list.map(t, t.user).filter(x, x != '').distinct()}
+                 .transformMap(k, l, cel.bind(s, l.slice(0, size(l) > 5 ? 5 : size(l)).map(x, string(x).replace('[', ' ').replace(']', ' ').replace('<', ' ').replace('>', ' ').replace('`', ' ').replace('*', ' ').replace('|', ' ').replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').replace('://', ': //')).map(x, size(x) > 120 ? x.substring(0, 120) + '...' : x).join(', '), size(l) > 5 ? s + ' and ' + string(size(l) - 5) + ' more' : s))
+        # A bare address on a list needs a /32 or /128 to match, and an entry that isn't an address or a CIDR range matches nothing, so a list with one stops the run.
+        - name: lists
+          let:
+            allowed: "setup.variables.allowed.map(e, isIP(e) ? e + (e.contains(':') ? '/128' : '/32') : e)"
+            never: "setup.variables.never.map(e, isIP(e) ? e + (e.contains(':') ? '/128' : '/32') : e)"
+            bad: "(setup.variables.allowed + setup.variables.never).filter(e, !(isIP(e) || (e.contains('/') && isIP(e.split('/')[0]) && ipInNetwork(e.split('/')[0], [e]))))"
+        - name: find_devices
+          condition: "check.variables.stop == '' && source.variables.ip != '' && isIP(source.variables.ip)"
+          action: Unofficial_SophosEndpointContainment.findDevicesByIp
+          optional: true
+          retry: 2
+          inputs:
+            ip_address: source.variables.ip
+        # An offline device keeps its last address for months. One last seen more than an hour before the touch can't have made it, so it doesn't count.
+        - name: devices
+          let:
+            read: "has(find_devices, 'outputs.items') && type(find_devices.outputs.items) == type([])"
+            names: "(has(find_devices, 'outputs.items') && type(find_devices.outputs.items) == type([]) ? find_devices.outputs.items : []).filter(d, type(d) == type({})).map(d, string(d.?hostname.orValue('')))"
+            current: >-
+                (has(find_devices, 'outputs.items') && type(find_devices.outputs.items) == type([]) ? find_devices.outputs.items : [])
+                .filter(d, type(d) == type({}) && (d.?ipv4Addresses.orValue([]) + d.?ipv6Addresses.orValue([])).exists(a, string(a).lowerAscii() == source.variables.ip))
+                .filter(d, d.?online.orValue(false) == true || !string(d.?lastSeenAt.orValue('')).matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T.*Z$') || timestamp(d.lastSeenAt) > timestamp(source.variables.touched) - duration('60m'))
+                .map(d, {'id': string(d.?id.orValue('')), 'name': string(d.?hostname.orValue('')), 'connected': d.?online.orValue(false) == true, 'server': d.?type.orValue('') != 'computer',
+                  'isolated': d.?isolation.status.orValue('') == 'isolated', 'user': cel.bind(u, d.?associatedPerson.viaLogin.orValue(''), u == null ? '' : string(u))})
+        - name: device
+          let:
+            one: "size(devices.variables.current) == 1 ? devices.variables.current[0] : {'id': '', 'name': '', 'connected': false, 'server': false, 'isolated': false, 'user': ''}"
+            text: >-
+                source.variables.ip == '' ? '' : !devices.variables.read ? 'could not be looked up' : size(devices.variables.current) == 0 ? 'none' + setup.variables.in_tenant + (size(devices.variables.names) > 0 ? ' (long offline, last had it: ' + devices.variables.names.slice(0, size(devices.variables.names) > 5 ? 5 : size(devices.variables.names)).join(', ') + ')' : '') :
+                devices.variables.current.map(d, d.name + ' (' + (d.connected ? 'online' : 'offline') + (d.server ? ', server' : '') + (d.isolated ? ', isolated' : '') + (d.user != '' ? ', signed in: ' + d.user : '') + ')').join(', ') + setup.variables.in_tenant
+        # Reasons that stop the block and the isolation alike. The first one that applies is the one the comment gives.
+        - name: gate
+          let:
+            problem: >-
+                size(touches.variables.list) == 0 ? 'the case has no Thinkst Canary touch that could be read' :
+                size(source.variables.ips) == 0 ? 'the Canary event names no source address' :
+                size(source.variables.ips) > 1 ? 'the case has more than one source address (' + source.variables.ips.join(', ') + ')' :
+                !isIP(source.variables.ip) ? 'the source address could not be read' :
+                size(lists.variables.bad) > 0 ? 'Allowed addresses or Never block has an entry that is not an IP address or CIDR range (' + lists.variables.bad.join(', ') + ')' :
+                size(lists.variables.allowed) == 0 ? 'Allowed addresses is empty. Add your scanners, Canary Console, domain controllers, gateways and NAT addresses first' :
+                ipInNetwork(source.variables.ip, lists.variables.allowed) ? source.variables.ip + ' is on Allowed addresses' :
+                ipInNetwork(source.variables.ip, ['0.0.0.0/8', '127.0.0.0/8', '224.0.0.0/3', '::/127']) || source.variables.ip.matches('^(169[.]254[.]|fe[89ab][0-9a-f]:|ff[0-9a-f][0-9a-f]:)') ? source.variables.ip + ' is a loopback, link-local, multicast or reserved address' :
+                source.variables.touched == 0 ? 'the time of the touch could not be read' :
+                now() - timestamp(source.variables.touched) > duration(string(setup.variables.max_age) + 'm') ? 'the last touch is older than Max age (' + string(setup.variables.max_age) + ' min), so the address may have moved' :
+                !devices.variables.read ? 'the device lookup failed' + cel.bind(x, find_devices.?status.error.orValue(''), x == null || x == '' ? '' : ' (' + cel.bind(e, type(x) == type('') ? x : toString(x), e.contains('"message":"') ? e.split(': ')[0] + ': ' + e.substring(e.indexOf('"message":"') + 11).split('"')[0] : size(e) > 300 ? e.substring(0, 300) : e) + ')') :
+                size(devices.variables.current) > 1 ? 'more than one device could have had ' + source.variables.ip + ' (' + devices.variables.current.map(d, d.name).join(', ') + ')' :
+                size(devices.variables.current) == 1 && (device.variables.one.id.lowerAscii() in setup.variables.excluded || device.variables.one.name.lowerAscii() in setup.variables.excluded) ? device.variables.one.name + ' is on Excluded devices' :
+                size(devices.variables.current) == 1 && device.variables.one.server && !setup.variables.servers ? device.variables.one.name + ' is a server and Include servers is off' :
+                size(devices.variables.current) == 1 && setup.variables.match_name && size(source.variables.hosts) > 0 && !source.variables.hosts.exists(h, h.lowerAscii().split('.')[0] == device.variables.one.name.lowerAscii().split('.')[0]) ?
+                  'the Canary event names the source ' + source.variables.hosts.join(', ') + ' but ' + device.variables.one.name + ' has the address, so it may have moved' : ''
+        - name: plan
+          let:
+            block_skip: >-
+                gate.variables.problem != '' ? gate.variables.problem :
+                size(lists.variables.never) > 0 && ipInNetwork(source.variables.ip, lists.variables.never) ? source.variables.ip + ' is on Never block' :
+                !isPrivateIP(source.variables.ip) && !setup.variables.block_public ? source.variables.ip + ' is a public address and Block public addresses is off' : ''
+            isolate_skip: >-
+                gate.variables.problem != '' ? gate.variables.problem :
+                size(devices.variables.current) == 0 ? 'no Sophos device' + setup.variables.in_tenant + ' has ' + source.variables.ip + ' now' :
+                device.variables.one.isolated ? '' :
+                !device.variables.one.connected ? device.variables.one.name + ' is offline, so it may not have the address any more' : ''
+        # Block the source address, unless the newest 50 blocks already hold it.
+        - name: blocked_now
+          condition: "check.variables.stop == '' && setup.variables.block && plan.variables.block_skip == ''"
+          action: Unofficial_SophosEndpointContainment.listBlockedAddresses
+          optional: true
+          retry: 2
+          inputs:
+            page: 1
+        - name: existing
+          let:
+            until: >-
+                (has(blocked_now, 'outputs.items') && type(blocked_now.outputs.items) == type([]) ? blocked_now.outputs.items : [])
+                .filter(b, type(b) == type({}) && string(b.?item.orValue('')).lowerAscii() == source.variables.ip).map(b, cel.bind(u, b.?blockedUntil.orValue(''), u == null || u == '' ? 'someone removes it' : string(u).split('.')[0].replace('T', ' ').replace('Z', '') + ' UTC'))
+        - name: block
+          condition: "check.variables.stop == '' && setup.variables.block && plan.variables.block_skip == '' && !setup.variables.dry_run && size(existing.variables.until) == 0"
+          action: Unofficial_SophosEndpointContainment.blockAddress
+          optional: true
+          inputs:
+            ip_address: source.variables.ip
+            days: setup.variables.days
+            comment: "'Touched a Thinkst Canary, case ' + fetch_case.outputs.case.?shortId.orValue('') + '. Blocked by the Thinkst Canary containment playbook (unofficial)'"
+        - name: block_result
+          let:
+            id: "has(block, 'outputs.items[0].id') ? string(block.outputs.items[0].id) : ''"
+            result: >-
+                check.variables.stop != '' || !setup.variables.block ? 'off' : plan.variables.block_skip != '' ? 'skipped' : size(existing.variables.until) > 0 ? 'already' : setup.variables.dry_run ? 'would' : has(block, 'outputs.items[0].id') ? 'done' : 'failed'
+            until: "has(block, 'outputs.items[0].blockedUntil') ? string(block.outputs.items[0].blockedUntil).split('.')[0].replace('T', ' ').replace('Z', '') + ' UTC' : ''"
+            error: "cel.bind(x, block.?status.error.orValue(''), x == null || x == '' ? 'no success reply from Sophos Endpoint' : cel.bind(e, type(x) == type('') ? x : toString(x), e.contains('\"message\":\"') ? e.split(': ')[0] + ': ' + e.substring(e.indexOf('\"message\":\"') + 11).split('\"')[0] : size(e) > 300 ? e.substring(0, 300) : e))"
+        # Isolate the one device that has the address now.
+        - name: isolate
+          condition: "check.variables.stop == '' && setup.variables.isolate && plan.variables.isolate_skip == '' && !device.variables.one.isolated && !setup.variables.dry_run"
+          action: Unofficial_SophosEndpointContainment.isolateDevice
+          optional: true
+          inputs:
+            endpoint_id: device.variables.one.id
+            comment: "'Touched a Thinkst Canary, case ' + fetch_case.outputs.case.?shortId.orValue('') + '. Isolated by the Thinkst Canary containment playbook (unofficial)'"
+        - name: isolate_result
+          let:
+            result: >-
+                check.variables.stop != '' || !setup.variables.isolate ? 'off' : plan.variables.isolate_skip != '' ? 'skipped' : device.variables.one.isolated ? 'already' : setup.variables.dry_run ? 'would' :
+                has(isolate, 'outputs.items') && type(isolate.outputs.items) == type([]) && isolate.outputs.items.exists(i, i.?id.orValue('') == device.variables.one.id) ? 'done' : 'failed'
+            error: >-
+                has(isolate, 'outputs.errors[0].errorMessage') ? string(isolate.outputs.errors[0].errorMessage) :
+                cel.bind(x, isolate.?status.error.orValue(''), x == null || x == '' ? 'no success reply from Sophos Endpoint' : cel.bind(e, type(x) == type('') ? x : toString(x), e.contains('"message":"') ? e.split(': ')[0] + ': ' + e.substring(e.indexOf('"message":"') + 11).split('"')[0] : size(e) > 300 ? e.substring(0, 300) : e))
+        - name: results
+          let:
+            list: >-
+                check.variables.stop != '' ? [] : cel.bind(ip, source.variables.ip, cel.bind(n, device.variables.one.name, cel.bind(t, setup.variables.in_tenant, cel.bind(d, string(setup.variables.days) + (setup.variables.days == 1 ? ' day' : ' days'), [
+                  {'action': 'block', 'result': block_result.variables.result, 'text': {
+                    'off': 'Not blocked: Block the source address is off.',
+                    'skipped': 'Not blocked: ' + plan.variables.block_skip + '.',
+                    'already': 'Already blocked' + t + ': ' + ip + ', until ' + (size(existing.variables.until) > 0 ? existing.variables.until[0] : '') + '.',
+                    'would': 'Dry run: would block ' + ip + ' on every Windows and Linux device running Sophos Endpoint' + t + ' for ' + d + '.',
+                    'done': 'Blocked ' + ip + ' on every Windows and Linux device running Sophos Endpoint' + t + ' until ' + block_result.variables.until + '.',
+                    'failed': 'Blocking ' + ip + ' failed: ' + block_result.variables.error + '.'}[block_result.variables.result]},
+                  {'action': 'isolate', 'result': isolate_result.variables.result, 'text': {
+                    'off': 'Not isolated: Isolate the source device is off.',
+                    'skipped': 'Not isolated: ' + plan.variables.isolate_skip + '.',
+                    'already': n + t + ' was already isolated.',
+                    'would': 'Dry run: would isolate ' + n + t + ', which has ' + ip + ' now.',
+                    'done': 'Asked Sophos to isolate ' + n + t + ', which has ' + ip + ' now. It isolates when it next checks in.',
+                    'failed': 'Isolating ' + n + ' failed: ' + isolate_result.variables.error + '.'}[isolate_result.variables.result]}]))))
+        - name: words
+          let:
+            facts: >-
+                check.variables.stop != '' ? [] : cel.bind(s, source.variables.show, [
+                  ['Canary', s.canary], ['Touched', s.what], ['File', s.item], ['Source address', source.variables.ips.join(', ')], ['Source host', source.variables.hosts.join(', ')], ['User name used', s.user],
+                  ['Last touch', source.variables.touched == 0 ? '' : string(timestamp(source.variables.touched)).replace('T', ' ').replace('Z', ' UTC')], ['Sophos device at that address', device.variables.text]]
+                  .map(p, [p[0], p[1] == '' ? 'not given' : p[1]]).filter(p, !(p[0] == 'File' && p[1] == 'not given')).map(p, p[0] + ': ' + p[1]))
+            undo: >-
+                (block_result.variables.result == 'done' ? ['To lift the block sooner: Global Settings > Protection and Remediation > Allow and Block > Network > Block compromised IP addresses' + setup.variables.in_tenant + ', delete ' + source.variables.ip + '. Block ID: ' + block_result.variables.id + '.'] : []) +
+                (isolate_result.variables.result == 'done' ? ['To end the isolation: release ' + device.variables.one.name + ' on its device page' + setup.variables.in_tenant + '.'] : [])
+        # The chat templates post to a webhook URL that works as a key, and the execution log records request URLs, so nolog.
+        - name: post
+          condition: "check.variables.stop == '' && setup.variables.post"
+          call: Taegis.SendNotificationMessage
+          optional: true
+          nolog: true
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            tenant_name: "cel.bind(n, inputs.?tenant.name.orValue(''), n == null ? '' : string(n))"
+            title: "'Canary touched' + (source.variables.ip != '' ? ' from ' + source.variables.ip : '')"
+            subtitle: "source.variables.show.what == '' ? 'No Canary event could be read' : source.variables.show.what"
+            message_label: "'What happened'"
+            message: "(words.variables.facts + results.variables.list.map(r, r.text) + words.variables.undo + ['Case ' + fetch_case.outputs.case.?shortId.orValue('') + ': ' + createShareLink(inputs)]).join('\\n\\n')"
+        - name: posted
+          let:
+            all: "has(post, 'outputs') && type(post.outputs) == type([]) ? post.outputs : []"
+        - name: post_result
+          let:
+            result: "check.variables.stop != '' || !setup.variables.post ? 'off' : size(posted.variables.all) > 0 && posted.variables.all.all(o, o.?outputs.success.orValue(false) == true) ? 'done' : 'failed'"
+        - name: comment
+          condition: "check.variables.stop == ''"
+          action: Taegis.Case.addComment
+          optional: true
+          retry: 1
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            caseId: setup.variables.case_id
+            comment: >-
+                '**Thinkst Canary containment (automated)**\n\n' + words.variables.facts.map(f, '- ' + f).join('\n') + '\n\n' +
+                (results.variables.list.map(r, r.text) + [{'done': 'Posted to chat.', 'off': 'Not posted: Post to chat is off.', 'failed': 'Posting to chat failed.'}[post_result.variables.result]] + words.variables.undo).map(l, '- ' + l).join('\n')
+        - name: finish
+          let:
+            status: >-
+                check.variables.stop == '' && (size(touches.variables.list) == 0 || (source.variables.ip != '' && !devices.variables.read) || results.variables.list.exists(r, r.result == 'failed') || post_result.variables.result == 'failed' || !has(comment, 'outputs.comment.id')) ? 'FAIL' : 'SUCCESS'
+            message: >-
+                check.variables.stop != '' ? 'Skipped: ' + check.variables.stop :
+                results.variables.list.map(r, r.text).join(' ') + {'done': ' Posted to chat.', 'off': '', 'failed': ' Posting to chat failed.'}[post_result.variables.result] +
+                (has(comment, 'outputs.comment.id') ? ' Recorded on the case.' : ' Adding the comment to the case failed.')
