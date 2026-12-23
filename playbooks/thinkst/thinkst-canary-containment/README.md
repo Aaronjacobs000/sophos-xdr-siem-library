@@ -12,6 +12,10 @@ Nobody has a reason to touch a canary, so a touch is worth acting on. This playb
 
 Dry run is on until you turn it off. Every run comments on the case with what it did, what it didn't, and why.
 
+## If Sophos MDR works your cases
+
+This moves your Canary cases out of the Sophos MDR team's queue and into yours. The case rule below runs before Sophos's own, and its cases are Managed By Self, so the MDR team stops working them. Agree it with the MDR team before you turn the rule on, and make sure someone on your side picks those cases up.
+
 ## When it won't act
 
 It neither blocks nor isolates when:
@@ -79,7 +83,7 @@ Save it as `case-rule.yaml` and import it under Security Operations > Cases > Au
 - It imports in Test state, which only logs. Turn it on when the log shows the detections you expect.
 - An imported case rule opened no case until it was saved once more. If yours opens none once it's on, open it and save it again.
 
-Your own case rules run before Sophos's, and the first match wins. Put this rule above any of yours that would also take Canary detections. Its cases are Managed By Self, so if Sophos MDR works your cases, talk to them before you turn it on.
+Your own case rules run before Sophos's, and the first match wins. Put this rule above any of yours that would also take Canary detections. If Sophos MDR works your cases, read [what changes](#if-sophos-mdr-works-your-cases) before you turn it on.
 
 ## If Sophos raises no detections
 
