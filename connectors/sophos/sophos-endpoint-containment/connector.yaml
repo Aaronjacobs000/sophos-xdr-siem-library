@@ -1,0 +1,321 @@
+apiVersion: v0.0.1
+kind: Connector
+name: Unofficial_SophosEndpointContainment
+tags: []
+categories:
+    - Generic
+title: Sophos Endpoint containment (unofficial)
+description: Finds devices by IP address, isolates and releases a device, and blocks and unblocks an IP address on every Sophos-protected device, through the Sophos Endpoint API. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
+documentation: |
+    # Overview
+    Calls the Sophos Endpoint API to find the devices that report an IP address, isolate or release one, and add or remove an address on the tenant's Block compromised IP addresses list, which every Sophos-protected device follows. API reference: https://developer.sophos.com/reference/endpoint-v1/
+
+    A block or an isolation happens in the tenant the connection names, which can be a different tenant from the one the playbook runs in.
+
+    This connector comes from the Unofficial Sophos Fusion XDR and SIEM Library. Sophos doesn't make, maintain or support it.
+
+    # Connection
+    | Field | Value |
+    | ----- | ----- |
+    | Authentication | OAuth Client Credentials |
+    | Grant URL | `https://id.sophos.com/api/v2/oauth2/token` |
+    | Client ID and Client Secret | A Sophos Fusion API credential of the tenant to act in |
+    | Scopes | `token` |
+    | Sophos Endpoint API host | The host of that tenant's data region |
+    | Tenant ID | That tenant's ID |
+
+    Get the tenant ID and data region once, with the credential's token: `GET https://api.central.sophos.com/whoami/v1` returns `id` and `apiHosts.dataRegion`.
+
+    # Functions
+    | Function | What it does |
+    | -------- | ------------ |
+    | validate | Reads one device, to test the connection |
+    | findDevicesByIp | Finds up to 50 devices whose last reported addresses include an IP address |
+    | isolateDevice | Isolates one device |
+    | releaseDevice | Takes one device out of isolation |
+    | listBlockedAddresses | Reads the blocked addresses, 50 a page |
+    | blockAddress | Blocks one IP address on every Sophos-protected device for 1 to 365 days |
+    | unblockAddress | Removes one block by its ID |
+method: http
+version: 1.0.0
+vendorName: Sophos
+vendorProduct: Endpoint
+parameters:
+    properties:
+        api_host:
+            enum:
+                - api-us01.central.sophos.com
+                - api-us03.central.sophos.com
+                - api-eu01.central.sophos.com
+                - api-eu02.central.sophos.com
+                - api-ca01.central.sophos.com
+                - api-au01.central.sophos.com
+                - api-jp01.central.sophos.com
+                - api-br01.central.sophos.com
+                - api-in01.central.sophos.com
+            required: true
+            title: Sophos Endpoint API host
+            type: string
+        tenant_id:
+            required: true
+            title: Tenant ID
+            type: string
+    type: object
+actions:
+    - name: validate
+      description: Test the connection by reading one device
+      outputs:
+        properties:
+            items:
+                description: Up to one device
+                type: array
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) ? 'Sophos Endpoint API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the Sophos Endpoint API'
+            }
+        headers:
+            - name: X-Tenant-ID
+              value: ${config.tenant_id}
+        method: GET
+        outputs: ${body}
+        url: https://${config.api_host}/endpoint/v1/endpoints?pageSize=1&view=basic
+    - name: findDevicesByIp
+      description: Find up to 50 devices whose last reported addresses include an IP address
+      inputs:
+        properties:
+            ip_address:
+                description: One IPv4 or IPv6 address. Ranges find nothing.
+                title: IP address
+                type: string
+        required:
+            - ip_address
+        type: object
+      outputs:
+        properties:
+            items:
+                description: Each device found, with id, hostname, type, os, online, lastSeenAt, ipv4Addresses, ipv6Addresses, isolation and associatedPerson. An offline device keeps its last address, so check online.
+                type: array
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) ? 'Sophos Endpoint API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the Sophos Endpoint API'
+            }
+        headers:
+            - name: X-Tenant-ID
+              value: ${config.tenant_id}
+        method: GET
+        outputs: ${body}
+        url: https://${config.api_host}/endpoint/v1/endpoints?ipAddresses=${inputs.ip_address.trim()}&fields=id,hostname,type,os,online,lastSeenAt,ipv4Addresses,ipv6Addresses,isolation,associatedPerson&pageSize=50
+    - name: isolateDevice
+      description: Isolate one device
+      inputs:
+        properties:
+            comment:
+                description: Why, up to 400 characters
+                title: Comment
+                type: string
+            endpoint_id:
+                description: The device ID
+                title: Device ID
+                type: string
+        required:
+            - endpoint_id
+            - comment
+        type: object
+      outputs:
+        properties:
+            errors:
+                description: The device, when Sophos refused, with errorCode and errorMessage
+                type: array
+            items:
+                description: The device, when Sophos accepted the request. The device isolates itself when it next checks in.
+                type: array
+        type: object
+      config:
+        body:
+            comment: ${inputs.comment}
+            enabled: true
+            ids:
+                - ${inputs.endpoint_id.trim()}
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 202 ? '' :
+                has(status.code) ? 'Sophos Endpoint API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the Sophos Endpoint API'
+            }
+        headers:
+            - name: X-Tenant-ID
+              value: ${config.tenant_id}
+        method: POST
+        outputs: ${body}
+        url: https://${config.api_host}/endpoint/v1/endpoints/isolation
+    - name: releaseDevice
+      description: Take one device out of isolation
+      inputs:
+        properties:
+            comment:
+                description: Why, up to 400 characters
+                title: Comment
+                type: string
+            endpoint_id:
+                description: The device ID
+                title: Device ID
+                type: string
+        required:
+            - endpoint_id
+            - comment
+        type: object
+      outputs:
+        properties:
+            errors:
+                description: The device, when Sophos refused, with errorCode and errorMessage
+                type: array
+            items:
+                description: The device, when Sophos accepted the request
+                type: array
+        type: object
+      config:
+        body:
+            comment: ${inputs.comment}
+            enabled: false
+            ids:
+                - ${inputs.endpoint_id.trim()}
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 202 ? '' :
+                has(status.code) ? 'Sophos Endpoint API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the Sophos Endpoint API'
+            }
+        headers:
+            - name: X-Tenant-ID
+              value: ${config.tenant_id}
+        method: POST
+        outputs: ${body}
+        url: https://${config.api_host}/endpoint/v1/endpoints/isolation
+    - name: listBlockedAddresses
+      description: Read the tenant's blocked IP addresses and ranges, 50 a page
+      inputs:
+        properties:
+            page:
+                description: The page, from 1. Leave it empty for the first page.
+                title: Page
+                type: integer
+        type: object
+      outputs:
+        properties:
+            items:
+                description: Each block, newest first, with id, item, comment, createdAt, blockedUntil and createdBy
+                type: array
+            pages:
+                description: Paging, with total, the number of pages
+                type: object
+        type: object
+      config:
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) ? 'Sophos Endpoint API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the Sophos Endpoint API'
+            }
+        headers:
+            - name: X-Tenant-ID
+              value: ${config.tenant_id}
+        method: GET
+        outputs: ${body}
+        url: https://${config.api_host}/endpoint/v1/settings/blocked-addresses?page=${string(int(inputs.?page.orValue(1)))}&pageSize=50&pageTotal=true&sort=createdAt:desc
+    - name: blockAddress
+      description: Block one IP address on every Sophos-protected device in the tenant for 1 to 365 days
+      inputs:
+        properties:
+            comment:
+                description: Why, up to 250 characters. It shows on the block list.
+                title: Comment
+                type: string
+            days:
+                description: Days until Sophos removes the block by itself, 1 to 365
+                title: Days
+                type: integer
+            ip_address:
+                description: One IPv4 or IPv6 address
+                title: IP address
+                type: string
+        required:
+            - ip_address
+            - comment
+            - days
+        type: object
+      outputs:
+        properties:
+            items:
+                description: The block, with id, item, createdAt and blockedUntil. Keep the id to remove it.
+                type: array
+        type: object
+      config:
+        body: '${{''items'': [{''item'': inputs.ip_address.trim(), ''comment'': inputs.comment, ''expireInDays'': int(inputs.days)}]}}'
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code in [200, 201] ? '' :
+                has(status.code) ? 'Sophos Endpoint API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the Sophos Endpoint API'
+            }
+        headers:
+            - name: X-Tenant-ID
+              value: ${config.tenant_id}
+        method: POST
+        outputs: ${body}
+        url: https://${config.api_host}/endpoint/v1/settings/blocked-addresses/bulk
+    - name: unblockAddress
+      description: Remove one block by its ID
+      inputs:
+        properties:
+            block_id:
+                description: The id blockAddress or listBlockedAddresses gave
+                title: Block ID
+                type: string
+        required:
+            - block_id
+        type: object
+      outputs:
+        properties:
+            failedToDelete:
+                description: Empty when the block is gone
+                type: array
+        type: object
+      config:
+        body:
+            ids:
+                - ${inputs.block_id.trim()}
+        contentType: application/json
+        error: |-
+            ${
+              has(status.code) && status.code == 200 ? '' :
+                has(status.code) ? 'Sophos Endpoint API error (' + string(status.code) + '): ' + toString(body) :
+                'Could not reach the Sophos Endpoint API'
+            }
+        headers:
+            - name: X-Tenant-ID
+              value: ${config.tenant_id}
+        method: POST
+        outputs: ${body}
+        url: https://${config.api_host}/endpoint/v1/settings/blocked-addresses/bulk/delete
+authTypes:
+    - OAuthClientCreds
+authDefaults:
+    url: https://id.sophos.com/api/v2/oauth2/token
+    clientCredentialsAuth:
+        clientId: <Client-ID>
+        scopes:
+            - token

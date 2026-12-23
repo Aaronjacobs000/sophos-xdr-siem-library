@@ -1,0 +1,33 @@
+{
+  "title": "Sophos Endpoint containment (unofficial)",
+  "vendor": "Sophos",
+  "product": "Sophos Endpoint containment",
+  "auth": "OAuth client credentials: a Sophos Fusion API credential of the tenant to act in, a token from id.sophos.com with the scope token, and that tenant's ID and API host",
+  "functions": {
+    "validate": "lookup",
+    "findDevicesByIp": "lookup",
+    "listBlockedAddresses": "lookup",
+    "isolateDevice": "reversible action",
+    "releaseDevice": "reversible action",
+    "blockAddress": "reversible action",
+    "unblockAddress": "reversible action"
+  },
+  "license": "MIT",
+  "tested": {
+    "validated": "2026-12-23",
+    "tenant": {
+      "date": "2026-12-23",
+      "region": "us01"
+    }
+  },
+  "author": "Aaronjacobs000",
+  "docs": [
+    "https://developer.sophos.com/reference/endpoint-v1/",
+    "https://docs.sophos.com/fusion/customer/help/en-us/index.html?contextId=block-ips",
+    "https://developer.sophos.com/getting-started-tenant/",
+    "https://developer.sophos.com/concepts/regions/",
+    "https://docs.sophos.com/fusion/customer/help/en-us/index.html?contextId=API-credential-management"
+  ],
+  "summary": "This connector lets Sophos Fusion playbooks find devices by IP address, isolate and release a device, and block and unblock an IP address on every Windows and Linux device running Sophos Endpoint, through the Sophos Endpoint API. It signs in with a Sophos Fusion API credential of the tenant to act in, which can be a different tenant from the one the playbook runs in.",
+  "notes": "How it works:\n- blockAddress adds the address to Block compromised IP addresses, the tenant-wide list in Global Settings. Sophos removes it after the days you give, 1 to 365.\n- findDevicesByIp takes one exact address. An offline device keeps its last address for months, so check online and lastSeenAt.\n\nTesting:\n- On 2026-12-23 it imported into Sophos Fusion test tenants in us01 and eu02, and connections with a tenant API credential signed in through the OAuth Client Credentials handler.\n- In us01, blockAddress blocked documentation addresses and an unused IPv6 address for 1 and 2 days, listBlockedAddresses read them back, and unblockAddress removed them. The list read back empty.\n- findDevicesByIp found one device, two devices with one address, and none. From us01 it also read devices in eu02, and a playbook in eu02 blocked and unblocked an address in us01.\n- Service Principal Management could call the lookup, block, unblock and isolation endpoints. Service Principal ReadOnly could read, and got 403 on the block and isolation endpoints.\n- releaseDevice on a device that was never isolated came back under errors as notSupported. A made-up device ID answered 404.\n\nKnown gaps:\n- isolateDevice never isolated a device: no test device was online, and an isolation sent to an offline device can't be released until it connects.\n- No device was seen enforcing a block. Block communications with specified IP addresses must be on, and no documented call reads that switch.\n- Sophos's help covers Windows and Linux devices for the block. macOS isn't covered."
+}
