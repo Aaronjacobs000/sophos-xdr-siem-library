@@ -5,6 +5,93 @@
     "schema": "scwx.auth",
     "normalized": {
       "sensor_type": "OpenSSH",
+      "sensor_id": "bastion02",
+      "event_time_usec": 1791413161000000,
+      "event_time_fidelity": "MICRO",
+      "target_host_name": "bastion02",
+      "host_id": "bastion02",
+      "target_user_name": "alice",
+      "source_address": "203.0.113.10",
+      "source_port_number": 51250,
+      "auth_category": "ACCOUNT_LOGON",
+      "action": "LOGON",
+      "action_result": "SUCCESS",
+      "auth_system": "sshd password"
+    }
+  },
+  {
+    "line": 2,
+    "extractor_path": "OPENSSH_SSHD_SYSLOG_STANDALONE_AUTH",
+    "schema": "scwx.auth",
+    "normalized": {
+      "sensor_type": "OpenSSH",
+      "sensor_id": "bastion02",
+      "event_time_usec": 1791413165000000,
+      "event_time_fidelity": "MICRO",
+      "target_host_name": "bastion02",
+      "host_id": "bastion02",
+      "target_user_name": "admin",
+      "source_address": "198.51.100.7",
+      "source_port_number": 40051,
+      "auth_category": "ACCOUNT_LOGON",
+      "action": "FAILURE",
+      "action_result": "FAILED",
+      "failure_category": "INVALID_ACCOUNT",
+      "auth_system": "sshd password"
+    }
+  },
+  {
+    "line": 3,
+    "extractor_path": "OPENSSH_SSHD_SYSLOG_STANDALONE_AUTH",
+    "schema": "scwx.auth",
+    "normalized": {
+      "sensor_type": "OpenSSH",
+      "sensor_id": "bastion02",
+      "event_time_usec": 1791413172000000,
+      "event_time_fidelity": "MICRO",
+      "target_host_name": "bastion02",
+      "host_id": "bastion02",
+      "target_user_name": "deploy",
+      "source_address": "192.0.2.15",
+      "source_port_number": 50153,
+      "auth_category": "ACCOUNT_LOGON",
+      "action": "LOGON",
+      "action_result": "SUCCESS",
+      "auth_system": "sshd publickey"
+    }
+  },
+  {
+    "line": 4,
+    "extractor_path": "OPENSSH_SSHD_SYSLOG_STANDALONE_AUTH",
+    "schema": "scwx.auth",
+    "normalized": {
+      "sensor_type": "OpenSSH",
+      "sensor_id": "bastion02",
+      "event_time_usec": 1791413180000000,
+      "event_time_fidelity": "MICRO",
+      "target_host_name": "bastion02",
+      "host_id": "bastion02",
+      "target_user_name": "alice",
+      "source_address": "203.0.113.10",
+      "source_port_number": 51252,
+      "auth_category": "ACCOUNT_LOGON",
+      "action": "LOGON",
+      "action_result": "SUCCESS",
+      "auth_system": "sshd gssapi-with-mic"
+    }
+  },
+  {
+    "line": 5,
+    "extractor_path": null,
+    "schema": "scwx.generic",
+    "normalized": null
+  },
+  {
+    "line": 6,
+    "extractor_path": "OPENSSH_SSHD_SYSLOG_STANDALONE_AUTH",
+    "schema": "scwx.auth",
+    "normalized": {
+      "sensor_type": "OpenSSH",
       "sensor_id": "bastion01",
       "event_time_usec": 1791412811000000,
       "event_time_fidelity": "MICRO",
@@ -20,7 +107,7 @@
     }
   },
   {
-    "line": 2,
+    "line": 7,
     "extractor_path": "OPENSSH_SSHD_SYSLOG_STANDALONE_AUTH",
     "schema": "scwx.auth",
     "normalized": {
@@ -41,7 +128,7 @@
     }
   },
   {
-    "line": 3,
+    "line": 8,
     "extractor_path": "OPENSSH_SSHD_SYSLOG_STANDALONE_AUTH",
     "schema": "scwx.auth",
     "normalized": {
@@ -62,7 +149,7 @@
     }
   },
   {
-    "line": 4,
+    "line": 9,
     "extractor_path": "OPENSSH_SSHD_SYSLOG_STANDALONE_AUTH",
     "schema": "scwx.auth",
     "normalized": {
@@ -82,7 +169,7 @@
     }
   },
   {
-    "line": 5,
+    "line": 10,
     "extractor_path": null,
     "schema": "scwx.generic",
     "normalized": null
