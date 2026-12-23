@@ -3,6 +3,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { connectorInfo, EXAMPLE_IMAGE } from './automation.mjs';
+import { parseYaml, toJS } from './yaml.mjs';
 
 export const KINDS = { playbooks: 'playbook', connectors: 'connector' };
 export const ALLOWED_HOSTS = 'connectors/allowed-hosts.json';
@@ -72,4 +73,19 @@ export function connectorMap(connectors, allowedHosts) {
     if (info) map.set(c.id, info);
   }
   return map;
+}
+
+// The library playbooks each playbook calls, as playbooks/<vendor>/<name>, by entry id: those in its
+// template's playbooks list, and an activity that implements one of its interfaces. Sophos has
+// activities for the same interfaces, so a library one counts only when the entry's connections name it.
+export function playbookCalls(playbooks) {
+  const read = playbooks.map((e) => {
+    const f = e.files.find((x) => x.path === 'template.yaml');
+    try { return { e, t: toJS(parseYaml(f.content)) || {} }; } catch { return { e, t: {} }; }
+  });
+  const names = (list) => (Array.isArray(list) ? list : []).map((s) => String(s).split(':')[0]);
+  const calls = ({ e, t }, { e: other, t: o }) => (o.implements
+    ? names(t.interfaces).includes(names([o.implements])[0]) && [].concat(e.meta?.connections).some((c) => String(c).includes(other.meta?.title))
+    : names(t.playbooks).includes(o.name));
+  return new Map(read.map((a) => [a.e.id, read.filter((b) => b !== a && calls(a, b)).map((b) => `playbooks/${b.e.id}`)]));
 }

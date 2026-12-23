@@ -1,6 +1,6 @@
 # Set up Ransomware containment chain without Microsoft 365
 
-A template carries no trigger, connections or settings, so you set them up once in your tenant. The playbook ships with dry run on and stays off until you turn it on.
+A template carries no trigger, connections or settings, so you set them up once in your tenant. The playbook ships with dry run on.
 
 This is [Ransomware containment chain](../ransomware-containment-chain/) without its Microsoft 365 user step and without Ask for approval first, so it needs no Microsoft Graph API connection: Sophos Fusion won't save a configured playbook without a connection for every connector its template lists. Approval before acting needs that connection too, so to hold isolation for an approval, use the Microsoft 365 version.
 
@@ -38,7 +38,7 @@ On the template, choose Use this Template. Pick one trigger per configured playb
 - **Dry run:** leave it on.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 
-Save it and leave it off.
+Save it. Sophos Fusion turns a new playbook on when you save it, and this one pages even in dry run, so turn it off on its page until you're ready for the next step.
 
 ## 4. Test it
 

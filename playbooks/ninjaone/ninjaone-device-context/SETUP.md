@@ -1,6 +1,6 @@
 # Set up NinjaOne device context
 
-A template carries no trigger, connections or settings, so you set them up once in your tenant. Leave the playbook off until a test run.
+A template carries no trigger, connections or settings, so you set them up once in your tenant. It has no dry run, so analysts can run it for real from the moment you save it in step 3.
 
 ## 1. The connector and its connection
 
@@ -20,7 +20,7 @@ On the template, choose Use this Template, then set:
 - **Most hosts per run:** leave it at 3 unless you need more.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 
-Save it and leave it off.
+Save it. Sophos Fusion turns a new playbook on when you save it, so analysts can run this action right away. Turn it off on its page until you're ready for the next step.
 
 ## 4. Test it
 

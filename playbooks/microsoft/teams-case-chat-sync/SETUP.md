@@ -1,6 +1,6 @@
 # Set up Teams case chat sync
 
-A template carries no trigger, connections or settings, so you set them up once in your tenant. Leave the playbook off until a test run.
+A template carries no trigger, connections or settings, so you set them up once in your tenant. It has no dry run, so it posts to your channel from the moment you save it in step 3.
 
 The chat bridge is optional. Steps 1 to 4 give you a full card in Teams for every case update with no bridge at all. Step 5 adds two-way replies, which is the only part that needs the bridge.
 
@@ -36,11 +36,11 @@ On the template, choose Use this Template, then set:
 - **Section length:** the most characters shown for key findings and for recommendations, 600 by default.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 
-Save it and leave it off.
+Save it when you're ready for real posts. Sophos Fusion turns a new playbook on when you save it, so this one posts a card as soon as a case in scope is opened or changed. To wait, turn it off on its page right after you save it.
 
 ## 4. Test it
 
-1. Turn the playbook on and create a test case at or above the minimum severity.
+1. If you turned the playbook off, turn it on. Then create a test case at or above the minimum severity.
 2. Check that a card with the case's short ID and tenant name arrives in the channel, and that Open in Sophos Fusion opens the case.
 3. Change the case's status and add a comment, and check that each posts a card.
 4. On a case with key findings, check that the card shows them and the recommended next steps, and that Recent comments lists the latest comments with their times.

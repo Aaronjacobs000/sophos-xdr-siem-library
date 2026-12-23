@@ -27,7 +27,7 @@ On the template, choose Use this Template, then set:
 - **Dry run:** leave it on.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 
-Save it, then turn it on with dry run still on. A playbook has to be on before you can schedule it.
+Save it with dry run still on. Sophos Fusion turns a new playbook on when you save it. Leave it on: a playbook has to be on before you can schedule it, and this one doesn't run by itself until you do.
 
 ## 4. Schedule it
 

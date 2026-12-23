@@ -147,7 +147,7 @@ body:
     id: setup
     attributes:
       label: SETUP.md
-      description: What the template can't carry, such as the trigger, run condition, inputs, connections and response mode. Tell people to pin the template version and to leave the playbook off until a test run.
+      description: What the template can't carry, such as the trigger, run condition, inputs, connections and response mode. Tell people to pin the template version, that Sophos Fusion turns a new playbook on when they save it, and to turn it off until a test run. If it has no dry run, say that it acts for real once it's saved.
     validations:
       required: true
   - type: textarea
