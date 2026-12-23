@@ -87,6 +87,10 @@ test('aliases: an optional list of other names, checked and searched', async () 
   for (const e of lib) assert.deepEqual(validateMeta(e.meta).filter((p) => /aliases/.test(p.message)), [], e.id);
 });
 
+test('no library entry lists the same vendor doc twice', async () => {
+  for (const e of await loadLibrary(ROOT)) assert.deepEqual((e.meta.docs || []).filter((u, i, all) => all.indexOf(u) !== i), [], e.id);
+});
+
 test('notes take up to 3000 characters', () => {
   const meta = { vendor: 'Acme', product: 'Gateway', versions: [], format: 'json', ship_method: 'syslog', author: 'octocat', license: 'MIT', sample_source: 'synthetic', reference_time: '2026-10-13T00:00:00Z', tested: { emulator: '0.1.0', tenant: null }, summary: 'These parsers read Acme Gateway JSON logs sent over syslog to the data collector. Every line stays in the generic schema.', parsers: [{ name: 'ACME_GW_JSON_PARENT', file: 'ACME_GW_JSON_PARENT.parser.txt', role: 'parent' }] };
   const notes = (n) => {

@@ -59,12 +59,23 @@ Both are plain text. The page shows sections, bullets and paragraphs, and shows 
 
 If people know the product by another name, such as a former one, list it in `aliases` in `meta.json` (or **Other names** in the share dialog), as `"aliases": ["AS400", "AS/400", "iSeries", "System i"]` does for IBM i. The Parsers search, and the Rules search for rules that need the entry, find it by these names. List names people search for, not marketing keywords: up to 8, each up to 40 characters. Leave the field out when there are none.
 
+### Say which logs a parser reads
+
+An entry's page works out the steps to add its parsers from `meta.json`, so there is nothing to write for them. When an entry has more than one separate set of parsers, such as two parents or a parent and a standalone parser, people need to know which set they want. Give the first parser of each set (the parent, or the standalone parser) a `reads` in `parsers` in `meta.json`, and the page uses it as the set's heading:
+
+```json
+{ "name": "F5_BIGIP_APM_SYSLOG_STANDALONE_AUTH", "file": "F5_BIGIP_APM_SYSLOG_STANDALONE_AUTH.parser.txt", "role": "standalone", "schema": "scwx.auth", "reads": "APM access and sign-in logs" }
+```
+
+Any other parser can have one too, and its card then says "Reads network firewall events", for example. Name the logs in up to 80 characters on one line, with no period at the end. The field is optional: leave it out when the parser names say enough.
+
 ## What the checks look at
 
 Every pull request that touches `parsers/` and every parser issue form is checked with the code on the main branch:
 
 - `meta.json` has the required fields, the folder holds only the allowed files, and its path is `parsers/<vendor>/<product>/` from the vendor and product in `meta.json`.
 - The About text has a `summary`, and `notes` in sections (see [Write the About text](#write-the-about-text)).
+- `reads`, when a parser has it, is one line of up to 80 characters with no period at the end.
 - The parsers lint without errors.
 - The emulator's output for `samples.log` matches `expected.json`.
 - Samples, parsers and metadata contain no secrets or keys, no private or real IP addresses, no real email addresses or hostnames, and no company names that could be customers.

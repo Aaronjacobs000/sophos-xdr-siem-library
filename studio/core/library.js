@@ -5,7 +5,8 @@
 //   meta.json            vendor, product, versions, format, ship method, author, license, parsers,
 //                        the About text (summary and notes, see notes.js), an optional
 //                        bridge (bridges/<name>) for pull-only sources and webhooks that need a relay,
-//                        and optional aliases, other names people search for the product by
+//                        and optional aliases, other names people search for the product by.
+//                        A parser can say which logs it reads ("reads"), for its entry's page
 //   <NAME>.parser.txt    one file per parser
 //   samples.log          synthetic sample lines, one event per line
 //   expected.json        the emulator result for each sample line
@@ -38,6 +39,9 @@ const NAME = /^[A-Z0-9]+(?:_[A-Z0-9]+)+$/;
 // name (AS/400 for IBM i). The library search reads them, and the Rules search does through the
 // parser entry a rule needs. They aren't marketing keywords.
 export const ALIAS_LIMITS = { count: 8, length: 40 };
+// A parser's optional "reads": the logs it reads, in a few words. On the entry's page it names each
+// separate set of parsers, so people can tell which set they need (see addsteps.js).
+export const READS_MAX = 80;
 
 export function slug(s) {
   return String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
@@ -181,6 +185,9 @@ export function validateMeta(meta, fileNames = null, opts = {}) {
     if (fileNames && !fileNames.includes(`${p.name}.parser.txt`)) err('meta', `parser ${p.name}: ${p.name}.parser.txt is missing`);
     if (!ROLES.includes(p.role)) err('meta', `parser ${p.name}: role must be ${ROLES.join(', ')}`);
     if (p.role === 'child' && !p.parent) err('meta', `parser ${p.name}: a child needs "parent"`);
+    if (p.reads !== undefined && (typeof p.reads !== 'string' || !p.reads.trim() || p.reads !== p.reads.trim() || p.reads.length > READS_MAX || /[\r\n]|\.$/.test(p.reads))) {
+      err('meta', `parser ${p.name}: reads must say which logs the parser reads, in one line of up to ${READS_MAX} characters with no period at the end, such as "APM access and sign-in logs". Leave it out when the parser names say enough.`);
+    }
     // A parser whose !SCHEMA lists several schemas writes one record to each, so its schema here
     // may list them too, separated by commas.
     if (p.schema !== undefined) for (const s of String(p.schema).split(',').map((x) => x.trim())) if (!SCHEMA_IDS.includes(s)) err('meta', `parser ${p.name}: schema ${s} is not one custom parsers can use`);

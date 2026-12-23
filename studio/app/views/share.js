@@ -39,6 +39,7 @@ export function draftEntry(results) {
       const o = { name: p.name, file: `${p.name}.parser.txt`, role: p.role };
       if (p.parent) o.parent = p.parent;
       if (p.schema) o.schema = p.schema;
+      if (p.reads) o.reads = p.reads;
       return o;
     }),
   };

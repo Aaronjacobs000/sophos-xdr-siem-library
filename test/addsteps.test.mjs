@@ -1,0 +1,163 @@
+// The "Add these parsers to Sophos Fusion" panel: which parsers go together, the form values, the
+// order and the search, for each shape an entry can have and for every library entry.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { parserSets, isGlobalChild, setTitle, setSize, sourceFormat, formValues, formLine, addIntro, addSteps, nextStep, sampleIndexFor, checkQuery, richParts, plainText, addText } from '../studio/core/addsteps.js';
+import { parseQuery } from '../studio/core/ql.js';
+import { validateMeta, READS_MAX } from '../studio/core/library.js';
+import { loadLibrary } from '../tools/lib/fs-library.mjs';
+import { trackedEntries, isTracked } from './tracked.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const P = (name, role, schema, parent) => ({ name, file: `${name}.parser.txt`, role, schema, ...(parent ? { parent } : {}) });
+const values = (p, all, format) => Object.fromEntries(formValues(p, all, format).rows.map((r) => [r.label, r.value]));
+
+const family = [P('ACME_CHILD_HTTP', 'child', 'scwx.http', 'ACME_PARENT'), P('ACME_PARENT', 'parent', 'scwx.generic'), P('ACME_CHILD_AUTH', 'child', 'scwx.auth', 'ACME_PARENT')];
+const alone = [P('ACME_STANDALONE_AUTH', 'standalone', 'scwx.auth')];
+const builtin = [P('ACME_CHILD_A', 'child', 'scwx.auth', 'Vendor_Master'), P('ACME_CHILD_B', 'child', 'scwx.http', 'Vendor_Event')];
+
+test('sets: a parent comes before its children, whatever order meta.json lists them in', () => {
+  assert.deepEqual(parserSets(family).map((s) => [s.kind, s.parsers.map((p) => p.name)]), [['family', ['ACME_PARENT', 'ACME_CHILD_HTTP', 'ACME_CHILD_AUTH']]]);
+  assert.deepEqual(parserSets(alone).map((s) => [s.kind, s.parsers.length]), [['standalone', 1]]);
+  assert.deepEqual(parserSets(builtin).map((s) => [s.kind, s.parsers.length]), [['builtin', 2]]);
+  assert.deepEqual(parserSets([]), []);
+  assert.deepEqual(parserSets(undefined), []);
+});
+
+test('sets: every parser of an entry is in one set only, even if two name each other as parent', () => {
+  const loop = [P('A_CHILD_X', 'child', 'scwx.auth', 'A_CHILD_Y'), P('A_CHILD_Y', 'child', 'scwx.auth', 'A_CHILD_X'), ...alone];
+  assert.deepEqual(parserSets(loop).flatMap((s) => s.parsers.map((p) => p.name)).sort(), ['ACME_STANDALONE_AUTH', 'A_CHILD_X', 'A_CHILD_Y']);
+});
+
+test('the form values use the console\'s own labels for each kind of parser', () => {
+  assert.deepEqual(values(family[1], family, 'syslog'), { Type: 'Parent parser (default)', 'Source data format': 'Unstructured', 'Destination Schema': 'scwx.generic (already set)' });
+  assert.deepEqual(values(family[0], family, 'json'), { Type: 'Child parser', 'Parent parser': 'ACME_PARENT', 'Source data format': 'JSON', 'Destination Schema': 'scwx.http' });
+  assert.deepEqual(values(alone[0], alone, 'cef'), { Type: 'Standalone parser', 'Source data format': 'CEF', 'Destination Schema': 'scwx.auth' });
+  // A built-in parser isn't in the Parent parser list: the option and the script set it.
+  assert.deepEqual(values(builtin[0], builtin, 'leef'), { 'Set Global Parent in Parser Script': 'Ticked', Type: 'Parent parser (default)', 'Source data format': 'LEEF', 'Destination Schema': 'scwx.generic (already set)' });
+  assert.match(formValues(builtin[0], builtin, 'leef').note, /real parent, Vendor_Master, and the schema, scwx\.auth/);
+  for (const f of ['kv', 'syslog', 'csv', 'xml', 'other', undefined]) assert.equal(sourceFormat(f), 'Unstructured');
+  // A parser that writes to two schemas: the form takes one.
+  const two = P('ACME_STANDALONE', 'standalone', 'scwx.auth, scwx.http');
+  assert.equal(values(two, [two], 'json')['Destination Schema'], 'scwx.auth');
+  assert.match(formValues(two, [two], 'json').note, /scwx\.auth and scwx\.http/);
+  assert.equal(formLine(family[0], family, 'json'), 'Type: Child parser | Parent parser: ACME_PARENT | Source data format: JSON | Destination Schema: scwx.http');
+});
+
+test('the intro and the steps fit the entry\'s shape', () => {
+  const all = (parsers, opts) => { const s = addSteps(parsers, opts); return [s.before, ...s.steps.flatMap((x) => [x.text, ...x.more])].join('\n'); };
+  // One standalone parser: no parent, no built-in parser, nothing to repeat.
+  assert.equal(addIntro(alone), '');
+  assert.equal(addSteps(alone).before, '');
+  assert.doesNotMatch(all(alone), /parent is off|Parent parser|!PARENT|XDR Main Parser|each schema/);
+  assert.match(all(alone), /Leave the \*\*Override Global Parser\*\* and \*\*Set Global Parent in Parser Script\*\* checkboxes clear/);
+  // A parent with children: the parent goes through every step first.
+  assert.match(addIntro(family), /^Add all 3 parsers/);
+  assert.match(addSteps(family).before, /^Do steps 1 to 5 for the parent first, then for each child/);
+  assert.match(all(family), /the one you pick in the \*\*Parent parser\*\* list, so if you rename the parent/);
+  // Children of built-in parsers.
+  assert.match(addIntro(builtin), /no parent to add/);
+  assert.match(addIntro([builtin[0]]), /child of Vendor_Master/);
+  assert.match(all(builtin), /Tick \*\*Set Global Parent in Parser Script\*\*/);
+  assert.match(all(builtin), /Keep the `!PARENT` line/);
+  assert.match(all(builtin), /XDR Main Parser \(root\) for a child of a built-in parser/);
+  assert.match(addSteps(builtin).before, /in any order/);
+  // Several sets.
+  assert.match(addIntro([...family, ...alone]), /2 separate sets/);
+  assert.match(addSteps([...family, ...alone]).before, /^In a set with a parent, do steps 1 to 5/);
+  assert.match(all([...alone, ...builtin]), /only for a parser that has it on its card/);
+  // Every shape turns the parser on after its test, and checks for records last.
+  for (const parsers of [alone, family, builtin, [...family, ...alone], [...alone, ...builtin]]) {
+    const texts = addSteps(parsers).steps.map((s) => s.text);
+    assert.equal(texts.length, 6);
+    assert.ok(texts.findIndex((t) => /Run Test/.test(t)) < texts.findIndex((t) => /\*\*Enable\*\*/.test(t)));
+    assert.match(texts[5], /Data Lake Search/);
+  }
+  assert.match(nextStep(family), /turn it on, then do the same for each child/);
+  assert.doesNotMatch(nextStep(alone), /child/);
+  assert.match(nextStep([...alone, P('B_STANDALONE', 'standalone', 'scwx.auth')]), /each parser/);
+});
+
+test('the sample line is one the parser reads, and the search finds what the set writes', () => {
+  const r = (path, sensor) => ({ extractor_path: path, normalized: sensor ? { sensor_type: sensor } : null });
+  const expected = [r(null), r('ACME_PARENT > ACME_CHILD_AUTH', 'Acme GW'), r('ACME_PARENT > ACME_CHILD_HTTP', "Acme's"), r('OTHER_CHILD_AUTH', 'Other')];
+  assert.equal(sampleIndexFor('ACME_CHILD_HTTP', expected), 2);
+  assert.equal(sampleIndexFor('ACME_PARENT', expected), 1, 'a parent with no line of its own takes one it passed on');
+  assert.equal(sampleIndexFor('ACME_PARENT', [...expected, r('ACME_PARENT', 'Acme GW')]), 4);
+  assert.equal(sampleIndexFor('NONE', expected), -1);
+  assert.equal(sampleIndexFor('NONE', null), -1);
+  const q = checkQuery(parserSets(family)[0], expected);
+  assert.equal(q, "FROM http, auth WHERE sensor_type IN ('Acme GW', e'Acme\\'s')");
+  assert.deepEqual(parseQuery(q).schemas, ['http', 'auth']);
+  assert.equal(checkQuery(parserSets(family)[0], []), '');
+});
+
+test('bold and code marks split for the page and drop out of plain text', () => {
+  assert.deepEqual(richParts('Pick **Create** on `!PARENT`.'), [{ text: 'Pick ' }, { b: 'Create' }, { text: ' on ' }, { code: '!PARENT' }, { text: '.' }]);
+  assert.equal(plainText('Pick **Create** on `!PARENT`.'), 'Pick Create on !PARENT.');
+});
+
+test('the test pack\'s text lists every parser once, parents first, with its values and the steps', () => {
+  const text = addText([...family, ...alone], 'json', []).join('\n');
+  const at = (s) => text.indexOf(s);
+  assert.ok(at('1. ACME_PARENT') > 0 && at('1. ACME_PARENT') < at('2. ACME_CHILD_HTTP') && at('3. ACME_CHILD_AUTH') < at('4. ACME_STANDALONE_AUTH'));
+  assert.match(text, /Parent parser: ACME_PARENT/);
+  assert.match(text, /one from samples\.log/);
+  assert.doesNotMatch(text, /\*\*|card|Copy (name|script|sample line)|About this entry/);
+});
+
+test('"reads" is optional, one short line, and names its set on the page', () => {
+  const meta = { vendor: 'Acme', product: 'Gateway', versions: [], format: 'json', ship_method: 'syslog', author: 'octocat', license: 'MIT', sample_source: 'synthetic', reference_time: '2026-10-13T00:00:00Z', tested: { emulator: '0.1.0', tenant: null }, summary: 'This parser reads Acme Gateway JSON logs sent over syslog to the data collector. Every line goes to Auth.', parsers: alone };
+  const errors = (reads) => validateMeta({ ...meta, parsers: [{ ...alone[0], ...(reads === undefined ? {} : { reads }) }] }).filter((p) => p.level === 'error').map((p) => p.message).join('\n');
+  assert.equal(errors(undefined), '');
+  assert.equal(errors('sign-in logs'), '');
+  for (const bad of ['', ' ', ' padded', 7, null, ['x'], 'two\nlines', 'ends with a period.', 'x'.repeat(READS_MAX + 1)]) assert.match(errors(bad), /reads must say which logs/, JSON.stringify(bad));
+  assert.equal(setTitle(parserSets([{ ...alone[0], reads: 'Sign-in logs' }])[0]), 'Sign-in logs');
+  assert.equal(setTitle(parserSets(alone)[0]), '');
+  assert.equal(setTitle(parserSets(family)[0]), 'Parent and children');
+  assert.equal(setTitle(parserSets(builtin)[0]), 'Children of built-in parsers');
+  assert.equal(setTitle(parserSets([builtin[0]])[0]), 'Children of the built-in Vendor_Master');
+  assert.deepEqual([family, alone, builtin].map((x) => setSize(parserSets(x)[0])), ['One parent and 2 children', '', '2 parsers']);
+});
+
+test('F5 BIG-IP: three named sets, each with its own parsers', async () => {
+  const meta = JSON.parse(await readFile(path.join(ROOT, 'parsers/f5/big-ip-asm-and-apm/meta.json'), 'utf8'));
+  const sets = parserSets(meta.parsers);
+  assert.deepEqual(sets.map((s) => [s.kind, s.parsers.length]), [['family', 3], ['standalone', 1], ['family', 3]]);
+  assert.deepEqual(sets.map((s) => setTitle(s).split(' ')[0]), ['ASM', 'APM', 'AFM']);
+});
+
+test('every library entry: each parser is on the page once, after its parent, with values that match its script', async () => {
+  const tracked = trackedEntries(ROOT);
+  const entries = (await loadLibrary(ROOT)).filter((e) => isTracked(tracked, e.id));
+  assert.ok(entries.length >= 5);
+  for (const e of entries) {
+    const all = e.meta.parsers;
+    const order = parserSets(all).flatMap((s) => s.parsers);
+    assert.deepEqual(order.map((p) => p.name).sort(), all.map((p) => p.name).sort(), e.id);
+    for (const p of all) {
+      const at = `${e.id} ${p.name}`;
+      const text = e.texts[p.name];
+      const v = values(p, all, e.meta.format);
+      const directive = (k) => (new RegExp(`^!${k}=(.*)$`, 'm').exec(text) || [])[1];
+      if (isGlobalChild(p, all)) {
+        assert.equal(directive('PARENT').trim(), p.parent, at);
+        assert.equal(v['Set Global Parent in Parser Script'], 'Ticked', at);
+      } else {
+        assert.equal(directive('PARENT'), undefined, at);
+        assert.equal(v['Parent parser'], p.role === 'child' ? p.parent : undefined, at);
+        if (p.parent) assert.ok(order.findIndex((x) => x.name === p.parent) < order.findIndex((x) => x.name === p.name), at);
+        const schema = directive('SCHEMA').split(',')[0].trim();
+        assert.equal(v['Destination Schema'].replace(' (already set)', ''), p.role === 'parent' ? 'scwx.generic' : schema, at);
+      }
+    }
+    for (const s of parserSets(all)) {
+      const q = checkQuery(s, e.expected);
+      assert.ok(q, `${e.id}: no search for ${setTitle(s)}`);
+      parseQuery(q);
+    }
+  }
+});

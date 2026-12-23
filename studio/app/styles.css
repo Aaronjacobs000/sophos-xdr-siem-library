@@ -155,7 +155,7 @@ textarea.code::placeholder { color: #7E93B3; }
 .confirmbox select { width: auto; }
 
 /* tabs and tables */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 12px -18px 0; padding: 0 18px; overflow-x: auto; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin: 12px -18px 0; padding: 0 18px; }
 .tab { padding: 8px 12px; font-weight: 600; font-size: 14px; color: var(--muted); border: 0; border-bottom: 2.5px solid transparent; margin-bottom: -1px; background: none; cursor: pointer; white-space: nowrap; }
 .tab.on { color: var(--blue); border-color: var(--blue); }
 .tab .pill { margin-left: 5px; }
@@ -277,6 +277,33 @@ table.fntable td:first-child { width: 45%; }
 .mdpanel .mdview { max-height: none; }
 .examplepanel { margin-top: 14px; }
 .examplepanel img { display: block; max-width: 100%; height: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; }
+
+/* add the parsers to Sophos Fusion, on an entry page */
+.addpanel { margin-top: 12px; }
+.g-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 16px 28px; padding-top: 2px; }
+@media (max-width: 960px) { .g-add { grid-template-columns: minmax(0, 1fr); } }
+/* the steps stay in view beside a long list of parsers */
+@media (min-width: 961px) and (min-height: 820px) { .addhow { position: sticky; top: 12px; } }
+.addbefore { font-size: 15px; font-weight: 600; max-width: var(--measure); text-wrap: pretty; }
+.addhow .steps-list { max-width: var(--measure); }
+.addhow .more { margin: 3px 0 0; padding-left: 16px; color: var(--muted); font-size: 14px; }
+.addhow code { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.addset + .addset { margin-top: 20px; padding-top: 6px; border-top: 1px solid var(--line); }
+.panel .addset > h3 { font-family: var(--title); font-size: 16px; font-weight: 500; letter-spacing: -0.01em; text-transform: none; color: var(--ink); margin: 12px 0 0; }
+.addset > .sub { margin-top: 1px; }
+.addcards { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.addcard { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; min-width: 0; }
+.addrole { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.addrole .sub { margin-top: 0; }
+.addnum { width: 22px; height: 22px; border-radius: 50%; background: var(--charcoal); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none; }
+.addname { font-family: var(--mono); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; margin: 6px 0; }
+.addcard .btnrow, .addline { flex-wrap: wrap; }
+.addform { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0 0; font-size: 14px; }
+.addform dt { color: var(--muted); font-size: 12.5px; }
+.addform dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.scriptview { white-space: pre; margin: 10px 0 0; }
+.addcheck { margin-top: 10px; }
+.addline { display: flex; gap: 8px; align-items: center; margin-top: 3px; }
 
 /* bridge on an entry page */
 .bridge { margin-top: 12px; }
