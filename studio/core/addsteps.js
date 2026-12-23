@@ -246,10 +246,12 @@ export function richParts(text) {
 export const plainText = (text) => richParts(text).map((p) => p.b ?? p.code ?? p.text).join('');
 
 // The parsers, their values and the steps as lines of plain text, for the test pack's README.
-export function addText(parsers, format, expected, { addAll = false } = {}) {
+// readFirst: the entry's "read_first", which comes before them.
+export function addText(parsers, format, expected, { addAll = false, readFirst = null } = {}) {
   const sets = parserSets(parsers, { addAll });
   const searches = setSearches(parsers, expected, { addAll });
   const out = [];
+  if (readFirst) out.push(readFirst.text, ...(readFirst.guide ? [`Sophos's setup guide: ${readFirst.guide}`] : []), '');
   const intro = addIntro(parsers, { addAll });
   if (intro) out.push(intro, '');
   let n = 0;

@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { parserSets, isGlobalChild, setTitle, setSize, sourceFormat, formValues, formLine, addIntro, addSteps, nextStep, sampleIndexFor, sampleLineFor, checkQuery, setSearches, queryNote, richParts, plainText, addText } from '../studio/core/addsteps.js';
 import { parseQuery } from '../studio/core/ql.js';
-import { validateMeta, READS_MAX } from '../studio/core/library.js';
+import { validateMeta, READS_MAX, READ_FIRST_MAX } from '../studio/core/library.js';
 import { runParsers } from '../studio/core/engine.js';
 import { loadLibrary } from '../tools/lib/fs-library.mjs';
 import { trackedEntries, isTracked } from './tracked.mjs';
@@ -176,6 +176,18 @@ test('"add_all" is true or left out', () => {
   assert.equal(errors(undefined), '');
   assert.equal(errors(true), '');
   for (const bad of [false, null, 'yes', 1]) assert.match(errors(bad), /add_all must be true/, JSON.stringify(bad));
+});
+
+test('"read_first" is optional, one paragraph with an optional docs.sophos.com guide, and comes before the parsers', () => {
+  const meta = { vendor: 'Acme', product: 'Gateway', versions: [], format: 'json', ship_method: 'syslog', author: 'octocat', license: 'MIT', sample_source: 'synthetic', reference_time: '2026-10-13T00:00:00Z', tested: { emulator: '0.1.0', tenant: null }, summary: 'This parser reads Acme Gateway JSON logs sent over syslog to the data collector. Every line goes to Auth.', parsers: alone };
+  const errors = (read_first) => validateMeta({ ...meta, read_first }).filter((p) => p.level === 'error').map((p) => p.message).join('\n');
+  const text = 'Skip these parsers if you can change the gateway.';
+  const guide = 'https://docs.sophos.com/fusion/acme/index.html';
+  for (const ok of [undefined, { text }, { text, guide }]) assert.equal(errors(ok), '', JSON.stringify(ok));
+  for (const bad of [null, text, [text], {}, { guide }, { text: '' }, { text: ` ${text}` }, { text: 'two\nlines' }, { text: 7 }, { text: 'x'.repeat(READ_FIRST_MAX + 1) }]) assert.match(errors(bad), /read_first\.text must say/, JSON.stringify(bad));
+  for (const bad of [null, '', 'http://docs.sophos.com/x', 'https://docs.sophos.com.example.com/x', 'https://example.com/docs.sophos.com/', `${guide} x`]) assert.match(errors({ text, guide: bad }), /read_first\.guide must be/, JSON.stringify(bad));
+  assert.deepEqual(addText(alone, 'json', [], { readFirst: { text, guide } }).slice(0, 3), [text, `Sophos's setup guide: ${guide}`, '']);
+  assert.deepEqual(addText(alone, 'json', [], { readFirst: { text } }).slice(2), addText(alone, 'json', []));
 });
 
 test('AWS Network Firewall: people add both sets, and either set gives a log the same record', async () => {

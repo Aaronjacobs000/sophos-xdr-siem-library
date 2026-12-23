@@ -1,6 +1,6 @@
 !SAMPLE=Oct  7 22:40:11 bastion01 sshd[4182]: Accepted password for alice from 203.0.113.10 port 51234 ssh2
 !CONFIRMWITH=PATTERN
-!CONFIRMSTRING=sshd(\[\d+\])?:\s+(Accepted|Failed)\s+\S+\s+for\s+.+\s+from\s+\S+\s+port\s+\d+\s+ssh2
+!CONFIRMSTRING=(sshd|\d\s+\S+\s+sshd-session)(\[\d+\])?:\s+(Accepted|Failed)\s+\S+\s+for\s+.+\s+from\s+\S+\s+port\s+\d+\s+ssh2
 !SCHEMA=scwx.auth
 
 # Parser Studio 0.1.0: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
@@ -8,10 +8,12 @@
 # Source: OpenSSH sshd, plain text over syslog to the data collector.
 # Standalone parser for the Authentication schema: "Accepted" and "Failed" logon lines only.
 # Other sshd lines (sessions, disconnects) stay in the generic schema.
+# OpenSSH 9.8 and later log these lines as sshd-session. The confirm string skips sshd-session
+# lines whose time ends in Z, which is how VMware ESXi hosts send theirs.
 # The line format comes from authlog() in OpenSSH's auth.c:
 #   <Accepted|Failed> <method> for [invalid user ]<user> from <address> port <port> ssh2[: <key>]
 
-m = originalData$|sshd(?:\[\d+\])?:\s+(?P<result>Accepted|Failed)\s+(?P<method>\S+)\s+for\s+(?P<invalid>invalid user\s+)?(?P<user>\S+)\s+from\s+(?P<address>\S+)\s+port\s+(?P<port>\d+)\s+ssh2
+m = originalData$|sshd(?:-session)?(?:\[\d+\])?:\s+(?P<result>Accepted|Failed)\s+(?P<method>\S+)\s+for\s+(?P<invalid>invalid user\s+)?(?P<user>\S+)\s+from\s+(?P<address>\S+)\s+port\s+(?P<port>\d+)\s+ssh2
 
 # The syslog header has the time and the host name. It carries no year and no zone, so
 # DATETIME picks the year (TRUE) and reads the time as UTC: run sshd hosts on UTC.

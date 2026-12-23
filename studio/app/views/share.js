@@ -28,6 +28,7 @@ export function draftEntry(results) {
     ship_method: state.source.shipMethod || (origin && origin.ship_method) || 'syslog',
     ...(bridgeOf(origin) ? { bridge: bridgeOf(origin) } : {}),
     ...(origin && origin.add_all === true ? { add_all: true } : {}),
+    ...(origin && origin.read_first ? { read_first: { ...origin.read_first } } : {}),
     author: state.shareAuthor || '',
     license: 'MIT',
     sample_source: 'synthetic',
