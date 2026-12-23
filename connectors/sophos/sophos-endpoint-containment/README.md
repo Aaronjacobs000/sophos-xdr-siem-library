@@ -2,7 +2,7 @@
 
 A custom connector for Sophos Fusion playbooks that calls the [Sophos Endpoint API](https://developer.sophos.com/reference/endpoint-v1/). It finds the devices that report an IP address, isolates and releases a device, and blocks and unblocks an IP address on every Sophos-protected device. The Sophos Endpoint connector Sophos manages can isolate a device but has no function to block an IP address or look a device up by one. Sophos doesn't make, maintain or support this one.
 
-[Thinkst Canary containment](../../../playbooks/thinkst/thinkst-canary-containment/) uses it.
+[Thinkst Canary containment](../../../playbooks/thinkst/thinkst-canary-containment/) uses it, through the [Sophos Endpoint containment activity](../../../playbooks/sophos/sophos-endpoint-containment-activity/), which lets one playbook have a connection for each of several tenants.
 
 ## Functions
 

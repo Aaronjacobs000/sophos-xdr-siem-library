@@ -1,0 +1,179 @@
+apiVersion: v0.0.1
+kind: Playbook
+name: Unofficial_Sophos_Endpoint_Containment_Activity
+version: 1.0.0
+title: Sophos Endpoint containment in one tenant (unofficial)
+description: An activity that library playbooks call, not a playbook to run by itself. It looks up devices, blocks an IP address and isolates a device in the tenant its connection names. Add one connection set for each tenant to act in. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
+documentation: |
+    # Overview
+    Library playbooks that act in more than one Sophos Fusion tenant call this activity. Sophos Fusion lets a playbook use one connection for each connector, but an activity can have several connection sets, and it runs once for each. So one playbook can act in every tenant that has a set.
+
+    When you configure a playbook that calls it, tick this activity under Select Activities, then pick a Sophos Endpoint containment connection for each tenant under Configure Activities. Sophos doesn't make, maintain or support it.
+
+    # Commands
+    It implements Sophos's Execute Endpoint Command interface, and only knows these three commands. It does nothing for any other, such as the ones Sophos's own endpoint command playbooks send.
+
+    | Command | Parameters | What it does |
+    | ------- | ---------- | ------------ |
+    | find_devices | ip_address | Finds the devices that report the address. Changes nothing. |
+    | block_address | ip_address, days, comment, dry_run | Adds the address to Block compromised IP addresses, unless the newest 50 blocks already hold it. |
+    | isolate_device | the device ID as the one host, ip_address, comment, dry_run | Isolates the device, if it is in this tenant and still has the address. |
+
+    dry_run is on unless the playbook turns it off. With it on, the activity says what it would do and changes nothing.
+changeNotes: First version
+tags:
+    - Category:EDR
+    - Type:Response
+connectorCategories:
+    - Generic
+connectors:
+    - Unofficial_SophosEndpointContainment:1.0.0
+implements: Taegis.ExecuteEndpointCommand:1.0.0
+triggerHints: []
+# Sophos Fusion refuses an activity whose inputs and outputs differ from its interface's in any way, titles and descriptions included.
+inputs:
+    properties:
+        action_type:
+            description: The action type
+            title: Action Type
+            type: string
+        command:
+            description: The command identifier to look up in the supported commands map
+            title: Command Key
+            type: string
+        hosts:
+            description: Array of host IDs to execute the command on
+            items:
+                type: string
+            title: Target Hosts
+            type: array
+        ignoreErrors:
+            default: false
+            description: Continue script execution if individual commands fail
+            title: Ignore Errors
+            type: boolean
+        params:
+            description: Key-value pairs of parameters required by the selected command
+            title: Command Parameters
+            type: object
+        tenant_id:
+            title: Taegis Tenant ID
+            type: string
+    required:
+        - tenant_id
+        - hosts
+        - command
+        - params
+    type: object
+outputs:
+    properties:
+        details:
+            description: Additional data related to the activity execution
+            properties:
+                command:
+                    description: The command key that was executed
+                    type: string
+                results:
+                    description: Results for each host
+                    items:
+                        properties:
+                            id:
+                                description: Host ID
+                                type: string
+                            status:
+                                description: Status of the command execution for this host
+                                type: string
+                        type: object
+                    type: array
+            type: object
+        error:
+            description: Object containing related error details
+            properties:
+                message:
+                    description: String describing any error encountered during activity
+                    type: string
+            type: object
+        message:
+            description: String describing the result of the activity
+            type: string
+        success:
+            description: Boolean representing whether the activity successfully performed the action
+            title: Outcome of endpoint command action
+            type: boolean
+    type: object
+dsl:
+    name: Unofficial_Sophos_Endpoint_Containment_Activity
+    description: Looks up devices, blocks an address or isolates a device in the tenant the connection names.
+    outputs:
+        success: "result.variables.status in ['read', 'done', 'already', 'would', 'not_here']"
+        message: "ask.variables.command + ': ' + result.variables.status"
+        error: "{'message': result.variables.status in ['failed', 'unknown_command'] ? result.variables.error : ''}"
+        details: >-
+            {'command': ask.variables.command, 'results': [{'id': ask.variables.command == 'isolate_device' ? ask.variables.device_id : ask.variables.ip, 'status': result.variables.status}],
+             'devices': found.variables.items, 'until': result.variables.until, 'block_id': result.variables.block_id}
+    tasks:
+        - name: ask
+          let:
+            command: "string(inputs.?command.orValue(''))"
+            ip: "cel.bind(v, inputs.?params.ip_address.orValue(''), type(v) == type('') ? v.trim().lowerAscii() : '')"
+            device_id: "cel.bind(l, inputs.?hosts.orValue([]), type(l) == type([]) && size(l) == 1 ? string(l[0]).trim() : '')"
+            days: "cel.bind(n, int(inputs.?params.days.orValue(1)), n < 1 ? 1 : n > 365 ? 365 : n)"
+            comment: "string(inputs.?params.comment.orValue(''))"
+            dry_run: "inputs.?params.dry_run.orValue(true) != false"
+        # Isolating looks the device up again, so it only happens in the tenant the device is in, and only while the device still has the address.
+        - name: find_devices
+          condition: "ask.variables.command in ['find_devices', 'isolate_device'] && isIP(ask.variables.ip)"
+          action: Unofficial_SophosEndpointContainment.findDevicesByIp
+          optional: true
+          retry: 2
+          inputs:
+            ip_address: ask.variables.ip
+        - name: found
+          let:
+            read: "has(find_devices, 'outputs.items') && type(find_devices.outputs.items) == type([])"
+            items: "(has(find_devices, 'outputs.items') && type(find_devices.outputs.items) == type([]) ? find_devices.outputs.items : []).filter(d, type(d) == type({}))"
+            here: "ask.variables.device_id != '' && has(find_devices, 'outputs.items') && type(find_devices.outputs.items) == type([]) && find_devices.outputs.items.exists(d, type(d) == type({}) && d.?id.orValue('') == ask.variables.device_id)"
+        - name: isolate
+          condition: "ask.variables.command == 'isolate_device' && found.variables.here && !ask.variables.dry_run"
+          action: Unofficial_SophosEndpointContainment.isolateDevice
+          optional: true
+          inputs:
+            endpoint_id: ask.variables.device_id
+            comment: ask.variables.comment
+        - name: blocked_now
+          condition: "ask.variables.command == 'block_address' && isIP(ask.variables.ip)"
+          action: Unofficial_SophosEndpointContainment.listBlockedAddresses
+          optional: true
+          retry: 2
+          inputs:
+            page: 1
+        - name: existing
+          let:
+            until: >-
+                (has(blocked_now, 'outputs.items') && type(blocked_now.outputs.items) == type([]) ? blocked_now.outputs.items : [])
+                .filter(b, type(b) == type({}) && string(b.?item.orValue('')).lowerAscii() == ask.variables.ip).map(b, cel.bind(u, b.?blockedUntil.orValue(''), u == null || u == '' ? 'someone removes it' : string(u).split('.')[0].replace('T', ' ').replace('Z', '') + ' UTC'))
+        - name: block
+          condition: "ask.variables.command == 'block_address' && isIP(ask.variables.ip) && !ask.variables.dry_run && size(existing.variables.until) == 0"
+          action: Unofficial_SophosEndpointContainment.blockAddress
+          optional: true
+          inputs:
+            ip_address: ask.variables.ip
+            days: ask.variables.days
+            comment: ask.variables.comment
+        - name: result
+          let:
+            status: >-
+                !(ask.variables.command in ['find_devices', 'block_address', 'isolate_device']) ? 'unknown_command' :
+                !isIP(ask.variables.ip) ? 'failed' :
+                ask.variables.command == 'find_devices' ? (found.variables.read ? 'read' : 'failed') :
+                ask.variables.command == 'block_address' ? (size(existing.variables.until) > 0 ? 'already' : ask.variables.dry_run ? 'would' : has(block, 'outputs.items[0].id') ? 'done' : 'failed') :
+                !found.variables.read ? 'failed' : !found.variables.here ? 'not_here' : ask.variables.dry_run ? 'would' :
+                has(isolate, 'outputs.items') && type(isolate.outputs.items) == type([]) && isolate.outputs.items.exists(i, i.?id.orValue('') == ask.variables.device_id) ? 'done' : 'failed'
+            until: "size(existing.variables.until) > 0 ? existing.variables.until[0] : has(block, 'outputs.items[0].blockedUntil') ? string(block.outputs.items[0].blockedUntil).split('.')[0].replace('T', ' ').replace('Z', '') + ' UTC' : ''"
+            block_id: "has(block, 'outputs.items[0].id') ? string(block.outputs.items[0].id) : ''"
+            error: >-
+                !(ask.variables.command in ['find_devices', 'block_address', 'isolate_device']) ? 'this activity has no command ' + ask.variables.command :
+                !isIP(ask.variables.ip) ? 'the IP address could not be read' :
+                has(isolate, 'outputs.errors[0].errorMessage') ? string(isolate.outputs.errors[0].errorMessage) :
+                cel.bind(x, ask.variables.command == 'block_address' ? block.?status.error.orValue('') : found.variables.read ? isolate.?status.error.orValue('') : find_devices.?status.error.orValue(''),
+                  x == null || x == '' ? 'no success reply from Sophos Endpoint' : cel.bind(e, type(x) == type('') ? x : toString(x), e.contains('"message":"') ? e.split(': ')[0] + ': ' + e.substring(e.indexOf('"message":"') + 11).split('"')[0] : size(e) > 300 ? e.substring(0, 300) : e))

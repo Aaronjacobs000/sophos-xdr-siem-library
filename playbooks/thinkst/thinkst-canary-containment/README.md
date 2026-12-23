@@ -1,16 +1,29 @@
 # Thinkst Canary containment
 
-Nobody has a reason to touch a canary, so a touch is worth acting on. This playbook posts each one to Teams, Slack or Google Chat, and can block the source address on every Sophos-protected device and isolate the source device. It works with the commercial Thinkst Canary, through Sophos Fusion's own Thinkst Canary integration. For the open-source OpenCanary, see the library's [OpenCanary parser](../../../parsers/thinkst/opencanary/).
+Nobody has a reason to touch a canary, so a touch is worth acting on. This playbook posts each one to Teams, Slack or Google Chat, and can block the source address on every Sophos-protected device and isolate the source device. One run can act in [one tenant or two](#two-tenants-in-one-run). It works with the commercial Thinkst Canary, through Sophos Fusion's own Thinkst Canary integration. For the open-source OpenCanary, see the library's [OpenCanary parser](../../../parsers/thinkst/opencanary/).
 
 ## What it does
 
 | Stage | How | Default |
 | --- | --- | --- |
 | Tell someone | A chat post and a case comment: which canary, what was touched, the source address, host and user, when, which Sophos device has that address now, and the case link | On |
-| Block the source address | Adds it to Block compromised IP addresses, which every Windows and Linux device running Sophos Endpoint follows, for 1 day or more | Off |
-| Isolate the source device | Isolates the one online Sophos device that has the address now | Off |
+| Block the source address | Adds it to Block compromised IP addresses, which every Windows and Linux device running Sophos Endpoint follows, for 1 day or more. With two tenants, in both | Off |
+| Isolate the source device | Isolates the one online Sophos device that has the address now, in the tenant that device is in | Off |
 
 Dry run is on until you turn it off. Every run comments on the case with what it did, what it didn't, and why.
+
+## Two tenants in one run
+
+If your canaries report to one tenant and often catch devices in another, such as one tenant for servers and one for staff, give the playbook a connection to each. Then for every touch:
+
+- **Lookup:** it looks the source address up in both tenants and counts the devices in both together. It acts only when one device in all could have had the address.
+- **Block:** the address goes on Block compromised IP addresses in both tenants. If one block fails, the other still goes ahead.
+- **Isolation:** the device is isolated in the tenant it's in.
+- **Reporting:** there's one case comment and one chat post, and each line names the tenant by its connection's name.
+
+If it can't look the address up in one of the tenants, it neither blocks nor isolates in either. The device it couldn't see might be the one that touched the canary, so acting on half the answer could cut off the wrong one. The comment and the post say which lookup failed and why, and the run finishes as FAIL. A credential that has expired or been deleted does this on every touch until you replace it, and holds the comment and the post up by about 3 minutes.
+
+With one connection it works as version 1.0.0 did. [SETUP.md](SETUP.md#act-in-two-tenants) has the steps, and what a second tenant's credential puts at risk.
 
 ## If Sophos MDR works your cases
 
@@ -22,18 +35,20 @@ It neither blocks nor isolates when:
 
 - Allowed addresses is empty, has an entry it can't read, or holds the source address.
 - The case has no source address, or more than one.
-- More than one device could have had the address. A device counts when it's online now, or was last seen less than an hour before the touch or after it.
+- More than one device could have had the address, counting every tenant it acts in. A device counts when it's online now, or was last seen less than an hour before the touch or after it.
 - The Canary event names a source host and the device with that address has another name.
 - The device is on Excluded devices, or is a server while Include servers is off.
 - The last touch is older than Max age, 60 minutes unless you change it.
-- The device lookup fails.
+- The device lookup fails, in any tenant it acts in.
+- Two connection sets have connections with the same name.
 
 It also doesn't block an address on Never block, or a public one while Block public addresses is off. It doesn't isolate a device that's offline.
 
 ## What it doesn't cover
 
 - **Macs, phones and anything without Sophos Endpoint.** They don't follow the block. An unmanaged device can't be isolated, only blocked by the devices that run Sophos Endpoint.
-- **A device that changes address.** The block follows the address, so whoever gets it next is blocked until it lifts, and the visitor isn't. The shortest block is 1 day. Put ranges where addresses change hands on Never block.
+- **A device that changes address.** The block follows the address, so whoever gets it next is blocked until it lifts, and the visitor isn't. The shortest block is 1 day. Put ranges where addresses change hands on Never block. With two tenants, that's true in both.
+- **Two tenants that reuse the same private ranges.** On separate networks, an address can belong to a different device in each. If only one of them has it in Sophos Endpoint, the playbook takes that one, which can be wrong. Act in both only when the tenants share a network, or their ranges don't overlap.
 - **An attacker behind NAT.** The canary sees the NAT address, and so does the block. Put NAT addresses on Allowed addresses.
 
 ## The case rule
