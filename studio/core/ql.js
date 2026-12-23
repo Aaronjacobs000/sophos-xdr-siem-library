@@ -28,6 +28,15 @@ export class QlError extends Error {
 
 const WORDS = new Set(['FROM', 'WHERE', 'AND', 'OR', 'NOT', 'IN', 'CONTAINS', 'MATCHES', 'MATCHES_REGEX', 'IS', 'NULL', 'EARLIEST', 'LATEST', 'TRUE', 'FALSE']);
 
+// A value as a query string. A plain '...' string is taken as written, backslashes included, and a
+// quote needs the e'...' form. Measured in a lab tenant on 2026-12-23: 'Windows\System32' finds the
+// paths that hold it and 'Windows\\System32' finds none, and 'it\'s' is a syntax error. e'it\'s' is
+// what the docs say to write, though that day a search ran only with the quote as the last character.
+export function qlString(value) {
+  const s = String(value);
+  return s.includes("'") ? `e'${s.replace(/[\\']/g, '\\$&')}'` : `'${s}'`;
+}
+
 export function tokenize(text) {
   const s = String(text ?? '');
   const out = [];

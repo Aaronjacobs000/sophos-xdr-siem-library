@@ -15,6 +15,7 @@
 //   others), and the schema's own tenant, resource and ingest fields.
 
 import { runParsers } from '../../studio/core/engine.js';
+import { qlString } from '../../studio/core/ql.js';
 import { schemaInfo, typeKind, enumNumbers, messageType, GENERIC } from '../../studio/core/schemas.js';
 
 // Schema ids as QL names them. Thirdparty is the one whose name differs.
@@ -24,8 +25,6 @@ export const schemaFromQl = (name) => Object.entries(QL_NAMES).find(([, v]) => v
 
 // Schema fields a parser can't set: the platform fills them in.
 export const PLATFORM_FIELDS = new Set(['original_data', 'ingest_time_usec', 'tenant_id', 'sensor_tenant', 'resource_id', 'normalizer', 'normalizer_version', 'normalizer_revision', 'visibility', 'schema_type']);
-
-const quote = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
 // Every schema the entry's parsers write to, as schema ids.
 export function entrySchemas(entry) {
@@ -46,13 +45,13 @@ export function parserNames(entry) {
 // filter. earliest and latest are QL time values: a relative one such as -7d, or an ISO time,
 // which is quoted.
 export function buildQueries(entry, { earliest = '-7d', latest = null, where = null } = {}) {
-  const filter = where || parserNames(entry).map((n) => `normalizer_revision contains ${quote(n)}`).join(' or ');
+  const filter = where || parserNames(entry).map((n) => `normalizer_revision contains ${qlString(n)}`).join(' or ');
   return entrySchemas(entry).map((schema) => ({ schema, text: `from ${qlSchema(schema)} where ${filter}${qlTime({ earliest, latest })}` }));
 }
 
 // The time bounds of a QL search, with a leading space: earliest=-7d latest='2026-10-31T00:00:00Z'.
 export function qlTime({ earliest = '-7d', latest = null } = {}) {
-  const time = (k, v) => (v ? ` ${k}=${/^-\d+[smhdw]$/.test(v) || v === 'now' ? v : quote(v)}` : '');
+  const time = (k, v) => (v ? ` ${k}=${/^-\d+[smhdw]$/.test(v) || v === 'now' ? v : qlString(v)}` : '');
   return `${time('earliest', earliest)}${time('latest', latest)}`;
 }
 

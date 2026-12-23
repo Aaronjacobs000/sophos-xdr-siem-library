@@ -11,6 +11,8 @@
 
 import { readFile } from 'node:fs/promises';
 
+export { qlString } from '../../studio/core/ql.js';
+
 export const TOKEN_URL = 'https://id.sophos.com/api/v2/oauth2/token';
 export const WHOAMI_URL = 'https://api.central.sophos.com/whoami/v1';
 export const GRAPHQL_URL = 'https://api.taegis.sophos.com/graphql';
@@ -285,9 +287,4 @@ export async function searchRowsRetryEmpty(client, text, { retryMs = EMPTY_RETRY
     log(`no rows; searching again in ${Math.round(retryMs[i] / 1000)} s, since a search can come back empty for records it holds`);
     await sleepImpl(retryMs[i]);
   }
-}
-
-// Quotes a value for a QL string literal.
-export function qlString(s) {
-  return `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }

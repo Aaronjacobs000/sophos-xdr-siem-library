@@ -14,6 +14,7 @@ import { parseArgs, searchEntry, searchRuleEntry } from '../tools/ql-check.mjs';
 import { ruleQueries, offlineMatches } from '../tools/lib/ql-rules.mjs';
 import { librarySchemas, parserOwners, aggregateQuery, sampleQuery, pathGroups, classify, claimLines, discover, formatDiscovery, DEFAULT_SAMPLE } from '../tools/lib/ql-discover.mjs';
 import { runParsers, expectedShape } from '../studio/core/engine.js';
+import { parseQuery } from '../studio/core/ql.js';
 
 const SECRET = 'not-a-real-secret-0000';
 const CREDS = { clientId: 'example-client', clientSecret: SECRET };
@@ -101,7 +102,15 @@ test('each schema of the entry is searched on its own, by parser path', () => {
   e.meta.parsers.push({ name: 'ACME_GW_JSON_ALERT', schema: 'scwx.thirdpartyalert, scwx.auth' });
   // A search over several schemas returns only the first one's columns, so no query names two.
   assert.deepEqual(buildQueries(e).map((q) => q.text.split(' where ')[0]), ['from generic', 'from auth', 'from thirdparty']);
-  assert.equal(qlString("it's"), "'it\\'s'");
+});
+
+test('a value is quoted so the query reads it back as it was, quotes and backslashes too', () => {
+  assert.equal(qlString('Acme Gateway'), "'Acme Gateway'");
+  assert.equal(qlString('C:\\Windows'), "'C:\\Windows'");
+  assert.equal(qlString("it's"), "e'it\\'s'");
+  for (const v of ['Acme Gateway', 'C:\\Windows', "it's", "C:\\it's", "ends with a quote'"]) {
+    assert.equal(parseQuery(`FROM auth WHERE sensor_type = ${qlString(v)}`).where.value.value, v, v);
+  }
 });
 
 test('rows are grouped by the entry parser at the end of their path', () => {
@@ -590,7 +599,7 @@ test('discover: one aggregate search over every library schema, and samples that
   assert.equal(aggregateQuery(['auth', 'generic'], { earliest: '-7d' }), 'from auth, generic earliest=-7d | aggregate count by normalizer_revision');
   assert.equal(aggregateQuery(['auth'], { earliest: '2026-10-01T00:00:00Z', latest: '2026-10-31T00:00:00Z' }), "from auth earliest='2026-10-01T00:00:00Z' latest='2026-10-31T00:00:00Z' | aggregate count by normalizer_revision");
   assert.equal(sampleQuery('antivirus', 'Master -> Vendor_Builtin', 100, { earliest: '-30d' }), "from antivirus where normalizer_revision = 'Master -> Vendor_Builtin' earliest=-30d | head 100");
-  assert.equal(sampleQuery('generic', "Master -> It's", 5, { earliest: '-7d' }), "from generic where normalizer_revision = 'Master -> It\\'s' earliest=-7d | head 5");
+  assert.equal(sampleQuery('generic', "Master -> It's", 5, { earliest: '-7d' }), "from generic where normalizer_revision = e'Master -> It\\'s' earliest=-7d | head 5");
   assert.deepEqual([...parserOwners([makeEntry(), otherEntry()])], [['ACME_GW_JSON_PARENT', 'acme/gateway'], ['ACME_GW_JSON_CHILD_AUTH', 'acme/gateway'], ['OTHER_THING_PARENT', 'other/thing']]);
 });
 
