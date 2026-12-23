@@ -8,6 +8,7 @@
 //   - a child can't be turned on before its parent, and a parent can be tested while it is off
 //   - the form hides its two checkboxes for a child and for a standalone parser
 //   - Run Test opens its result in a window over the editor, with a Close button
+//   - the list cuts a name of about 20 characters or more short
 //   - the list's Parent column says XDR Main Parser (root) for a child of a built-in parser
 //   - Destination Schema stays at scwx.generic for a parent and for a child of a built-in parser,
 //     and the script's !SCHEMA line decides
@@ -81,6 +82,12 @@ export function setSize(set) {
   return n ? `One parent and ${plural(n, 'child', 'children')}` : 'One parent';
 }
 
+// What a parser's card says it reads, or ''. titled: the set's heading already says it.
+export function readsText(p, set, titled = false) {
+  if (p.role === 'parent' && set.parsers.some((c) => c.parent === p.name)) return 'Takes every line and passes it to the child that reads it';
+  return p.reads && !titled ? `Reads ${p.reads}` : '';
+}
+
 // The New Custom Parser form for one parser: {rows: [{label, value, name}], note}. name marks a
 // value that is a parser's name.
 export function formValues(p, parsers, format) {
@@ -117,8 +124,8 @@ export function addIntro(parsers) {
 
 // The steps: {before, steps: [{text, more: [text]}]}. before says how the steps repeat, or ''.
 // where: 'page' (the values are on each parser's card, with copy buttons) or 'pack' (the test
-// pack's README, next to samples.log).
-export function addSteps(parsers, { where = 'page' } = {}) {
+// pack's README, next to samples.log). bridge: a bridge sends some or all of the logs.
+export function addSteps(parsers, { where = 'page', bridge = false } = {}) {
   const sets = parserSets(parsers);
   const has = (kind) => sets.some((s) => s.kind === kind);
   const family = sets.some((s) => s.kind === 'family' && s.parsers.length > 1);
@@ -144,18 +151,19 @@ export function addSteps(parsers, { where = 'page' } = {}) {
       { text: `In Sophos Fusion, go to **${PARSERS_PATH}** and select **Add Custom Parser**.`, more: [] },
       { text: `${page ? 'Use **Copy name** and paste it into' : 'Enter the parser\'s name in'} **Parser name**, pick the values ${values}, and select **Create**.`, more: [tick, ...names] },
       { text: `${page ? 'Use **Copy script** and replace' : 'Replace'} everything in **Parser Script** with ${page ? 'it' : 'the parser\'s file'}, then select **Save and Continue**. The parser stays off.`,
-        more: builtin ? ['Keep the `!PARENT` line. If the save fails with "code contains restricted syntax: !PARENT", turn on **Set Global Parent in Parser Script** under the script and save again.'] : [] },
-      { text: 'Paste a log line into **Message** and select **Parse Message**, then select **Run Test** 12 to 15 times. **Extractor path** should end with the parser\'s name every time.',
+        more: builtin ? [`${sets.length > 1 ? 'If the script has a `!PARENT` line, keep it.' : 'Keep the `!PARENT` line.'} If the save fails with "code contains restricted syntax: !PARENT", turn on **Set Global Parent in Parser Script** under the script and save again.`] : [] },
+      { text: 'Paste a log line into **Message** and select **Parse Message**. Then select **Run Test** and **Close** its result, 12 to 15 times. **Extractor path** should end with the parser\'s name every time.',
         more: [
-          `Use a line this parser reads: your own, or ${page ? 'the one **Copy sample line** gives you' : 'one from samples.log'}.`,
+          `Use a line this parser reads: your own${bridge ? ' (for logs a bridge sends, the line its `--dry-run` prints)' : ''}, or ${page ? 'the one **Copy sample line** gives you' : 'one from samples.log'}.`,
           family ? 'If a child\'s test says its parent is "not found", the parent is still off.' : '',
-          `If the path ends with another name in some runs, that parser reads these lines too and will take some of your logs. You can still turn yours on.${page ? ' **About this entry** lists any built-in parsers known to do this.' : ''}`,
-          'If the path never ends with the parser\'s name, check the script and the line.',
+          `If the path ends with another name in some runs, that parser reads these lines too and will take some of your logs. You can still turn yours on.`,
+          `If it ends with another name every time, check the script and the line${page ? ', and see **About this entry** for built-in parsers known to take these lines' : ''}.`,
         ].filter(Boolean) },
-      { text: 'Select **Close** on the test result, then **Exit**. In the parser\'s **Actions** column, select the play icon (**Enable**), then **Enable** to confirm.',
-        more: builtin ? ['The **Parent** column shows XDR Main Parser (root) for a child of a built-in parser. That\'s expected.'] : [] },
+      { text: 'Select **Exit**. In the parser\'s **Actions** column, select the play icon (**Enable**), then **Enable** to confirm.',
+        more: ['The list can cut long names short. The parser you just tested is the one still **Disabled**.',
+          ...(builtin ? ['The **Parent** column shows XDR Main Parser (root) for a child of a built-in parser. That\'s expected.'] : [])] },
       { text: `When new logs arrive, run the search ${!page ? 'above' : (parsers || []).length === 1 ? 'under the parser' : 'under its parsers'} in **Security Operations > Data Lake Search**. ${several ? 'It counts the records of each parser: a row that ends with a parser\'s name means that parser is working.' : 'Records in the results mean it\'s working.'}`,
-        more: several ? [`${family ? 'A parent usually has no row, since its children make the records. ' : ''}A ${family ? 'child' : 'parser'} has no row until a log it reads arrives.`] : [] },
+        more: several ? [`A parser has no row until a log it reads arrives${family ? ', and a parent has one only for lines no child takes' : ''}.`] : [] },
     ],
   };
 }
@@ -178,12 +186,10 @@ export function sampleIndexFor(name, expected) {
 }
 
 // The search that shows a set works: its schemas and the sensor types its samples give, or '' when no
-// sample line gives one. byParser counts the records of each parser, for an entry with several. The
-// generic records a parent keeps are left out, since most logs never leave any.
+// sample line gives one. byParser counts the records of each parser, for an entry with several.
 export function checkQuery(set, expected, byParser = false) {
   const names = new Set(set.parsers.map((p) => p.name));
-  const all = [...new Set(set.parsers.flatMap(schemasOf))];
-  const schemas = all.some((s) => s !== GENERIC) ? all.filter((s) => s !== GENERIC) : all;
+  const schemas = [...new Set(set.parsers.flatMap(schemasOf))];
   const types = [...new Set((Array.isArray(expected) ? expected : [])
     .filter((r) => r && r.normalized && names.has(String(r.extractor_path || '').split(' > ').pop()))
     .map((r) => r.normalized.sensor_type).filter((t) => typeof t === 'string' && t))];
@@ -195,6 +201,11 @@ export function checkQuery(set, expected, byParser = false) {
 // One parser's form values on a line, for a heading above its script.
 export function formLine(p, parsers, format) {
   return formValues(p, parsers, format).rows.map((r) => `${r.label}: ${r.value}`).join(' | ');
+}
+
+// The schemas whose name in a search isn't their own, for a note under it, or ''.
+export function queryNote(set) {
+  return [...new Set(set.parsers.flatMap(schemasOf))].filter((s) => `scwx.${qlName(s)}` !== s).map((s) => `In a search, ${s} is ${qlName(s)}.`).join(' ');
 }
 
 // **bold** and `code` as [{b}, {code}, {text}], in order.
@@ -218,10 +229,10 @@ export function addText(parsers, format, expected) {
     for (const p of set.parsers) {
       const f = formValues(p, parsers, format);
       const titled = title && p === set.parsers[0] && set.kind !== 'builtin';
-      out.push(`  ${++n}. ${p.name}`, ...(p.reads && !titled ? [`       Reads ${p.reads}`] : []), ...f.rows.map((r) => `       ${r.label}: ${r.value}`), ...(f.note ? [`       ${f.note}`] : []));
+      out.push(`  ${++n}. ${p.name}`, ...(readsText(p, set, titled) ? [`       ${readsText(p, set, titled)}`] : []), ...f.rows.map((r) => `       ${r.label}: ${r.value}`), ...(f.note ? [`       ${f.note}`] : []));
     }
     const q = checkQuery(set, expected, parsers.length > 1);
-    if (q) out.push(`  Search: ${q}`);
+    if (q) out.push(`  Search: ${q}`, ...(queryNote(set) ? [`    ${queryNote(set)}`] : []));
     out.push('');
   }
   const { before, steps } = addSteps(parsers, { where: 'pack' });

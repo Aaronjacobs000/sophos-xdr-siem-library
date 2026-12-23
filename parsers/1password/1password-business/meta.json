@@ -40,7 +40,7 @@
       "role": "child",
       "parent": "ONEPASSWORD_EVENTS_JSON_PARENT",
       "schema": "scwx.cloudaudit",
-      "reads": "item use, such as items revealed, filled, copied or exported"
+      "reads": "item usage events, such as items revealed, filled or exported"
     },
     {
       "name": "ONEPASSWORD_EVENTS_JSON_CHILD_AUDIT",
@@ -48,7 +48,7 @@
       "role": "child",
       "parent": "ONEPASSWORD_EVENTS_JSON_PARENT",
       "schema": "scwx.cloudaudit",
-      "reads": "actions team members take in the account"
+      "reads": "audit events: what team members did in the account"
     }
   ],
   "bridge": "bridges/1password-events"

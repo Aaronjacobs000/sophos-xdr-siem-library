@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { parserSets, isGlobalChild, setTitle, setSize, sourceFormat, formValues, formLine, addIntro, addSteps, nextStep, sampleIndexFor, checkQuery, richParts, plainText, addText } from '../studio/core/addsteps.js';
+import { parserSets, isGlobalChild, setTitle, setSize, sourceFormat, formValues, formLine, addIntro, addSteps, nextStep, sampleIndexFor, checkQuery, queryNote, richParts, plainText, addText } from '../studio/core/addsteps.js';
 import { parseQuery } from '../studio/core/ql.js';
 import { validateMeta, READS_MAX } from '../studio/core/library.js';
 import { loadLibrary } from '../tools/lib/fs-library.mjs';
@@ -57,8 +57,8 @@ test('the intro and the steps fit the entry\'s shape', () => {
   // A parent with children: the parent goes through every step first.
   assert.match(addIntro(family), /^Add all 3 parsers/);
   assert.match(addSteps(family).before, /^Do steps 1 to 5 for the parent first, then for each child/);
-  assert.match(all(family), /A parent usually has no row.*A child has no row until/);
-  assert.match(all(builtin), /A parser has no row until/);
+  assert.match(all(family), /A parser has no row until a log it reads arrives, and a parent has one only for lines no child takes/);
+  assert.match(all(builtin), /A parser has no row until a log it reads arrives\./);
   assert.match(all(family), /the one you pick in the \*\*Parent parser\*\* list, so if you rename the parent/);
   // Children of built-in parsers.
   assert.match(addIntro(builtin), /no parent to add/);
@@ -71,6 +71,10 @@ test('the intro and the steps fit the entry\'s shape', () => {
   assert.match(addIntro([...family, ...alone]), /2 separate sets/);
   assert.match(addSteps([...family, ...alone]).before, /^In a set with a parent, do steps 1 to 5/);
   assert.match(all([...alone, ...builtin]), /only for a parser that has it on its card/);
+  assert.match(all([...alone, ...builtin]), /If the script has a `!PARENT` line, keep it/);
+  // A log a bridge sends looks the way the bridge writes it, not the way the vendor does.
+  assert.match(all(alone, { bridge: true }), /the line its `--dry-run` prints/);
+  assert.doesNotMatch(all(alone), /--dry-run/);
   // Every shape turns the parser on after its test, and checks for records last.
   for (const parsers of [alone, family, builtin, [...family, ...alone], [...alone, ...builtin]]) {
     const texts = addSteps(parsers).steps.map((s) => s.text);
@@ -92,8 +96,8 @@ test('the sample line is one the parser reads, and the search finds what the set
   assert.equal(sampleIndexFor('NONE', expected), -1);
   assert.equal(sampleIndexFor('NONE', null), -1);
   const q = checkQuery(parserSets(family)[0], expected);
-  assert.equal(q, "FROM http, auth WHERE sensor_type IN ('Acme GW', e'Acme\\'s')");
-  assert.deepEqual(parseQuery(q).schemas, ['http', 'auth']);
+  assert.equal(q, "FROM generic, http, auth WHERE sensor_type IN ('Acme GW', e'Acme\\'s')");
+  assert.deepEqual(parseQuery(q).schemas, ['generic', 'http', 'auth']);
   assert.equal(checkQuery(parserSets(family)[0], []), '');
   // An entry with several parsers counts the records of each one.
   assert.equal(checkQuery(parserSets(alone)[0], [r('ACME_STANDALONE_AUTH', 'Acme GW')], true), "FROM auth WHERE sensor_type = 'Acme GW' | aggregate count by normalizer_revision");
@@ -114,6 +118,10 @@ test('the test pack\'s text lists every parser once, parents first, with its val
   const labelled = addText([...family.map((p) => ({ ...p, reads: `${p.name} logs` })), { ...alone[0], reads: 'sign-in logs' }], 'json', []);
   assert.ok(labelled.includes('ACME_CHILD_HTTP logs:') === false && labelled.includes('Sign-in logs:') && labelled.includes('ACME_PARENT logs:'));
   assert.deepEqual(labelled.filter((l) => /^ +Reads /.test(l)).map((l) => l.trim()), ['Reads ACME_CHILD_HTTP logs', 'Reads ACME_CHILD_AUTH logs']);
+  assert.equal(labelled.filter((l) => /Takes every line and passes it to the child that reads it/.test(l)).length, 1);
+  // thirdparty is the one schema a search calls something else.
+  assert.equal(queryNote(parserSets([P('ACME_STANDALONE', 'standalone', 'scwx.thirdpartyalert')])[0]), 'In a search, scwx.thirdpartyalert is thirdparty.');
+  assert.equal(queryNote(parserSets(family)[0]), '');
   assert.doesNotMatch(text, /\*\*|card|Copy (name|script|sample line)|About this entry/);
 });
 
