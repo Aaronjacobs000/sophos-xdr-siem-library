@@ -1,6 +1,6 @@
 # Set up Autotask PSA playbook failure tickets
 
-A template carries no trigger, connections or settings, so you set them up once in your tenant. Leave the playbook off until a test run.
+A template carries no trigger, connections or settings, so you set them up once in your tenant. It has no dry run, so it opens real tickets from the moment you save it in step 3.
 
 ## 1. The connector and its connection
 
@@ -30,7 +30,9 @@ On the template, choose Use this Template, then set:
 - **Error length:** 1000 characters unless you change it.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 
-Save it and leave it off. To post to chat as well, set up [Playbook failure alerts](../../sophos/playbook-failure-alerts/) on the same triggers.
+Save it when you're ready for real tickets. Sophos Fusion turns a new playbook on when you save it, so this one opens a ticket for the next run that fails. To wait, turn it off on its page right after you save it.
+
+To post to chat as well, set up [Playbook failure alerts](../../sophos/playbook-failure-alerts/) on the same triggers.
 
 For health events, choose Use this Template again and set the trigger to Platform Events, source Health, event create, with Only When:
 
@@ -38,11 +40,11 @@ For health events, choose Use this Template again and set the trigger to Platfor
 inputs.health.name in ['Collector Down', 'Collector Warning', 'Collector health status Alert', 'Collector Endpoint Certificate Expiration Alert', 'Data Sources Alert']
 ```
 
-These are the health event names Sophos Fusion's Health Event Case template lists. Remove any you don't want, and leave out Collector scheduled maintenance alert unless you want planned work reported. Use the same settings as the first one.
+These are the health event names Sophos Fusion's Health Event Case template lists. Remove any you don't want, and leave out Collector scheduled maintenance alert unless you want planned work reported. Use the same settings as the first one. It starts working when you save it too.
 
 ## 4. Test it
 
-1. Turn the playbook on.
+1. If you turned the playbook off, turn it on.
 2. Make a run finish with the outcome FAIL, such as a library playbook run on a user or device that doesn't exist, or wait for a real failure.
 3. Read this playbook's run under Playbooks > Executions. Its outcome names the ticket it opened, or why it skipped the run.
 4. If nothing happens, check the trigger filter in the CEL Explorer against the failed run, and that the failed playbook isn't one this playbook skips.

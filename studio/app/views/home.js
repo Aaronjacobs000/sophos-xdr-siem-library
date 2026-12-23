@@ -24,7 +24,7 @@ export function renderHome(root) {
     section('#/connectors', 'Library', 'Connectors', 'Custom connectors for products that have no connector from Sophos, which the playbooks call. Each one calls only hosts its vendor documents.',
       ready ? count(L.connectors, 'connector') : 'Loading…'));
   root.append(cards);
-  root.append(h('div', { class: 'callout blue' }, pill('Read first', 'blue'), h('span', { text: 'Everything here is a starting point that people share. Test a parser with Run Test, run a rule\'s query in Data Lake Search, and run a playbook against a test target, in your own Sophos Fusion tenant before you turn it on. Sophos does not maintain or support any of it.' })));
+  root.append(h('div', { class: 'callout blue' }, pill('Read first', 'blue'), h('span', { text: 'Everything here is a starting point that people share. Test a parser with Run Test, run a rule\'s query in Data Lake Search, and run a playbook against a test target, in your own Sophos Fusion tenant before you rely on it. Sophos does not maintain or support any of it.' })));
 }
 
 const count = (list, one) => `${(list || []).length} ${one}${(list || []).length === 1 ? '' : 's'}`;

@@ -32,15 +32,15 @@ const added = (e) => (typeof e.added === 'string' && Number.isFinite(Date.parse(
 
 // Returns {entries, bridges, rules, playbooks, connectors, source: 'site'|'none', at, sha?, error?}.
 // bridges lists each bridges/<name> folder with its file names; rules, playbooks and connectors each
-// entry's metadata and file names, and a rule entry its rules or its case rule's summary. One
-// request: the index the site build wrote.
+// entry's metadata and file names, a playbook also the library playbooks it calls, and a rule entry
+// its rules or its case rule's summary. One request: the index the site build wrote.
 export async function loadLibrary() {
   try {
     const index = JSON.parse(await fetchText(siteUrl('library-index.json')));
     const entries = (index.entries || []).filter((e) => e && e.meta && typeof e.id === 'string')
       .map((e) => ({ id: e.id, meta: e.meta, files: e.files || [], vendor: e.meta.vendor, product: e.meta.product, added: added(e), loaded: false }));
     const automation = (list) => (Array.isArray(list) ? list : []).filter((e) => e && e.meta && typeof e.id === 'string')
-      .map((e) => ({ id: e.id, meta: e.meta, files: e.files || [], added: added(e), loaded: false }));
+      .map((e) => ({ id: e.id, meta: e.meta, files: e.files || [], calls: Array.isArray(e.calls) ? e.calls : [], added: added(e), loaded: false }));
     const rules = (Array.isArray(index.rules) ? index.rules : []).filter((e) => e && e.meta && typeof e.id === 'string' && (e.meta.kind === 'detection' || e.meta.kind === 'case'))
       .map((e) => ({ id: e.id, meta: e.meta, files: e.files || [], added: added(e), rules: Array.isArray(e.rules) ? e.rules : [], case_rule: e.case_rule || null, overlap: e.overlap || null, loaded: false }));
     return { entries, bridges: index.bridges || [], rules, playbooks: automation(index.playbooks), connectors: automation(index.connectors), source: 'site', at: index.generated || null, sha: index.commit || null };

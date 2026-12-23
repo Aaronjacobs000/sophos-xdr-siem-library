@@ -1,6 +1,6 @@
 # Set up Slack case chat sync
 
-A template carries no trigger, connections or settings, so you set them up once in your tenant. Leave the playbook off until a test run.
+A template carries no trigger, connections or settings, so you set them up once in your tenant. It has no dry run, so it posts to your channel from the moment you save it in step 3.
 
 The chat bridge is optional. Steps 1 to 4 give you a message in Slack for every case update with no bridge at all. Step 5 adds two-way buttons, which is the only part that needs the bridge.
 
@@ -31,11 +31,11 @@ On the template, choose Use this Template, then set:
 - **Status buttons:** the case status names to offer, which the bridge must also allow. The default, in_progress,customer_action_required, is what a Sophos MDR tenant's cases use; a tenant without Sophos MDR uses active,awaiting_action.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 
-Save it and leave it off.
+Save it when you're ready for real posts. Sophos Fusion turns a new playbook on when you save it, so this one posts a message as soon as a case in scope is opened or changed. To wait, turn it off on its page right after you save it.
 
 ## 4. Test it
 
-1. Turn the playbook on and create a test case at or above the minimum severity.
+1. If you turned the playbook off, turn it on. Then create a test case at or above the minimum severity.
 2. Check that a message with the case's short ID arrives in the channel, and that Open in Sophos Fusion opens the case.
 3. Change the case's status and add a comment, and check that each posts a message.
 

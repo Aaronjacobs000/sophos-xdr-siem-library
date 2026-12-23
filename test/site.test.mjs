@@ -73,6 +73,8 @@ test('the site build publishes the index, the entry files and the bridges next t
         for (const f of e.files) assert.ok((await stat(path.join(out, folder, e.id, f))).isFile(), `${folder}/${e.id}/${f}`);
       }
     }
+    // A playbook is listed with the library playbooks it calls.
+    assert.deepEqual(index.playbooks.find((e) => e.id === 'thinkst/thinkst-canary-containment').calls, ['playbooks/sophos/sophos-endpoint-containment-activity']);
     // Rule entries: listed with their rules or their case rule, the overlap the snapshot shows, and
     // their files published.
     const det = index.rules.find((e) => e.id === 'thinkst/opencanary-honeypot-activity');

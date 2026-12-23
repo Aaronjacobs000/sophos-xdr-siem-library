@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { loadLibrary, loadBridges } from './lib/fs-library.mjs';
-import { loadAutomation } from './lib/fs-automation.mjs';
+import { loadAutomation, playbookCalls } from './lib/fs-automation.mjs';
 import { loadRules, loadCoverage } from './lib/fs-rules.mjs';
 import { parsedCaseRule, caseRuleTitles, sharedTechniques, coveragePatterns } from './lib/rules.mjs';
 import { addedDates } from './lib/added-dates.mjs';
@@ -71,13 +71,15 @@ function ruleListing(e) {
   }
   return out;
 }
+// A playbook is listed with the library playbooks it calls, which people import first.
+const calls = playbookCalls(automation.playbooks);
 const index = {
   generated,
   commit: sha,
   entries: library.map((e) => ({ id: e.id, meta: withBridgeKey(e.meta), files: e.files.map((f) => f.path), added: added.get(`parsers/${e.id}`) })),
   bridges: bridges.map((b) => ({ path: b.path, files: b.files })),
   rules: ruleEntries.filter((e) => e.meta && typeof e.meta === 'object' && !Array.isArray(e.meta) && ['detection', 'case'].includes(e.meta.kind)).map(ruleListing),
-  playbooks: listed(automation.playbooks, 'playbooks'),
+  playbooks: listed(automation.playbooks, 'playbooks').map((e) => ({ ...e, calls: calls.get(e.id) })),
   connectors: listed(automation.connectors, 'connectors'),
 };
 const snapshot = {

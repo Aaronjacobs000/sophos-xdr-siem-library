@@ -1,6 +1,6 @@
 # Set up Leaked credential and VIP exposure alerts
 
-A template carries no trigger, connections or settings, so you set them up once in your tenant. The playbook ships with dry run on and stays off until you turn it on.
+A template carries no trigger, connections or settings, so you set them up once in your tenant. The playbook ships with dry run on.
 
 ## 1. The connections
 
@@ -38,7 +38,7 @@ On the template, choose Use this Template, then set:
 - **Dry run:** leave it on.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 
-Save it and leave it off.
+Save it. Sophos Fusion turns a new playbook on when you save it, and this one posts to chat even in dry run, so turn it off on its page until you're ready for the next step.
 
 When ITDR first connects to a directory it can raise a finding for every old leak at once. Keep dry run on until that first scan has settled, then turn it off.
 

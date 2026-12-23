@@ -207,7 +207,7 @@ The folder comes from `meta.json`: the vendor and the title for a playbook, the 
 - `summary` and `notes` are the About text, in the same format as a parser entry's (see [Write the About text](#write-the-about-text)). A playbook's summary says what it does, what starts it and which connectors it calls, and what it needs. A connector's says what it calls and can do, how its connection signs in, and what it needs. The usual notes sections, in this order, are `Setup:`, `How it works:`, `Testing:` and `Known gaps:`.
 - `tested` is `{"validated": "YYYY-MM-DD", "tenant": null}`: the date the template passed `playbookValidateDSLV2` (or the connector imported) in a tenant, and `{"date": "YYYY-MM-DD", "region": "us01"}` once it really ran in a tenant. Only record what happened.
 - `example.png`, optional, is a picture of what the playbook sends, such as the card it posts: a PNG of at most 1 MB, with nothing in it you wouldn't publish. The entry page shows it as Example output. The issue form can't carry it, so add it with a pull request; a later issue-form submission of the same entry keeps it.
-- `SETUP.md` lists what a template can't carry: the trigger, the run condition, the inputs, the connections, and the response mode where it applies. It says to pin the template version, because a configured playbook picks up minor and patch versions on its own, and to leave the playbook off until a test run.
+- `SETUP.md` lists what a template can't carry: the trigger, the run condition, the inputs, the connections, and the response mode where it applies. It says to pin the template version, because a configured playbook picks up minor and patch versions on its own. It tells people that Sophos Fusion turns a new playbook on when they save it, and to turn it off on its page until a test run. If the playbook has no dry run, it says that it acts for real from the moment it's saved.
 
 ### Risk tiers
 
@@ -220,9 +220,9 @@ The folder comes from `meta.json`: the vendor and the title for a playbook, the 
 
 The checks work out the least tier from what the template calls: the tiers in its own connector's `meta.json`, a few Sophos-managed functions they know, and a reversible action for anything else. An entry can claim a higher tier, never a lower one. Wipe-type actions are refused for now: there is no undo, and no corporate-only wipe.
 
-### Entries ship off, and safe
+### Entries ship safe
 
-Every playbook ships off: you import it, choose Use this Template and leave the configured playbook off until a test run. A playbook that acts also needs:
+Sophos Fusion turns a configured playbook on when you save it, so its defaults have to be safe from that moment. A playbook that acts needs:
 
 - a `dry_run` input that defaults to true, with every acting task conditioned on it, so a first run only reports what it would do
 - a scoping input, such as a device group or a tag, with nothing in scope when it is empty

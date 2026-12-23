@@ -18,7 +18,7 @@ const TIERS = {
   destructive: 'Changes something that can\'t be undone. Needs a recorded run in a real tenant before it can be in the library.',
 };
 const KIND = {
-  playbooks: { one: 'playbook', file: 'template.yaml', title: 'Playbooks', search: 'Search vendor, product, title, tier or author', sub: 'Sophos Fusion playbook templates that people share. Playbooks that change tickets or devices ship with dry run on; those that only post to chat, comment on the case or send a case to Rewst have none. You set up each one\'s trigger and connections in your tenant.' },
+  playbooks: { one: 'playbook', file: 'template.yaml', title: 'Playbooks', search: 'Search vendor, product, title, tier or author', sub: 'Sophos Fusion playbook templates that people share. Playbooks that change tickets or devices ship with dry run on; those that only post to chat, comment on the case, open a ticket for a failed playbook or send a case to Rewst have none. You set up each one\'s trigger and connections in your tenant.' },
   connectors: { one: 'connector', file: 'connector.yaml', title: 'Connectors', search: 'Search vendor, product, function, tier or author', sub: 'Custom connectors for Sophos Fusion playbooks, for products that have no connector from Sophos. Each one calls only hosts its vendor documents.' },
 };
 
@@ -30,10 +30,13 @@ function testedText(t, folder) {
 }
 const testedPill = (t) => (t && t.tenant && t.tenant.date ? pill(`tenant-tested ${t.tenant.date}`, 'green') : t && t.validated ? pill('validated, not run', 'amber') : pill('untested', 'grey'));
 
+const READ_FIRST = {
+  playbooks: 'Playbooks act on your tenant. Sophos Fusion turns a new playbook on when you save it, so turn it off on its page until you\'re ready to test it. The ones that change devices or accounts start with dry run on. Some, such as the chat posts, have no dry run and act for real from the moment you save them. Sophos doesn\'t make, maintain or support them. Run each one against a test target, and read what it did before you rely on it.',
+  activity: 'This is an activity. It does nothing until a playbook calls it, and then it acts on your tenant. Run that playbook with dry run on first, and read what it did before you rely on it. Sophos doesn\'t make, maintain or support it.',
+  connectors: 'A connector calls an outside API with a credential you store in Sophos Fusion. Give the credential the least role that works. Sophos doesn\'t make, maintain or support these connectors.',
+};
 function readFirst(kind) {
-  return h('div', { class: 'callout' }, pill('Read first', 'amber'), h('span', { text: kind === 'playbooks'
-    ? 'Playbooks act on your tenant. Each configured playbook stays off until you turn it on, and the ones that change tickets or devices start with dry run on. Sophos doesn\'t make, maintain or support them. Import it, run it against a test target, and read what it did before you rely on it.'
-    : 'A connector calls an outside API with a credential you store in Sophos Fusion. Give the credential the least role that works. Sophos doesn\'t make, maintain or support these connectors.' }));
+  return h('div', { class: 'callout' }, pill('Read first', 'amber'), h('span', { text: READ_FIRST[kind] }));
 }
 
 export function renderAutomationList(root, folder) {
@@ -128,7 +131,7 @@ function summaryView(m) {
 
 function steps(items) {
   const ol = h('ol', { class: 'steps-list' });
-  for (const s of items) ol.append(h('li', { text: s }));
+  for (const s of items) ol.append(h('li', {}, s));
   return ol;
 }
 
@@ -142,17 +145,27 @@ function drawPlaybook(root, e) {
   const m = e.meta;
   root.append(h('div', { class: 'libhead' }, h('div', {}, h('span', { class: 'sub', text: `${m.vendor} · ${m.product}` }), h('h1', { text: m.title })),
     h('div', { class: 'actions' }, tierPill(m.risk_tier), testedPill(m.tested), starSlot(`playbooks/${e.id}`, m.title))));
-  root.append(readFirst('playbooks'));
-  const needs = typeof m.connector === 'string' ? [m.connector] : Array.isArray(m.connector) ? m.connector.filter((c) => typeof c === 'string') : [];
+  const template = e.texts['template.yaml'] || '';
+  // An activity implements an interface: a playbook calls it, and nobody configures it by itself.
+  const activity = /^implements:/m.test(template);
+  root.append(readFirst(activity ? 'activity' : 'playbooks'));
+  const playbooks = state.library.playbooks || [];
+  const calls = playbooks.filter((p) => (e.calls || []).includes(`playbooks/${p.id}`));
+  const callers = playbooks.filter((p) => (p.calls || []).includes(`playbooks/${e.id}`));
+  const pbLinks = (list) => h('span', {}, ...list.flatMap((p, i) => [i ? ', ' : '', h('a', { href: `#/playbooks/${p.id}`, text: p.meta.title })]));
+  // The library connectors it needs, and those of the library playbooks it calls.
+  const needs = [...new Set([m, ...calls.map((p) => p.meta)].flatMap((x) => x.connector).filter((c) => typeof c === 'string'))];
   const libLink = (p) => { const c = (state.library.connectors || []).find((x) => `connectors/${x.id}` === p); return c ? h('a', { href: `#/${p}`, text: c.meta.title }) : p; };
   const grid = h('div', { class: 'grid g-entry' });
   root.append(grid);
-  const left = h('section', { class: 'panel' }, h('h2', { text: 'About this playbook' }), summaryView(m), kv([
+  const left = h('section', { class: 'panel' }, h('h2', { text: `About this ${activity ? 'activity' : 'playbook'}` }), summaryView(m), kv([
     ['Use case', m.use_case],
     ['Risk tier', h('span', {}, tierPill(m.risk_tier), ' ', TIERS[m.risk_tier] || '')],
-    ['Trigger to set', m.trigger],
+    [activity ? 'Trigger' : 'Trigger to set', m.trigger],
     ['Connections', Array.isArray(m.connections) ? h('ul', { class: 'plain' }, ...m.connections.map((c) => h('li', { text: c }))) : null],
     [needs.length > 1 ? 'Library connectors' : 'Library connector', needs.length ? h('span', {}, ...needs.flatMap((p, i) => [i ? ', ' : '', libLink(p)])) : 'None'],
+    ['Calls', calls.length ? pbLinks(calls) : null],
+    ['Called by', callers.length ? pbLinks(callers) : null],
     ['Requires', m.requires],
     ['MDR', m.mdr_note],
     ['Rollback', m.rollback],
@@ -166,11 +179,17 @@ function drawPlaybook(root, e) {
   const right = h('section', { class: 'panel' }, h('h2', { text: 'Import it' }), steps([
     needs.length > 1 ? 'Import the library connectors it needs under Security Operations > Automations > Connectors > Connector Library > Import, then add a connection to each.'
       : needs.length ? 'Import the library connector it needs under Security Operations > Automations > Connectors > Connector Library > Import, then add a connection to it.' : 'Check you have a connection for each connector it lists.',
-    'Download template.yaml below and import it under Security Operations > Automations > Playbooks > Templates > Import.',
-    'Choose Use this Template, set it up as the steps below say, and leave the playbook off.',
-    /^\s*dry_run:/m.test(e.texts['template.yaml'] || '')
-      ? 'Run it once against a test target with dry run on, read what it did, then turn it on.'
-      : 'It has no dry run, so run it once against a test case, read what it sent, then turn it on.',
+    ...calls.map((p) => ['Import template.yaml from ', pbLinks([p]), ', which this playbook calls, under Security Operations > Automations > Playbooks > Templates > Import. Don\'t choose Use this Template on it: you set it up as part of this playbook.']),
+    `Download template.yaml below and import it under Security Operations > Automations > Playbooks > Templates > Import.${activity ? ' Don\'t choose Use this Template on it: it does nothing by itself.' : ''}`,
+    ...(activity ? [
+      ['Configure the playbook that calls it', ...(callers.length ? [', such as ', pbLinks(callers)] : []), '. Tick this activity under Select Activities, and pick its connections under Configure Activities.'],
+    ] : /^\s*dry_run:/m.test(template) ? [
+      'Choose Use this Template, set it up as the steps below say, and save it. Sophos Fusion turns a new playbook on when you save it, so turn it off with the toggle at the top right of its page, unless the steps below say to leave it on.',
+      'Turn it on with dry run still on, run it once against a test target, and read what it would have done. Turn dry run off only when that\'s what you want.',
+    ] : [
+      'Choose Use this Template and set it up as the steps below say. It has no dry run, and Sophos Fusion turns a new playbook on when you save it, so it can act for real from that moment. If you aren\'t ready to test it, turn it off as soon as it\'s saved, with the toggle at the top right of its page.',
+      'With it on, run it once against a test case, and read what it sent before you leave it on.',
+    ]),
   ]));
   grid.append(left, right);
   if (e.files.includes('example.png')) root.append(examplePanel('playbooks', e));

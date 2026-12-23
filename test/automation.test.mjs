@@ -271,7 +271,7 @@ const PLAYBOOK_META = {
   summary: 'This playbook locks the Acme widget behind a host in a case. An analyst runs it from the host, and it needs the library\'s Acme Widget connector.',
 };
 
-const SETUP = '# Setup\n\n1. Import it.\n2. Leave it off.\n';
+const SETUP = '# Setup\n\n1. Import it.\n2. Save it, then turn it off.\n';
 
 const file = (p, content) => ({ path: p, content: typeof content === 'string' ? content : JSON.stringify(content, null, 2) });
 const connectorEntry = (over = {}) => ({ kind: 'connector', folder: 'connectors', id: 'acme/acme-widget', meta: { ...CONNECTOR_META, ...(over.meta || {}) }, loadProblems: [],

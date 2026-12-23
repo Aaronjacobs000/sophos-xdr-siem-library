@@ -1,6 +1,6 @@
 # Set up Malicious URL click response
 
-The response has two parts. An automatic case rule makes a self-managed case from the detection, and this playbook disables the user and comments on that case. A template carries no trigger, connections or settings, so you set them up once in your tenant. The playbook ships with dry run on and stays off until you turn it on.
+The response has two parts. An automatic case rule makes a self-managed case from the detection, and this playbook disables the user and comments on that case. A template carries no trigger, connections or settings, so you set them up once in your tenant. The playbook ships with dry run on.
 
 ## 1. Check the detection reaches Sophos Fusion
 
@@ -73,7 +73,7 @@ On the template, choose Use this Template, then set:
 - **Dry run:** leave it on.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 
-Save it and leave it off.
+Save it. Sophos Fusion turns a new playbook on when you save it, so turn it off on its page until you're ready for the next step.
 
 To act faster than the case, use source Alert2 (detections), event create, with `detectionTitle(inputs) in ['A potentially malicious URL click was detected', 'A user clicked through to a potentially malicious URL']`. The playbook then disables the user at once and comments on the detection's case if one exists within Seconds to wait for the case. Detection triggers only run for high and critical detections.
 

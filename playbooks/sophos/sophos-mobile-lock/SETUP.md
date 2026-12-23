@@ -1,6 +1,6 @@
 # Set up Sophos Mobile lock
 
-A template carries no trigger, connections or settings, so you set them up once in your tenant. The playbook ships with dry run on and stays off until you turn it on.
+A template carries no trigger, connections or settings, so you set them up once in your tenant. The playbook ships with dry run on.
 
 ## 1. The connector and its connection
 
@@ -23,7 +23,7 @@ On the template, choose Use this Template, then set:
 - **Dry run:** leave it on.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 
-Save it and leave it off.
+Save it. Sophos Fusion turns a new playbook on when you save it, so turn it off on its page until you're ready for the next step.
 
 ## 4. Test it
 
