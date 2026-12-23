@@ -10,7 +10,7 @@
   "reference_time": "2026-10-14T00:00:00Z",
   "tested": {
     "emulator": "0.1.0",
-    "tenant": "2026-10-14"
+    "tenant": "2026-12-23"
   },
   "docs": [
     "https://docs.aws.amazon.com/network-firewall/latest/developerguide/firewall-logging-contents.html",
@@ -19,7 +19,8 @@
     "https://docs.suricata.io/en/latest/output/eve/eve-json-format.html"
   ],
   "summary": "These parsers read AWS Network Firewall alert, flow and TLS logs, one JSON record per line. The firewall writes them to an S3 bucket, which a Sophos NG-SIEM S3 Ingest (customer-managed) integration reads. Alert events go to NIDS, flow events to Netflow, and TLS log records stay generic.",
-  "notes": "Setup:\n- Turn on alert and flow logging for the firewall (and TLS logging if it uses TLS inspection) with an S3 bucket as the destination, and point a Sophos NG-SIEM S3 Ingest (customer-managed) integration at the bucket.\n\nField mapping:\n- Network Firewall writes one JSON record per line: firewall_name, availability_zone, event_timestamp and a Suricata EVE event.\n- Alert events go to NIDS with the signature, severity as priority and the rule's action (blocked for DROP and REJECT rules), and the rule group ARN, verdict, URL category, SNI and HTTP host in event_metadata.\n- URL and domain category rules log an empty signature, so the message names the rule id.\n- Flow events (EVE netflow) go to Netflow.\n- Each record covers one direction, so its packets and bytes are what the source sent; the reply is a second record with the same flow_id.\n- TLS log records (revocation checks and TLS errors) stay generic.\n- The firewall name goes to host_id.\n\nMade up in the samples:\n- Samples are made up in the shapes of the AWS log contents page and the Athena netflow table.\n\nTesting:\n- Each child, combined with the parent into one parser, passed Run Test in a lab tenant on 2026-10-14 (127 of 127 fields matched the emulator), and the parent's confirm string picked the same lines there.\n- Each child also passed Run Test as a separate parser under its parent (124 of 124 fields).\n\nKnown gaps:\n- Logs sent through CloudWatch Logs or Firehose arrive in another wrapper and aren't covered.\n- The tenant's built-in suricata_generic parser matches some alert lines and normalizes nothing; the engine picks one parser per line, and in a lab tenant on 2026-10-14 it took two of the four sample alert lines in 12 of 25 Run Tests.\n- Expect some alert lines to keep the built-in mapping.",
+  "notes": "Setup:\n- Turn on alert and flow logging for the firewall (and TLS logging if it uses TLS inspection) with an S3 bucket as the destination, and point a Sophos NG-SIEM S3 Ingest (customer-managed) integration at the bucket.\n\nSaving in the console:\n- Add all five parsers. AWS writes some records with timestamp and flow_id first inside event, and the built-in suricata_generic can take those before AWS_NETWORK_FIREWALL_JSON_PARENT does. Its two children here read them. It never sees records in another order, which the parent and its children read.\n- Tick Set Global Parent in Parser Script for the two parsers with SURICATA_CHILD in the name, but not for the other three.\n\nIf you added the earlier three parsers:\n- Keep all three and add the two with SURICATA_CHILD in the name. There is nothing to delete, and no log is missed on the way.\n\nField mapping:\n- Network Firewall writes one JSON record per line: firewall_name, availability_zone, event_timestamp and a Suricata EVE event.\n- Alert events go to NIDS with the signature, severity as priority and the rule's action (blocked for DROP and REJECT rules), and the rule group ARN, verdict, URL category, SNI and HTTP host in event_metadata.\n- URL and domain category rules log an empty signature, so the message names the rule id.\n- Flow events (EVE netflow) go to Netflow.\n- Each record covers one direction, so its packets and bytes are what the source sent; the reply is a second record with the same flow_id.\n- TLS log records (revocation checks and TLS errors) stay generic.\n- The firewall name goes to host_id.\n\nMade up in the samples:\n- Samples are made up in the shapes of the AWS log contents page and the Athena netflow table.\n- The last flow log starts with timestamp and flow_id, as AWS's alert examples do. No AWS flow example found does, so AWS_NETWORK_FIREWALL_JSON_SURICATA_CHILD_NETFLOW may never get a log.\n\nTesting:\n- On 2026-12-23 in a lab tenant, with all five saved and on, these parsers took every line in 40 of 40 Run Tests alone and 40 of 40 with Suricata lines mixed in, and every field matched the emulator. The lines were the ten samples and three more flow logs that start with timestamp and flow_id.\n- With only the earlier three on, suricata_generic took three of the four alert samples: these parsers got two of them in 15 of 40 runs alone, and none of the three when Suricata lines were mixed in.\n\nKnown gaps:\n- Logs sent through CloudWatch Logs or Firehose arrive in another wrapper and aren't covered.",
+  "add_all": true,
   "parsers": [
     {
       "name": "AWS_NETWORK_FIREWALL_JSON_PARENT",
@@ -42,6 +43,22 @@
       "parent": "AWS_NETWORK_FIREWALL_JSON_PARENT",
       "schema": "scwx.netflow",
       "reads": "flow logs"
+    },
+    {
+      "name": "AWS_NETWORK_FIREWALL_JSON_SURICATA_CHILD_NIDS",
+      "file": "AWS_NETWORK_FIREWALL_JSON_SURICATA_CHILD_NIDS.parser.txt",
+      "role": "child",
+      "parent": "suricata_generic",
+      "schema": "scwx.nids",
+      "reads": "alert logs whose event starts with timestamp and flow_id"
+    },
+    {
+      "name": "AWS_NETWORK_FIREWALL_JSON_SURICATA_CHILD_NETFLOW",
+      "file": "AWS_NETWORK_FIREWALL_JSON_SURICATA_CHILD_NETFLOW.parser.txt",
+      "role": "child",
+      "parent": "suricata_generic",
+      "schema": "scwx.netflow",
+      "reads": "flow logs whose event starts with timestamp and flow_id"
     }
   ]
 }

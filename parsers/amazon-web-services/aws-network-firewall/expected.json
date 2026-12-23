@@ -376,5 +376,50 @@
       "event_time_fidelity": "MICRO",
       "host_id": "egress-fw-01"
     }
+  },
+  {
+    "line": 10,
+    "extractor_path": "AWS_NETWORK_FIREWALL_JSON_PARENT > AWS_NETWORK_FIREWALL_JSON_CHILD_NETFLOW",
+    "schema": "scwx.netflow",
+    "normalized": {
+      "sensor_type": "AWS Network Firewall",
+      "event_time_usec": 1791927900001522,
+      "event_time_fidelity": "MICRO",
+      "host_id": "egress-fw-01",
+      "source_address": "192.0.2.41",
+      "source_port": 51874,
+      "destination_address": "198.51.100.25",
+      "destination_port": 443,
+      "protocol": 6,
+      "application_name": "tls",
+      "tx_packet_count": 14,
+      "tx_byte_count": 3412,
+      "start_timestamp_usec": 1791927861338410,
+      "end_timestamp_usec": 1791927898910271,
+      "event_metadata": {
+        "record": [
+          {
+            "key": "flow_id",
+            "value": "1043925713291104"
+          },
+          {
+            "key": "availability_zone",
+            "value": "ap-southeast-2a"
+          },
+          {
+            "key": "age_seconds",
+            "value": "37"
+          },
+          {
+            "key": "tcp_flags",
+            "value": "1b"
+          },
+          {
+            "key": "tls_inspected",
+            "value": "true"
+          }
+        ]
+      }
+    }
   }
 ]

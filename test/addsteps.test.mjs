@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { parserSets, isGlobalChild, setTitle, setSize, sourceFormat, formValues, formLine, addIntro, addSteps, nextStep, sampleIndexFor, checkQuery, queryNote, richParts, plainText, addText } from '../studio/core/addsteps.js';
+import { parserSets, isGlobalChild, setTitle, setSize, sourceFormat, formValues, formLine, addIntro, addSteps, nextStep, sampleIndexFor, sampleLineFor, checkQuery, setSearches, queryNote, richParts, plainText, addText } from '../studio/core/addsteps.js';
 import { parseQuery } from '../studio/core/ql.js';
 import { validateMeta, READS_MAX } from '../studio/core/library.js';
+import { runParsers } from '../studio/core/engine.js';
 import { loadLibrary } from '../tools/lib/fs-library.mjs';
 import { trackedEntries, isTracked } from './tracked.mjs';
 
@@ -63,6 +64,8 @@ test('the intro and the steps fit the entry\'s shape', () => {
   // Children of built-in parsers.
   assert.match(addIntro(builtin), /no parent to add/);
   assert.match(addIntro([builtin[0]]), /child of Vendor_Master/);
+  assert.match(addIntro([builtin[0], { ...builtin[1], parent: 'Vendor_Master' }]), /^These 2 parsers are children of Vendor_Master, a parser built into Sophos Fusion, so there is no parent to add/);
+  assert.match(addIntro(builtin), /^These 2 parsers are children of parsers built into Sophos Fusion/);
   assert.match(all(builtin), /Tick \*\*Set Global Parent in Parser Script\*\*/);
   assert.match(all(builtin), /Keep the `!PARENT` line/);
   assert.match(all(builtin), /XDR Main Parser \(root\) for a child of a built-in parser/);
@@ -103,6 +106,33 @@ test('the sample line is one the parser reads, and the search finds what the set
   assert.equal(checkQuery(parserSets(alone)[0], [r('ACME_STANDALONE_AUTH', 'Acme GW')], true), "FROM auth WHERE sensor_type = 'Acme GW' | aggregate count by normalizer_revision");
 });
 
+test('add_all: sets that read the same logs are all added, the built-in\'s children first, with one search', () => {
+  const meta = [...family, { ...builtin[0], parent: 'Vendor_Master' }];
+  const on = { addAll: true };
+  assert.deepEqual(parserSets(meta, on).map((s) => s.kind), ['builtin', 'family']);
+  assert.deepEqual(parserSets(meta).map((s) => s.kind), ['family', 'builtin']);
+  assert.match(addIntro(meta, on), /^Add all 4 parsers, not just one set\. The 2 sets read the same logs between them\. Vendor_Master, built into Sophos Fusion, can take some/);
+  assert.doesNotMatch(addIntro(meta, on), /only need the sets/);
+  assert.match(addIntro([...family, ...alone], on), /^Add all 4 parsers, not just one set\. The 2 sets read the same logs between them\. A log gives/);
+  // One set has nothing to share: the page reads as it does without the flag.
+  assert.equal(addIntro(family, on), addIntro(family));
+  assert.deepEqual(addSteps(family, on), addSteps(family));
+  const { steps } = addSteps(meta, on);
+  assert.match(steps[3].text, /The name of another parser in this entry is fine too/);
+  assert.doesNotMatch(steps[3].more.join(), /will take some of your logs/);
+  assert.match(steps[3].more.join(), /If it ends with any other name, check/);
+  assert.match(steps[5].text, /under the last parser/);
+  // The samples' records name the family's parsers, so the search covers every set and comes last.
+  const expected = [{ extractor_path: 'ACME_PARENT > ACME_CHILD_AUTH', normalized: { sensor_type: 'Acme GW' } }];
+  assert.deepEqual(setSearches(meta, expected, on).map((s) => s.query), ['', "FROM auth, generic, http WHERE sensor_type = 'Acme GW' | aggregate count by normalizer_revision"]);
+  assert.deepEqual(setSearches(meta, expected).map((s) => Boolean(s.query)), [true, false]);
+  assert.match(addText(meta, 'json', expected, on).join('\n'), /1\. ACME_CHILD_A\n[^]*2\. ACME_PARENT\n[^]*Search: FROM auth, generic, http/);
+  // A parser that no sample's record names is tested with the line its own script carries.
+  assert.equal(sampleLineFor('ACME_CHILD_AUTH', '!SAMPLE=own', ['first'], expected), 'first');
+  assert.equal(sampleLineFor('ACME_CHILD_A', '!SAMPLE=own\n!PARENT=Vendor_Master', ['first'], expected), 'own');
+  assert.equal(sampleLineFor('ACME_CHILD_A', '', ['first'], expected), '');
+});
+
 test('bold and code marks split for the page and drop out of plain text', () => {
   assert.deepEqual(richParts('Pick **Create** on `!PARENT`.'), [{ text: 'Pick ' }, { b: 'Create' }, { text: ' on ' }, { code: '!PARENT' }, { text: '.' }]);
   assert.equal(plainText('Pick **Create** on `!PARENT`.'), 'Pick Create on !PARENT.');
@@ -140,6 +170,35 @@ test('"reads" is optional, one short line, and names its set on the page', () =>
   assert.deepEqual([family, alone, builtin].map((x) => setSize(parserSets(x)[0])), ['One parent and 2 children', '', '2 parsers']);
 });
 
+test('"add_all" is true or left out', () => {
+  const meta = { vendor: 'Acme', product: 'Gateway', versions: [], format: 'json', ship_method: 'syslog', author: 'octocat', license: 'MIT', sample_source: 'synthetic', reference_time: '2026-10-13T00:00:00Z', tested: { emulator: '0.1.0', tenant: null }, summary: 'This parser reads Acme Gateway JSON logs sent over syslog to the data collector. Every line goes to Auth.', parsers: alone };
+  const errors = (add_all) => validateMeta({ ...meta, add_all }).filter((p) => p.level === 'error').map((p) => p.message).join('\n');
+  assert.equal(errors(undefined), '');
+  assert.equal(errors(true), '');
+  for (const bad of [false, null, 'yes', 1]) assert.match(errors(bad), /add_all must be true/, JSON.stringify(bad));
+});
+
+test('AWS Network Firewall: people add both sets, and either set gives a log the same record', async () => {
+  const e = (await loadLibrary(ROOT)).find((x) => x.id === 'amazon-web-services/aws-network-firewall');
+  assert.equal(e.meta.add_all, true);
+  const sets = parserSets(e.meta.parsers, { addAll: true });
+  assert.deepEqual(sets.map((s) => [s.kind, s.parsers.length]), [['builtin', 2], ['family', 3]]);
+  assert.match(addIntro(e.meta.parsers, { addAll: true }), /^Add all 5 parsers, not just one set\. .*suricata_generic, built into Sophos Fusion/);
+  // The emulator gives every line to the parent, so run each child of suricata_generic by itself.
+  for (const p of sets[0].parsers) {
+    const twin = p.name.replace('_SURICATA_CHILD_', '_CHILD_');
+    const own = e.expected.map((r, i) => ({ ...r, sample: e.samples[i] })).filter((r) => String(r.extractor_path).endsWith(twin));
+    assert.ok(own.length >= 4, p.name);
+    const parser = [{ name: p.name, text: e.texts[p.name], role: p.role, parent: p.parent }];
+    const run = (lines) => runParsers(parser, lines, { now: e.meta.reference_time });
+    assert.deepEqual(run(own.map((r) => r.sample)).map((r) => [r.schema, r.normalized]), own.map((r) => [r.schema, r.normalized]), p.name);
+    const others = e.samples.filter((s) => !own.some((r) => r.sample === s));
+    assert.ok(run(others).every((r) => r.extractor_path === null), p.name);
+    // suricata_generic only takes a record whose event starts with these two, so the line to test with must.
+    assert.match(sampleLineFor(p.name, e.texts[p.name], e.samples, e.expected), /"event":\{"timestamp":"[^"]+","flow_id":\d+,/, p.name);
+  }
+});
+
 test('F5 BIG-IP: three named sets, each with its own parsers', async () => {
   const meta = JSON.parse(await readFile(path.join(ROOT, 'parsers/f5/big-ip-asm-and-apm/meta.json'), 'utf8'));
   const sets = parserSets(meta.parsers);
@@ -153,11 +212,14 @@ test('every library entry: each parser is on the page once, after its parent, wi
   assert.ok(entries.length >= 5);
   for (const e of entries) {
     const all = e.meta.parsers;
-    const order = parserSets(all).flatMap((s) => s.parsers);
+    const addAll = e.meta.add_all === true;
+    const sets = parserSets(all, { addAll });
+    const order = sets.flatMap((s) => s.parsers);
     assert.deepEqual(order.map((p) => p.name).sort(), all.map((p) => p.name).sort(), e.id);
     for (const p of all) {
       const at = `${e.id} ${p.name}`;
       const text = e.texts[p.name];
+      assert.ok(sampleLineFor(p.name, text, e.samples, e.expected), `${at}: no line to test it with`);
       const v = values(p, all, e.meta.format);
       const directive = (k) => (new RegExp(`^!${k}=(.*)$`, 'm').exec(text) || [])[1];
       if (isGlobalChild(p, all)) {
@@ -171,10 +233,12 @@ test('every library entry: each parser is on the page once, after its parent, wi
         assert.equal(v['Destination Schema'].replace(' (already set)', ''), p.role === 'parent' ? 'scwx.generic' : schema, at);
       }
     }
-    for (const s of parserSets(all)) {
-      const q = checkQuery(s, e.expected, all.length > 1);
-      assert.ok(q, `${e.id}: no search for ${setTitle(s)}`);
-      parseQuery(q);
+    if (addAll) assert.ok(sets.length > 1, `${e.id}: add_all, but one set of parsers`);
+    const searches = setSearches(all, e.expected, { addAll });
+    for (const [i, s] of sets.entries()) {
+      if (addAll && i < sets.length - 1) continue;
+      assert.ok(searches[i].query, `${e.id}: no search for ${setTitle(s)}`);
+      parseQuery(searches[i].query);
     }
   }
 });

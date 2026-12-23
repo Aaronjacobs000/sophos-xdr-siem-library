@@ -6,7 +6,8 @@
 //                        the About text (summary and notes, see notes.js), an optional
 //                        bridge (bridges/<name>) for pull-only sources and webhooks that need a relay,
 //                        and optional aliases, other names people search for the product by.
-//                        A parser can say which logs it reads ("reads"), for its entry's page
+//                        A parser can say which logs it reads ("reads"), for its entry's page, and
+//                        "add_all" says people need every set of parsers, not one of them
 //   <NAME>.parser.txt    one file per parser
 //   samples.log          synthetic sample lines, one event per line
 //   expected.json        the emulator result for each sample line
@@ -174,6 +175,7 @@ export function validateMeta(meta, fileNames = null, opts = {}) {
   } else if (meta.ship_method === 'http-ingest') {
     warn('bridge', 'ship_method is http-ingest but there is no bridge. A pull-only source, or a webhook that can\'t add the Authorization header, needs "bridge" set to its folder under bridges/; a source that sends to HTTP Ingest with the header itself needs none.');
   }
+  if (meta.add_all !== undefined && meta.add_all !== true) err('meta', 'add_all must be true. Leave it out unless the entry has separate sets of parsers that read the same logs between them, so people need every set.');
   if (!Array.isArray(meta.parsers) || !meta.parsers.length) { err('meta', 'parsers must list at least one parser'); return out; }
   if (meta.parsers.length > LIMITS.parsers) err('meta', `at most ${LIMITS.parsers} parsers per entry`);
   const names = new Set();

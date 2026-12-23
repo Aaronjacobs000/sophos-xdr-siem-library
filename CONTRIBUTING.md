@@ -71,6 +71,8 @@ The page shows it as "Reads violations, blocked requests and attacks", so people
 
 Name the logs in up to 80 characters on one line, with no period at the end. The field is optional.
 
+An entry with separate sets tells people they only need the sets for the logs they send. When the sets read the same logs between them, so people need every set, put `"add_all": true` in `meta.json`. [AWS Network Firewall](parsers/amazon-web-services/aws-network-firewall/) does: a built-in parser takes some of its records before the entry's own parent can, so the entry has children for both.
+
 ## What the checks look at
 
 Every pull request that touches `parsers/` and every parser issue form is checked with the code on the main branch:
