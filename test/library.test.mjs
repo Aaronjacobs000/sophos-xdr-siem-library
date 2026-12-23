@@ -303,6 +303,18 @@ test('a !SAMPLE line has to be a line of samples.log, and the error says which l
   assert.deepEqual(found((t) => `!SAMPLE=left over from a tenant\n${t}`), [error], 'a second !SAMPLE line');
 });
 
+test('a script with test messages the console saved after *** Tests *** fails, and the error doesn\'t quote them', async () => {
+  const e = await loadEntryFromDir(path.join(ROOT, 'parsers/dnsmasq/dnsmasq'), ROOT);
+  const [{ name }] = e.parsers;
+  const found = (after) => validateEntry({ ...e, files: undefined, texts: { ...e.texts, [name]: `${e.texts[name]}${after}` } }).problems.filter((p) => p.level === 'error');
+  assert.deepEqual(found(''), []);
+  assert.deepEqual(found('\n*** Tests ***\n\n'), [], 'the line on its own holds no log line');
+  const line = e.texts[name].split('\n').length + 1;
+  const error = { level: 'error', code: 'tests-block', message: 'the console saved test messages in this script, and they can be real log lines. Delete the *** Tests *** line and everything after it.', file: `${name}.parser.txt`, line };
+  assert.deepEqual(found('\n*** Tests ***\nleft over from a tenant\n'), [error]);
+  assert.deepEqual(found('\r\n  *** tests ***  left over from a tenant'), [error]);
+});
+
 test('CI: samples.log changed without the !SAMPLE line that came from it fails', async () => {
   const dir = 'parsers/dnsmasq/dnsmasq';
   const { code, report } = await ciRun(async (pr) => {

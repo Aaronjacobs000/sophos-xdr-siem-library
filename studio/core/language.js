@@ -200,6 +200,9 @@ const CAPTURE = new RegExp(`^(${IDENT}(?:\\.${IDENT})*)\\s*=\\s*((?:[^"'(|\\[]|\
 const PLAIN_SOURCE = new RegExp(`^${IDENT}$`);
 const ASSIGN = new RegExp(`^(${IDENT}(?:\\.${IDENT})*)\\s*=(?!=)\\s*(.*)$`);
 
+// The console saves test messages in the script, after this line. The engine ignores them.
+export const TESTS_LINE = /^\s*\*{3}\s*Tests\s*\*{3}/i;
+
 // Parse one parser script. Returns {directives, flags, statements, problems, sample}.
 // statements: {line, kind:'capture'|'assign'|'import', target, source?, pattern?, expr?, ops?}
 export function parseScript(text) {
@@ -209,8 +212,7 @@ export function parseScript(text) {
   const problems = [];
   const directiveLines = {};
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
-  // The console saves test messages after a "*** Tests ***" line; the engine ignores them.
-  const end = lines.findIndex((l) => /^\s*\*{3}\s*Tests\s*\*{3}/i.test(l));
+  const end = lines.findIndex((l) => TESTS_LINE.test(l));
   if (end !== -1) lines.length = end;
   lines.forEach((raw, n) => {
     const line = n + 1;

@@ -7,11 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { lintParsers, overlaps, RESTRICTED } from '../studio/core/lint.js';
 import { analyseSample, analyseLine, textTemplate } from '../studio/core/detect.js';
 import { suggestMappings, pickSchema, guessEnum } from '../studio/core/mapping.js';
-import { buildPlan, writeParsers, keysFor, remap, setUnitSchema } from '../studio/app/plan.js';
+import { buildPlan, writeParsers, keysFor, remap, setPattern, setUnitSchema } from '../studio/app/plan.js';
 import { runParsers, execute, rootVars } from '../studio/core/engine.js';
 import { extraction } from '../studio/core/generate.js';
 import { toPlain } from '../studio/core/values.js';
 import { GENERIC as GENERIC_ID } from '../studio/core/schemas.js';
+import { validateMeta } from '../studio/core/library.js';
 import { loadLibrary } from '../tools/lib/fs-library.mjs';
 import { trackedEntries, isTracked } from './tracked.mjs';
 
@@ -243,22 +244,70 @@ test('lint: *= anywhere in the code is an error, because Sophos Fusion won\'t sa
   assert.deepEqual(hit('m = originalData$|(?P<k>\\w*[=])\n# x += 1, x -= 1, x /= 2 and x %= 2 save'), []);
 });
 
-test('the studio writes no parser that Sophos Fusion won\'t save, for any library entry\'s samples', async () => {
+test('the studio writes no parser that Sophos Fusion won\'t save or name the library refuses, for any library entry\'s samples', async () => {
   const tracked = trackedEntries(ROOT);
   const refused = new Set();
+  const names = new Set();
   let written = 0;
   for (const e of (await loadLibrary(ROOT)).filter((x) => isTracked(tracked, x.id))) {
     // Each line on its own too, since the parsers read a mixed sample in its most common format.
     for (const lines of [e.samples, ...e.samples.map((l) => [l])]) {
       const plan = buildPlan(analyseSample(lines), { vendor: e.meta.vendor, product: e.meta.product, shipMethod: e.meta.ship_method });
-      for (const p of writeParsers(plan, lines)) {
+      const ps = writeParsers(plan, lines);
+      for (const p of ps) {
         written++;
         for (const l of p.text.split('\n')) if (RESTRICTED.some((r) => l.includes(r))) refused.add(`${e.id}: ${l}`);
       }
+      for (const p of validateMeta({ parsers: ps.map((x) => ({ name: x.name })) })) if (/UPPER_SNAKE_CASE|listed twice/.test(p.message)) names.add(p.message);
     }
   }
   assert.deepEqual([...refused], []);
+  assert.deepEqual([...names], []);
   assert.ok(written > 1000, `${written} parsers written`);
+});
+
+// The parsers the studio writes for some lines, and what the emulator makes of the lines. None may
+// hold *=, the parsers have to run, and every line has to be read.
+function written(lines, { picks = {}, pattern = null } = {}) {
+  const a = analyseSample(lines);
+  const plan = buildPlan(a, { vendor: 'Acme', product: 'Gateway', shipMethod: 'syslog' }, picks);
+  if (pattern) setPattern(plan, a, pattern);
+  const ps = writeParsers(plan, lines);
+  assert.ok(!ps.some((p) => RESTRICTED.some((r) => p.text.includes(r))), ps.map((p) => p.text).join('\n'));
+  const results = runParsers(ps, lines, { now: '2026-12-23T12:00:00Z' });
+  assert.deepEqual(results.map((r) => r.error ?? null), lines.map(() => null));
+  assert.ok(results.every((r) => r.extractor_path));
+  return { ps, results, sample: (p) => /^!SAMPLE=(.*)$/m.exec(p.text)?.[1] ?? null };
+}
+
+test('a sample line with *= isn\'t used as !SAMPLE: the parser takes another line it reads, or goes without one and says so', () => {
+  const kv = (host, more = '') => `<134>Dec 23 10:15:01 gw-01 acmegw: user=jsmith src=192.0.2.${host} dst=198.51.100.7 action=allow${more}`;
+  const some = written([kv(1, ' filter=cn*=x'), kv(2), kv(3)], { picks: { __single: 'scwx.netflow' } });
+  assert.equal(some.sample(some.ps[0]), kv(2));
+  assert.doesNotMatch(some.ps[0].text, /No !SAMPLE line/);
+  const all = written([kv(1, ' filter=cn*=x'), kv(2, ' filter=cn*=y')], { picks: { __single: 'scwx.netflow' } });
+  assert.equal(all.sample(all.ps[0]), null);
+  assert.match(all.ps[0].text, /^!CONFIRMWITH=PATTERN\n[\s\S]*\n\n(?:# .*\n)+# No !SAMPLE line: Sophos Fusion won't save one with a \* right before an =, .*\n\n/);
+  // Each child takes a line of its own: the one here with no other is the auth child.
+  const event = (type, more = '') => `<134>Dec 23 10:15:01 gw-01 acmegw: {"event_type":"${type}","user":"jsmith","src_ip":"192.0.2.1","dest_ip":"198.51.100.7"${more}}`;
+  const family = written([event('login', ',"q":"a*=b"'), event('flow', ',"q":"a*=b"'), event('flow')], { picks: { login: 'scwx.auth', flow: 'scwx.netflow' } });
+  assert.deepEqual(family.ps.map((p) => [p.role, family.sample(p)]), [['parent', event('flow')], ['child', null], ['child', event('flow')]]);
+});
+
+test('*= from the sample is written another way in patterns, confirm strings and strings, and still matches', () => {
+  // A plain-text line's capture pattern and its confirm string hold the words every line shares.
+  const text = written(['10.1', '10.2'].map((v) => `acme gateway policy*=strict accepted session ${v}`));
+  assert.match(text.ps[0].text, /^!CONFIRMSTRING=.*policy\\\*\[=\]strict/m);
+  assert.match(text.ps[0].text, /^m = originalData\$\|.*policy\\\*\[=\]strict/m);
+  // In a pattern someone types on the Map step, [=] would end a character class early, so it gets \=.
+  const typed = written(['acme gateway a*=1 accepted', 'acme gateway b==2 accepted'], { picks: { __single: 'scwx.netflow' }, pattern: 'gateway \\w*=*(?P<op>[*=]+)(?P<n>\\d)' });
+  assert.match(typed.ps[0].text, /^m = originalData\$\|gateway \\w\*\[=\]\*\(\?P<op>\[\*\\=\]\+\)\(\?P<n>\\d\)$/m);
+  assert.deepEqual(typed.results.map((r) => r.normalized.event_metadata.record.find((x) => x.key === 'op').value), ['*=', '=']);
+  // An event type goes into its child's confirm string.
+  const event = (type) => `<134>Dec 23 10:15:01 gw-01 acmegw: {"event_type":"${type}","user":"jsmith","src_ip":"192.0.2.1","dest_ip":"198.51.100.7"}`;
+  const typeOf = written([event('login*=ok'), event('flow')], { picks: { 'login*=ok': 'scwx.auth', flow: 'scwx.netflow' } });
+  assert.match(typeOf.ps[1].text, /^!CONFIRMSTRING=eventType\$=="login\*" \+ "=ok"$/m);
+  assert.deepEqual(typeOf.results.map((r) => r.schema), ['scwx.auth', 'scwx.netflow']);
 });
 
 test('editor: NOT is colored as a keyword', async () => {
