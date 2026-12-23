@@ -6,6 +6,8 @@ import { TOOL_NAME, TOOL_VERSION, REPO } from './version.js';
 import { schemaInfo, fieldsByParser, hasEventMetadata, GENERIC } from './schemas.js';
 import { hasYear } from './gotime.js';
 import { LEEF_PIPES, cefValuePattern } from './formats.js';
+import { runParsers } from './engine.js';
+import { RESTRICTED } from './lint.js';
 
 export function upperSlug(s) {
   return String(s || '').toUpperCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -36,7 +38,14 @@ export function shipLabel(m) {
   return { syslog: 'syslog to the data collector', 'http-ingest': 'HTTP Ingest', s3: 'Amazon S3', azure: 'Azure Event Hubs', other: 'another transport' }[m] || 'an unknown transport';
 }
 
-const q = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+// Sophos Fusion won't save a parser with *= anywhere in it, and text from the sample can hold one. So
+// a string is split there, a pattern gets [=] for the =, or \= inside a character class, and a
+// comment gets a space. A pattern someone typed with \Q in it is left as it is, for the lint to flag.
+const q = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replaceAll('*=', '*" + "=')}"`;
+// Reads *= or \*=, any other escape, or a whole character class.
+const PATTERN_PIECE = /\\?\*=|\\[^]|\[\^?\]?(?:\[:\^?\w+:\]|\\[^]|[^\]\\])*\]/g;
+const savablePattern = (p) => (p.includes('\\Q') ? p : p.replace(PATTERN_PIECE, (m) => (m.startsWith('[') ? m.replaceAll('*=', '*\\=') : m.replace(/\*=$/, '*[=]'))));
+const script = (lines) => lines.map((l) => (l.startsWith('#') ? l.replaceAll('*=', '* =') : l)).join('\n') + '\n';
 
 function escapeRe(s) { return String(s).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'); }
 
@@ -116,7 +125,7 @@ export function extraction(plan) {
       return {
         lines: [
           `# Everything from the first ${first.length === 1 ? first[0] : 'key'}${sep} on is ${delim === ' ' ? 'space' : JSON.stringify(delim)}-separated key${sep}value pairs.`,
-          `body = originalData$|${start}`,
+          `body = originalData$|${savablePattern(start)}`,
           `vals = SPLIT_NAME_VALUES(body[1], ${q(delim)}, ${q(sep)}, "\\"")`,
         ],
         read: (m) => `vals[${q(m.key)}]`,
@@ -137,7 +146,7 @@ export function extraction(plan) {
     default:
       if (x.pattern) {
         return {
-          lines: ['# No key/value structure, so one capture pattern with named groups reads the line.', '# A capture runs to the end of the line, so keep comments off it.', `m = originalData$|${x.pattern}`],
+          lines: ['# No key/value structure, so one capture pattern with named groups reads the line.', '# A capture runs to the end of the line, so keep comments off it.', `m = originalData$|${savablePattern(x.pattern)}`],
           read: (m) => `m[${q(m.key)}]`,
         };
       }
@@ -261,6 +270,27 @@ function sampleFor(unit, lines) {
   return lines[i] ?? lines[0] ?? '';
 }
 
+// A script whose !SAMPLE line Sophos Fusion won't save gets the first other line it reads. When there
+// is none, it goes without one, and its header says so.
+function savableSamples(parsers, sampleLines) {
+  const refused = (l) => RESTRICTED.some((r) => l.includes(r));
+  const first = (p) => p.text.slice(0, p.text.indexOf('\n'));
+  if (!parsers.some((p) => refused(first(p)))) return parsers;
+  const results = runParsers(parsers, sampleLines);
+  return parsers.map((p) => {
+    if (!refused(first(p))) return p;
+    const lines = p.text.split('\n');
+    const other = results.findIndex((r, i) => !refused(sampleLines[i]) && String(r.extractor_path || '').split(' > ').includes(p.name));
+    if (other !== -1) lines[0] = `!SAMPLE=${sampleLines[other]}`;
+    else {
+      lines.shift();
+      // After the header comment, which sits between the first two empty lines.
+      lines.splice(lines.indexOf('', lines.indexOf('') + 1), 0, '# No !SAMPLE line: Sophos Fusion won\'t save one with a * right before an =, and the sample has no other line this parser reads.');
+    }
+    return { ...p, text: lines.join('\n') };
+  });
+}
+
 // A mapping with alts reads another key on the lines of some event types, which lack its own key.
 function altRead(m, read) {
   const cond = (a) => a.values.map((v) => `STRING(${read(a.when)}) == ${q(v)}`).join(' OR ');
@@ -305,7 +335,7 @@ export function generateParsers(plan, sampleLines) {
   const ex = extraction(plan);
   const keysByName = new Map((plan.keys || []).map((k) => [k.key, k]));
   const json = plan.format === 'json';
-  const confirmLines = (c) => [`!CONFIRMWITH=${c.kind || 'PATTERN'}`, `!CONFIRMSTRING=${c.text || ''}`];
+  const confirmLines = (c) => [`!CONFIRMWITH=${c.kind || 'PATTERN'}`, `!CONFIRMSTRING=${c.kind === 'EXPRESSION' ? c.text || '' : savablePattern(c.text || '')}`];
   const sensor = plan.sensorType ? [`sensorType$ = ${q(plan.sensorType)}`] : [];
   if (!plan.split || (plan.units || []).length <= 1 && !plan.forceParent) {
     const unit = plan.units[0];
@@ -322,7 +352,7 @@ export function generateParsers(plan, sampleLines) {
       ...sensor,
       ...unitBody(plan, unit, ex.read, keysByName),
     ];
-    return [{ name: unit.name, role: 'standalone', schema: unit.schema, text: lines.join('\n') + '\n' }];
+    return savableSamples([{ name: unit.name, role: 'standalone', schema: unit.schema, text: script(lines) }], sampleLines);
   }
   const parentName = plan.parentName || `${plan.baseName}_PARENT`;
   const splitRead = ex.read(plan.split);
@@ -340,7 +370,7 @@ export function generateParsers(plan, sampleLines) {
     `eventType$ = ${splitRead}`,
     ...sensor,
   ];
-  const out = [{ name: parentName, role: 'parent', schema: GENERIC, text: parent.join('\n') + '\n' }];
+  const out = [{ name: parentName, role: 'parent', schema: GENERIC, text: script(parent) }];
   for (const unit of plan.units) {
     if (!unit.schema || unit.schema === GENERIC) continue;
     const lines = [
@@ -354,15 +384,15 @@ export function generateParsers(plan, sampleLines) {
       '',
       ...unitBody(plan, unit, ex.read, keysByName),
     ];
-    out.push({ name: unit.name, role: 'child', parent: parentName, schema: unit.schema, text: lines.join('\n') + '\n' });
+    out.push({ name: unit.name, role: 'child', parent: parentName, schema: unit.schema, text: script(lines) });
   }
-  return out;
+  return savableSamples(out, sampleLines);
 }
 
 export function childName(base, schemaId, eventType, taken) {
   const s = upperSlug((schemaInfo(schemaId) || {}).name || 'GENERIC');
   let name = `${base}_CHILD_${s}`;
-  if (taken.has(name)) name = `${base}_CHILD_${upperSlug(eventType).slice(0, 24) || s}`;
+  if (taken.has(name)) name = `${base}_CHILD_${upperSlug(eventType).slice(0, 24).replace(/_$/, '') || s}`;
   while (taken.has(name)) name += '_2';
   taken.add(name);
   return name;

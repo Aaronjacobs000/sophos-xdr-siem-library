@@ -14,7 +14,7 @@
 //   expected.json        the emulator result for each sample line
 
 import { runParsers, expectedShape } from './engine.js';
-import { parseScript } from './language.js';
+import { parseScript, TESTS_LINE } from './language.js';
 import { lintParsers } from './lint.js';
 import { sampleIndexFor } from './addsteps.js';
 import { scanText } from './scan.js';
@@ -308,6 +308,12 @@ export function validateEntry(entry, opts = {}) {
   entry.samples.forEach((l, i) => { if (new TextEncoder().encode(l).length > LIMITS.lineBytes) problems.push({ level: 'error', code: 'samples', message: `line ${i + 1} is over ${LIMITS.lineBytes} bytes`, file: 'samples.log' }); });
   for (const [name, text] of Object.entries(entry.texts || {})) {
     if (new TextEncoder().encode(text).length > LIMITS.parserBytes) problems.push({ level: 'error', code: 'size', message: `${name}.parser.txt is over ${LIMITS.parserBytes} bytes`, file: `${name}.parser.txt` });
+    // The console keeps its test messages there, which can be real log lines. The message doesn't quote them.
+    const lines = text.split(/\r\n?|\n/);
+    const at = lines.findIndex((l) => TESTS_LINE.test(l));
+    if (at !== -1 && [lines[at].replace(TESTS_LINE, ''), ...lines.slice(at + 1)].some((l) => l.trim())) {
+      problems.push({ level: 'error', code: 'tests-block', message: 'the console saved test messages in this script, and they can be real log lines. Delete the *** Tests *** line and everything after it.', file: `${name}.parser.txt`, line: at + 1 });
+    }
     if (!/emulator result, not run in Sophos NG-SIEM|Run Test/i.test(text.split('\n').slice(0, 12).join('\n'))) {
       problems.push({ level: 'warning', code: 'header', message: `${name}.parser.txt: start with the tool's header comment, which says whether it has passed Run Test in a tenant`, file: `${name}.parser.txt` });
     }

@@ -96,6 +96,7 @@ Every pull request that touches `parsers/` and every parser issue form is checke
 - `read_first`, when set, has a `text` of one paragraph up to 500 characters, and its `guide`, if it has one, is a docs.sophos.com link.
 - The parsers lint without errors.
 - Each parser's `!SAMPLE` line is a line in `samples.log`, so no other log line is published.
+- No parser has anything after a `*** Tests ***` line, where the console saves test messages. Delete that line and everything after it.
 - The emulator's output for `samples.log` matches `expected.json`.
 - Samples, parsers and metadata contain no secrets or keys, no private or real IP addresses, no real email addresses or hostnames, and no company names that could be customers.
 - No top-level parser's confirm string matches another entry's samples.
