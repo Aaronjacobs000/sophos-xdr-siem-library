@@ -1,4 +1,5 @@
 !SAMPLE=<133>Oct 13 01:40:17 bigip01.example.com notice apmd[20462]: 01490102:5: /Common/ap_vpn:Common:fadecabe: Access policy result: Network_Access
+!PARENT=F5_LTM
 !CONFIRMWITH=PATTERN
 !CONFIRMSTRING=\s(?:apmd|apd|tmm\d*)\[\d+\]:\s+0149(?:0500|0010|0005|0102|0107|0501|0567):\d:\s
 !SCHEMA=scwx.auth
@@ -7,7 +8,11 @@
 # Emulator result, not run in Sophos NG-SIEM. Test with Parse Message and Run Test before you turn it on.
 # Source: F5 BIG-IP APM access messages, RFC 3164 remote syslog (the default) to the data collector:
 #   <PRI>Mmm dd HH:MM:SS <host> <severity> <process>[<pid>]: <message id>:<level>: <profile>:<partition>:<session>: <text>
-# Standalone parser for the Authentication schema. APM writes one session as several lines, so each
+# Child of the global parser F5_LTM, which claims these lines and leaves them without a schema. In
+# Sophos Fusion, turn on Set Global Parent in Parser Script. The parser reads the whole line itself,
+# not the parent's variables. F5_LTM only claims lines with a severity word (notice, err) before the
+# process name, so APM lines sent without one aren't read.
+# Each line goes to the Authentication schema. APM writes one session as several lines, so each
 # record carries the session ID for joining them in search:
 #   01490500 New session (client IP and virtual server)   01490010 Username
 #   01490005 Policy ending (Allow or Deny)                01490102 Access policy result

@@ -136,13 +136,14 @@ test('"reads" is optional, one short line, and names its set on the page', () =>
   assert.equal(setTitle(parserSets(family)[0]), 'Parent and children');
   assert.equal(setTitle(parserSets(builtin)[0]), 'Children of built-in parsers');
   assert.equal(setTitle(parserSets([builtin[0]])[0]), 'Children of the built-in Vendor_Master');
+  assert.equal(setTitle(parserSets([{ ...builtin[0], reads: 'access logs' }])[0]), 'Access logs');
   assert.deepEqual([family, alone, builtin].map((x) => setSize(parserSets(x)[0])), ['One parent and 2 children', '', '2 parsers']);
 });
 
 test('F5 BIG-IP: three named sets, each with its own parsers', async () => {
   const meta = JSON.parse(await readFile(path.join(ROOT, 'parsers/f5/big-ip-asm-and-apm/meta.json'), 'utf8'));
   const sets = parserSets(meta.parsers);
-  assert.deepEqual(sets.map((s) => [s.kind, s.parsers.length]), [['family', 3], ['standalone', 1], ['family', 3]]);
+  assert.deepEqual(sets.map((s) => [s.kind, s.parsers.length]), [['family', 3], ['builtin', 1], ['family', 3]]);
   assert.deepEqual(sets.map((s) => setTitle(s).split(' ')[0]), ['ASM', 'APM', 'AFM']);
 });
 
