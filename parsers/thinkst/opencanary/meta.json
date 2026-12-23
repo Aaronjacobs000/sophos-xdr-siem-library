@@ -34,7 +34,8 @@
       "file": "OPENCANARY_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "OPENCANARY_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "every honeypot event (logtype 2000 and up)"
     }
   ]
 }

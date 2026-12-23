@@ -27,13 +27,15 @@
       "name": "DATTO_RMM_WEBHOOK_JSON_STANDALONE_THIRDPARTYALERT",
       "file": "DATTO_RMM_WEBHOOK_JSON_STANDALONE_THIRDPARTYALERT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "monitor alerts from Global Webhooks"
     },
     {
       "name": "DATTO_RMM_ACTIVITY_JSON_STANDALONE_CLOUDAUDIT",
       "file": "DATTO_RMM_ACTIVITY_JSON_STANDALONE_CLOUDAUDIT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "Activity Log records from the bridge"
     }
   ]
 }

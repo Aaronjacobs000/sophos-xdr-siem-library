@@ -28,13 +28,15 @@
       "name": "KASEYA_VSA10_NOTIFICATION_JSON_STANDALONE_THIRDPARTYALERT",
       "file": "KASEYA_VSA10_NOTIFICATION_JSON_STANDALONE_THIRDPARTYALERT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "notifications (alerts) from the webhook"
     },
     {
       "name": "KASEYA_VSA10_AUDIT_JSON_STANDALONE_CLOUDAUDIT",
       "file": "KASEYA_VSA10_AUDIT_JSON_STANDALONE_CLOUDAUDIT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "audit log records from the bridge"
     }
   ]
 }

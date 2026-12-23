@@ -12,7 +12,7 @@ Python 3.9 or later, standard library only. One file: `slack_audit_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/slack/slack-audit-logs` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own entries before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/slack/slack-audit-logs` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own entries in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Slack.** The Audit Logs API is for Enterprise plans only, and reads the whole organization, not one workspace. It takes a user token (`xoxp-`) with the `auditlogs:read` scope, from an app that an Owner of the Enterprise organization installed on the organization itself. The scope only reads audit logs, and the API has no write methods.
 

@@ -36,21 +36,24 @@
       "file": "FORTINET_FORTINAC_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTINAC_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "administrator logins and checks of a user's credentials"
     },
     {
       "name": "FORTINET_FORTINAC_SYSLOG_CHILD_MGMT",
       "file": "FORTINET_FORTINAC_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTINAC_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "configuration and administrator changes"
     },
     {
       "name": "FORTINET_FORTINAC_SYSLOG_CHILD_THIRDPARTYALERT",
       "file": "FORTINET_FORTINAC_SYSLOG_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTINAC_SYSLOG_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "alarms and security events"
     }
   ]
 }

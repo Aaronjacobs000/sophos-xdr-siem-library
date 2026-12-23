@@ -35,14 +35,16 @@
       "file": "HAPROXY_SYSLOG_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "HAPROXY_SYSLOG_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "HTTP and HTTPS traffic logs"
     },
     {
       "name": "HAPROXY_SYSLOG_CHILD_NETFLOW",
       "file": "HAPROXY_SYSLOG_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "HAPROXY_SYSLOG_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "TCP traffic logs"
     }
   ]
 }

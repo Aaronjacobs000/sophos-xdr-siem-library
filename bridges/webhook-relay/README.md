@@ -22,7 +22,7 @@ Python 3.9 or later, standard library only. One file: `webhook_relay.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from the library entries above under Security Operations > Integrations > Custom Parsers, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from the library entries above under Security Operations > Integrations > Custom Parsers, and use Run Test with your own records before you turn them on. With a parent and children, test the parent and turn it on first: a child can't be tested while its parent is off.
 
 **A public HTTPS name.** The vendors post from the internet, so the relay needs a DNS name with a TLS certificate in front of it (see Put TLS in front, below).
 

@@ -12,7 +12,7 @@ Python 3.9 or later, standard library only. One file: `menlo_logs_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/menlo-security/menlo-security` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own events before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/menlo-security/menlo-security` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own events in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Menlo Security.** In the Menlo Admin Portal, create an API token with only the Log Export API permission, which reads logs and changes nothing; Google's and Logpresso's setup guides put it under Settings > Authentication > API Tokens. Copy the token when it is shown. The bridge uses the v2 endpoint, which takes the tokens the Admin Portal makes; a legacy token for the v1 endpoint won't work.
 

@@ -12,7 +12,7 @@ Python 3.9 or later, standard library only. One file: `sailpoint_isc_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/sailpoint/identity-security-cloud` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/sailpoint/identity-security-cloud` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **SailPoint.** The search endpoint needs the `sp:search:read` scope and a user level that can search events, such as Report Admin, and SailPoint's guide says an endpoint that needs a user level needs a personal access token. Sign in as a user with the Report Admin level (rather than Org Admin, since a token takes its user's level), choose Preferences under the user name, then Personal Access Tokens > New Token, and turn on only the `sp:search:read` scope. Save the client ID and secret; the secret is shown once. Scopes that end in `read` can only read data. A user can have 10 tokens.
 

@@ -30,14 +30,16 @@
       "file": "VECTRA_RUX_SYSLOG_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "VECTRA_RUX_SYSLOG_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "host and account detection events"
     },
     {
       "name": "VECTRA_RUX_SYSLOG_CHILD_CLOUDAUDIT",
       "file": "VECTRA_RUX_SYSLOG_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "VECTRA_RUX_SYSLOG_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "audit events: what users and API clients did"
     }
   ]
 }

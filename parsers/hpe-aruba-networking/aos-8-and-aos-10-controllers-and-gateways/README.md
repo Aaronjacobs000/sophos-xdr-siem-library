@@ -28,4 +28,4 @@ Add the parent first, then each child with the parent as its parent parser:
 | `ARUBA_AOS_SYSLOG_CHILD_MGMT` | Audit trail commands, and 125063 and 125064 (management users added and removed) to Management Event |
 | `ARUBA_AOS_SYSLOG_CHILD_THIRDPARTYALERT` | 126000 and 126002 (rogue AP) and 127004 (interfering AP) to Thirdparty |
 
-Use Run Test with your own lines before you turn the parsers on.
+Test the parent with your own lines in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.

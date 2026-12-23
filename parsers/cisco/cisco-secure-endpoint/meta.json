@@ -33,21 +33,24 @@
       "file": "CISCO_SE_EVENTS_JSON_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "CISCO_SE_EVENTS_JSON_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "threats detected, blocked or quarantined"
     },
     {
       "name": "CISCO_SE_EVENTS_JSON_CHILD_THIRDPARTYALERT",
       "file": "CISCO_SE_EVENTS_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "CISCO_SE_EVENTS_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "compromise events, such as Cloud IOCs and suspected botnet connections"
     },
     {
       "name": "CISCO_SE_EVENTS_JSON_CHILD_MGMT",
       "file": "CISCO_SE_EVENTS_JSON_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "CISCO_SE_EVENTS_JSON_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "scans, updates, isolation and other activity"
     }
   ],
   "bridge": "bridges/cisco-secure-endpoint-events"

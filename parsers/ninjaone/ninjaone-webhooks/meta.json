@@ -32,21 +32,24 @@
       "file": "NINJAONE_WEBHOOK_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "NINJAONE_WEBHOOK_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins, logouts and MFA changes"
     },
     {
       "name": "NINJAONE_WEBHOOK_JSON_CHILD_MANAGEMENTEVENT",
       "file": "NINJAONE_WEBHOOK_JSON_CHILD_MANAGEMENTEVENT.parser.txt",
       "role": "child",
       "parent": "NINJAONE_WEBHOOK_JSON_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "scripts, remote access, remote tools and credential access"
     },
     {
       "name": "NINJAONE_WEBHOOK_JSON_CHILD_THIRDPARTYALERT",
       "file": "NINJAONE_WEBHOOK_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "NINJAONE_WEBHOOK_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "triggered conditions and antivirus threats"
     }
   ]
 }

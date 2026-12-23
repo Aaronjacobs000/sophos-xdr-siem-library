@@ -35,14 +35,16 @@
       "file": "NGINX_ERROR_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "NGINX_ERROR_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "failed HTTP basic authentication"
     },
     {
       "name": "NGINX_ERROR_SYSLOG_CHILD_HTTP",
       "file": "NGINX_ERROR_SYSLOG_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "NGINX_ERROR_SYSLOG_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "errors about an HTTP request"
     }
   ]
 }

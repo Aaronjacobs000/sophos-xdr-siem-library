@@ -32,14 +32,16 @@
       "file": "BITWARDEN_EVENTS_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "BITWARDEN_EVENTS_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins and failed sign-ins"
     },
     {
       "name": "BITWARDEN_EVENTS_JSON_CHILD_CLOUDAUDIT",
       "file": "BITWARDEN_EVENTS_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "BITWARDEN_EVENTS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other event, such as items viewed and members changed"
     }
   ],
   "bridge": "bridges/bitwarden-events"

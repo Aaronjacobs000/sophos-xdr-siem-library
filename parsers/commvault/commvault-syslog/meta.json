@@ -35,21 +35,24 @@
       "file": "COMMVAULT_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "COMMVAULT_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins, logouts and account lockouts"
     },
     {
       "name": "COMMVAULT_SYSLOG_CHILD_THIRDPARTYALERT",
       "file": "COMMVAULT_SYSLOG_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "COMMVAULT_SYSLOG_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "alerts and anomaly (ransomware) detections"
     },
     {
       "name": "COMMVAULT_SYSLOG_CHILD_MGMT",
       "file": "COMMVAULT_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "COMMVAULT_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "other audit trail records and events"
     }
   ]
 }

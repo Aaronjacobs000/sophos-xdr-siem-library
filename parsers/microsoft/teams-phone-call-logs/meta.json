@@ -33,14 +33,16 @@
       "file": "TEAMS_CALLS_JSON_CHILD_PSTN.parser.txt",
       "role": "child",
       "parent": "TEAMS_CALLS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "Calling Plan and Operator Connect calls"
     },
     {
       "name": "TEAMS_CALLS_JSON_CHILD_DIRECT_ROUTING",
       "file": "TEAMS_CALLS_JSON_CHILD_DIRECT_ROUTING.parser.txt",
       "role": "child",
       "parent": "TEAMS_CALLS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "Direct Routing calls"
     }
   ],
   "bridge": "bridges/teams-phone-call-logs"

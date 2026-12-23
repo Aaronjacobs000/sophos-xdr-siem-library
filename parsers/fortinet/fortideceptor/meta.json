@@ -36,21 +36,24 @@
       "file": "FORTINET_FORTIDECEPTOR_KV_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "Fortinet_Event",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "decoy events"
     },
     {
       "name": "FORTINET_FORTIDECEPTOR_KV_CHILD_AUTH",
       "file": "FORTINET_FORTIDECEPTOR_KV_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "Fortinet_Event",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "administrator sign-ins"
     },
     {
       "name": "FORTINET_FORTIDECEPTOR_KV_CHILD_MGMT",
       "file": "FORTINET_FORTIDECEPTOR_KV_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "Fortinet_Event",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "changes an administrator made"
     }
   ]
 }

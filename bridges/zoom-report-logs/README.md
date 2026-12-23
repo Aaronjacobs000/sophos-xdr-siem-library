@@ -21,7 +21,7 @@ Python 3.9 or later, standard library only. One file: `zoom_report_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/zoom/zoom-sign-in-and-operation-logs` (and `parsers/zoom/zoom-phone` or `parsers/zoom/zoom-contact-center` for those reports) under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/zoom/zoom-sign-in-and-operation-logs` (and `parsers/zoom/zoom-phone` or `parsers/zoom/zoom-contact-center` for those reports) under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Zoom.** The reports need a Pro plan or higher. In the Zoom App Marketplace, open Developers > Created Apps, choose Build an app, then Server-to-Server OAuth app, and copy the Account ID, Client ID and Client Secret. Under Scopes, add only the read-only report scopes: `report:read:user_activities:admin` and `report:read:operation_logs:admin` (or the classic `report:read:admin`). Fill in the required information and activate the app. Creating the app needs the role permission to view and edit Server-to-Server OAuth apps, and an admin role that allows the report scopes.
 

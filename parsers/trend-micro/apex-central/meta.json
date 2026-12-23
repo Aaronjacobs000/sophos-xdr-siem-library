@@ -42,14 +42,16 @@
       "file": "TRENDMICRO_APEXCENTRAL_CEF_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "TRENDMICRO_APEXCENTRAL_CEF_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "virus, spyware and Predictive Machine Learning logs"
     },
     {
       "name": "TRENDMICRO_APEXCENTRAL_CEF_CHILD_THIRDPARTYALERT",
       "file": "TRENDMICRO_APEXCENTRAL_CEF_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "TRENDMICRO_APEXCENTRAL_CEF_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "behavior, C&C callback, network and suspicious file logs"
     }
   ]
 }

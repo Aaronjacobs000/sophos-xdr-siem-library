@@ -31,14 +31,16 @@
       "file": "OMNISSA_UAG_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "OMNISSA_UAG_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins and sign-outs"
     },
     {
       "name": "OMNISSA_UAG_SYSLOG_CHILD_MGMT",
       "file": "OMNISSA_UAG_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "OMNISSA_UAG_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "configuration changes"
     }
   ]
 }

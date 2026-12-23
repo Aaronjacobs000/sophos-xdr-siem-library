@@ -39,28 +39,32 @@
       "file": "YAMAHA_RTX_SYSLOG_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "YAMAHA_RTX_SYSLOG_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "IP filter, NAT and connection logs"
     },
     {
       "name": "YAMAHA_RTX_SYSLOG_CHILD_NIDS",
       "file": "YAMAHA_RTX_SYSLOG_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "YAMAHA_RTX_SYSLOG_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "attacks the router detected"
     },
     {
       "name": "YAMAHA_RTX_SYSLOG_CHILD_HTTP",
       "file": "YAMAHA_RTX_SYSLOG_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "YAMAHA_RTX_SYSLOG_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "requests a URL filter matched"
     },
     {
       "name": "YAMAHA_RTX_SYSLOG_CHILD_AUTH",
       "file": "YAMAHA_RTX_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "YAMAHA_RTX_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, failures, sign-outs and lockouts"
     }
   ]
 }

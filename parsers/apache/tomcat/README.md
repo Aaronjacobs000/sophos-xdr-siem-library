@@ -27,6 +27,6 @@ Apache Tomcat writes its access log and its own logs to files only, so a log for
 | `TOMCAT_JULI_CHILD_AUTH` | Sign-ins refused because LockOutRealm locked the user, to Auth |
 | `TOMCAT_JULI_CHILD_MGMT` | Deployments, undeployments, reloads and WAR uploads (Manager application and HostConfig), and shutdown commands, to Management Event |
 
-Add the parent before its children, with the parent as their parent parser. Use Run Test with your own lines before you turn the parsers on.
+Add the parent before its children, with the parent as their parent parser. Test the parent with your own lines in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off. The standalone parser needs no parent: test it, then turn it on.
 
 Tomcat logs no other failed sign-in by default: Manager sign-in failures show as `401` responses in the access log, and the access log's `%u` names the Manager user, which the Manager's own lines don't.

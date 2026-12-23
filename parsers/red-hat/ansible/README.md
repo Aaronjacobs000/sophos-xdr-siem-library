@@ -39,4 +39,4 @@ Use TCP or UDP, not HTTPS. Sophos NG-SIEM HTTP Ingest accepts the Splunk token t
 | `ANSIBLE_AWX_JSON_CHILD_MGMT` | The activity stream (who created, changed, deleted, associated or launched what) to Management Event |
 | `ANSIBLE_AWX_JOB_EVENTS_JSON_CHILD_MGMT` | Each host's task result in a job (job events `runner_on_*`) to Management Event |
 
-Add the parent before its children, with the parent as their parent parser. Use Run Test with your own lines before you turn the parsers on.
+Add the parent before its children, with the parent as their parent parser. Test the parent with your own lines in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off. The standalone parser needs no parent: test it, then turn it on.

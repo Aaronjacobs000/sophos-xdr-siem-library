@@ -34,14 +34,16 @@
       "file": "MIKROTIK_ROUTEROS_SYSLOG_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "MIKROTIK_ROUTEROS_SYSLOG_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "firewall rule logs"
     },
     {
       "name": "MIKROTIK_ROUTEROS_SYSLOG_CHILD_AUTH",
       "file": "MIKROTIK_ROUTEROS_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "MIKROTIK_ROUTEROS_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "management logins, logouts and login failures"
     }
   ]
 }

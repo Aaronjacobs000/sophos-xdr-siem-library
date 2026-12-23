@@ -12,7 +12,7 @@ Python 3.9 or later, standard library only. One file: `jumpcloud_di_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/jumpcloud/directory-insights` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/jumpcloud/directory-insights` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **JumpCloud.** The Directory Insights API takes an administrator's API key, and a key can do anything its administrator's role can. JumpCloud turns API access off for administrators by default, and only an Administrator with Billing can turn it on.
 

@@ -31,21 +31,24 @@
       "file": "ONEPASSWORD_EVENTS_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "ONEPASSWORD_EVENTS_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-in attempts"
     },
     {
       "name": "ONEPASSWORD_EVENTS_JSON_CHILD_ITEMUSAGE",
       "file": "ONEPASSWORD_EVENTS_JSON_CHILD_ITEMUSAGE.parser.txt",
       "role": "child",
       "parent": "ONEPASSWORD_EVENTS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "item usage events, such as items revealed, filled or exported"
     },
     {
       "name": "ONEPASSWORD_EVENTS_JSON_CHILD_AUDIT",
       "file": "ONEPASSWORD_EVENTS_JSON_CHILD_AUDIT.parser.txt",
       "role": "child",
       "parent": "ONEPASSWORD_EVENTS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "audit events: what team members did in the account"
     }
   ],
   "bridge": "bridges/1password-events"

@@ -31,14 +31,16 @@
       "file": "GITHUB_AUDIT_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "GITHUB_AUDIT_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "user sign-ins, sign-outs and 2FA challenges"
     },
     {
       "name": "GITHUB_AUDIT_JSON_CHILD_CLOUDAUDIT",
       "file": "GITHUB_AUDIT_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "GITHUB_AUDIT_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other audit event, such as Git, repository and team activity"
     }
   ]
 }

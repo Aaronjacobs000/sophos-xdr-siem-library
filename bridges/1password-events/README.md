@@ -14,7 +14,7 @@ Python 3.9 or later, standard library only. One file: `onepassword_events_bridge
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/1password/1password-business` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/1password/1password-business` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **1Password.** An owner or administrator signs in to 1Password.com and selects Integrations (then Directory, if other integrations exist). In the Events Reporting section, choose Other, name the integration and select Add Integration. Set up a bearer token: a token name, an expiry (Never, 30, 90 or 180 days), and the Events to Report (sign-in attempts, item usages and audit events by default). Select Issue Token and save it. The bridge checks the token's events with `GET /api/v2/auth/introspect` before it reads anything.
 

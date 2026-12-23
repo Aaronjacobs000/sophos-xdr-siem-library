@@ -38,28 +38,32 @@
       "file": "FORTINET_FORTINDR_KV_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTINDR_KV_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "NDR and NetFlow detections"
     },
     {
       "name": "FORTINET_FORTINDR_KV_CHILD_THIRDPARTYALERT",
       "file": "FORTINET_FORTINDR_KV_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTINDR_KV_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "malware detections and attack chains"
     },
     {
       "name": "FORTINET_FORTINDR_KV_CHILD_AUTH",
       "file": "FORTINET_FORTINDR_KV_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTINDR_KV_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "administrator logins and logouts"
     },
     {
       "name": "FORTINET_FORTINDR_KV_CHILD_MGMT",
       "file": "FORTINET_FORTINDR_KV_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTINDR_KV_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "other user events, such as settings changes"
     }
   ]
 }

@@ -32,21 +32,24 @@
       "file": "FORTINET_FORTIDLP_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTIDLP_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "detection events"
     },
     {
       "name": "FORTINET_FORTIDLP_INCIDENT_JSON_CHILD_THIRDPARTYALERT",
       "file": "FORTINET_FORTIDLP_INCIDENT_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTIDLP_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "incident events"
     },
     {
       "name": "FORTINET_FORTIDLP_JSON_CHILD_MGMT",
       "file": "FORTINET_FORTIDLP_JSON_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "FORTINET_FORTIDLP_JSON_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "audit log events"
     }
   ]
 }

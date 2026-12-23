@@ -34,14 +34,16 @@
       "file": "REDSIFT_ONDMARC_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "REDSIFT_ONDMARC_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "DMARC Guardian issues and DNS record changes"
     },
     {
       "name": "REDSIFT_ONDMARC_JSON_CHILD_EMAIL",
       "file": "REDSIFT_ONDMARC_JSON_CHILD_EMAIL.parser.txt",
       "role": "child",
       "parent": "REDSIFT_ONDMARC_JSON_PARENT",
-      "schema": "scwx.email"
+      "schema": "scwx.email",
+      "reads": "DMARC aggregate report rows"
     }
   ],
   "bridge": "bridges/red-sift-ondmarc"

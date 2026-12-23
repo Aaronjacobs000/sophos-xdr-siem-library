@@ -41,14 +41,16 @@
       "file": "IBM_I_CEF_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "IBM_I_CEF_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "invalid password or user ID entries (PW)"
     },
     {
       "name": "IBM_I_CEF_CHILD_CLOUDAUDIT",
       "file": "IBM_I_CEF_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "IBM_I_CEF_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other journal entry"
     }
   ]
 }

@@ -37,21 +37,24 @@
       "file": "GOOGLE_WORKSPACE_AUDIT_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "GOOGLE_WORKSPACE_AUDIT_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins and sign-outs"
     },
     {
       "name": "GOOGLE_WORKSPACE_AUDIT_JSON_CHILD_THIRDPARTYALERT",
       "file": "GOOGLE_WORKSPACE_AUDIT_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "GOOGLE_WORKSPACE_AUDIT_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "account warnings and Chrome security events"
     },
     {
       "name": "GOOGLE_WORKSPACE_AUDIT_JSON_CHILD_CLOUDAUDIT",
       "file": "GOOGLE_WORKSPACE_AUDIT_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "GOOGLE_WORKSPACE_AUDIT_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other event, such as admin changes and Drive activity"
     }
   ],
   "bridge": "bridges/google-workspace-audit"

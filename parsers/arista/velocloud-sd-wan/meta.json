@@ -31,14 +31,16 @@
       "file": "VELOCLOUD_SDWAN_KV_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "VELOCLOUD_SDWAN_KV_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "firewall session logs"
     },
     {
       "name": "VELOCLOUD_SDWAN_KV_CHILD_NIDS",
       "file": "VELOCLOUD_SDWAN_KV_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "VELOCLOUD_SDWAN_KV_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "Enhanced Firewall Services IDS and IPS alerts"
     }
   ]
 }

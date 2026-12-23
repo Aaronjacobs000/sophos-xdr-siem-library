@@ -34,14 +34,16 @@
       "file": "WAZUH_ALERT_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "WAZUH_ALERT_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "alerts about a single logon"
     },
     {
       "name": "WAZUH_ALERT_JSON_CHILD_THIRDPARTYALERT",
       "file": "WAZUH_ALERT_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "WAZUH_ALERT_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "every other alert"
     }
   ]
 }

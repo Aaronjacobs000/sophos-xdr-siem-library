@@ -33,21 +33,24 @@
       "file": "TAILSCALE_LOGS_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "TAILSCALE_LOGS_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "configuration audit sign-ins and sign-outs"
     },
     {
       "name": "TAILSCALE_LOGS_JSON_CHILD_CLOUDAUDIT",
       "file": "TAILSCALE_LOGS_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "TAILSCALE_LOGS_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "other configuration audit events"
     },
     {
       "name": "TAILSCALE_LOGS_JSON_CHILD_NETFLOW",
       "file": "TAILSCALE_LOGS_JSON_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "TAILSCALE_LOGS_JSON_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "network flow logs"
     }
   ],
   "bridge": "bridges/tailscale-logs"

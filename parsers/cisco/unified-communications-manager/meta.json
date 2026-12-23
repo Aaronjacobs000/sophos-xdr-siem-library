@@ -30,14 +30,16 @@
       "file": "CISCO_CUCM_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "Cisco_IOS_Master",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, lockouts and devices that fail to authenticate"
     },
     {
       "name": "CISCO_CUCM_SYSLOG_CHILD_MGMT",
       "file": "CISCO_CUCM_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "Cisco_IOS_Master",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "audit events other than sign-ins, such as configuration changes"
     }
   ]
 }

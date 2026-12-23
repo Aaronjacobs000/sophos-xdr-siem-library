@@ -15,7 +15,7 @@ Python 3.9 or later, standard library only. One file: `bitwarden_events_bridge.p
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/bitwarden/bitwarden-event-logs` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/bitwarden/bitwarden-event-logs` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Bitwarden.** The Public API needs a Teams or Enterprise organization. An owner opens the Admin Console, goes to Settings > Organization info, and scrolls to the API key section, which shows a `client_id` (`organization.<organization id>`) and a `client_secret`. Bitwarden has no read-only key: this one gives full access to the organization's Public API, including members, groups and collections, so keep it as tightly as an owner's password. Rotate API key on the same screen replaces it and stops the old one working.
 

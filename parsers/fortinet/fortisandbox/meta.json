@@ -31,14 +31,16 @@
       "file": "FORTINET_FORTISANDBOX_KV_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "Fortinet_Master_non-cef",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "alert logs, such as malware and network attacks"
     },
     {
       "name": "FORTINET_FORTISANDBOX_KV_CHILD_MGMT",
       "file": "FORTINET_FORTISANDBOX_KV_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "Fortinet_Event",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "system events an administrator caused"
     }
   ]
 }

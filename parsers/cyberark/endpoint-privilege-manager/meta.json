@@ -32,14 +32,16 @@
       "file": "CYBERARK_EPM_JSON_CHILD_PROCESS.parser.txt",
       "role": "child",
       "parent": "CYBERARK_EPM_JSON_PARENT",
-      "schema": "scwx.process"
+      "schema": "scwx.process",
+      "reads": "applications EPM let run"
     },
     {
       "name": "CYBERARK_EPM_JSON_CHILD_THIRDPARTYALERT",
       "file": "CYBERARK_EPM_JSON_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "CYBERARK_EPM_JSON_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "threats, elevation requests, and blocked or restricted applications"
     }
   ],
   "bridge": "bridges/cyberark-epm-events"

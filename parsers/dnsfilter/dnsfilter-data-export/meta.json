@@ -32,14 +32,16 @@
       "file": "DNSFILTER_EXPORT_CSV_CHILD_DNSQUERY.parser.txt",
       "role": "child",
       "parent": "DNSFILTER_EXPORT_CSV_PARENT",
-      "schema": "scwx.dnsquery"
+      "schema": "scwx.dnsquery",
+      "reads": "DNS queries that aren't threats"
     },
     {
       "name": "DNSFILTER_EXPORT_CSV_CHILD_THIRDPARTYALERT",
       "file": "DNSFILTER_EXPORT_CSV_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "DNSFILTER_EXPORT_CSV_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "DNS queries flagged as threats"
     }
   ]
 }

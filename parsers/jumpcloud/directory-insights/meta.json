@@ -31,14 +31,16 @@
       "file": "JUMPCLOUD_DI_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "JUMPCLOUD_DI_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins to JumpCloud, apps, devices, RADIUS and LDAP"
     },
     {
       "name": "JUMPCLOUD_DI_JSON_CHILD_CLOUDAUDIT",
       "file": "JUMPCLOUD_DI_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "JUMPCLOUD_DI_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other event, such as admin, user and device changes"
     }
   ],
   "bridge": "bridges/jumpcloud-directory-insights"

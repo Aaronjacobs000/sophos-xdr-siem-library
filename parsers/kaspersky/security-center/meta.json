@@ -37,14 +37,16 @@
       "file": "KASPERSKY_KSC_CEF_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "KASPERSKY_KSC_CEF_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "objects detected, blocked or quarantined, and dangerous links"
     },
     {
       "name": "KASPERSKY_KSC_CEF_CHILD_THIRDPARTYALERT",
       "file": "KASPERSKY_KSC_CEF_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "KASPERSKY_KSC_CEF_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "network attacks and blocked applications and devices"
     }
   ]
 }

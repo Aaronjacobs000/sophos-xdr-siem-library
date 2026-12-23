@@ -14,7 +14,7 @@ Python 3.9 or later, standard library only. One file: `cyberark_epm_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/cyberark/endpoint-privilege-manager` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/cyberark/endpoint-privilege-manager` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **CyberArk.** The EPM tenant must be connected to Idira Identity Security Platform Shared Services (ISPSS). CyberArk says the standalone EPM console works alongside ISPSS only until 31 December 2026, so the bridge signs in through ISPSS, not the EPM logon API. An Identity administrator, with an EPM administrator for the role:
 

@@ -32,14 +32,16 @@
       "file": "IBM_MAAS360_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "IBM_MAAS360_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "administrator logins"
     },
     {
       "name": "IBM_MAAS360_JSON_CHILD_MGMT",
       "file": "IBM_MAAS360_JSON_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "IBM_MAAS360_JSON_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "changes to administrator accounts"
     }
   ],
   "bridge": "bridges/ibm-maas360"

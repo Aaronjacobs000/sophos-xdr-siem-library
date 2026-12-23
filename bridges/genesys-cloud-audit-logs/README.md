@@ -10,7 +10,7 @@ Python 3.9 or later, standard library only. One file: `genesys_audit_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/genesys/genesys-cloud-cx` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/genesys/genesys-cloud-cx` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Genesys Cloud.** Create a role with only the Audits > Audit > View permission (`audits:audit:view`). Then go to Admin > Integrations > OAuth, choose Add Client, pick the Client Credentials grant type, and on the Roles tab give the client only that role. Save, and copy the Client ID and Client Secret. A Client Credentials client isn't limited by scopes (Genesys authorizes it for every scope), so the role is what keeps it to reading audits. Genesys documents no license or add-on for the Audit API.
 

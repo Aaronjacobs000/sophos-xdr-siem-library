@@ -61,13 +61,15 @@ If people know the product by another name, such as a former one, list it in `al
 
 ### Say which logs a parser reads
 
-An entry's page works out the steps to add its parsers from `meta.json`, so there is nothing to write for them. When an entry has more than one separate set of parsers, such as two parents or a parent and a standalone parser, people need to know which set they want. Give the first parser of each set (the parent, or the standalone parser) a `reads` in `parsers` in `meta.json`, and the page uses it as the set's heading:
+An entry's page works out the steps to add its parsers from `meta.json`, so there is nothing to write for them. A parser's name says which schema it writes to, not which logs it reads, so when an entry has more than one parser, give each child and each standalone parser a `reads` in `parsers` in `meta.json`:
 
 ```json
-{ "name": "F5_BIGIP_APM_SYSLOG_STANDALONE_AUTH", "file": "F5_BIGIP_APM_SYSLOG_STANDALONE_AUTH.parser.txt", "role": "standalone", "schema": "scwx.auth", "reads": "APM access and sign-in logs" }
+{ "name": "F5_BIGIP_ASM_SYSLOG_CHILD_NIDS", "file": "F5_BIGIP_ASM_SYSLOG_CHILD_NIDS.parser.txt", "role": "child", "parent": "F5_BIGIP_ASM_SYSLOG_PARENT", "schema": "scwx.nids", "reads": "violations, blocked requests and attacks" }
 ```
 
-Any other parser can have one too, and its card then says "Reads network firewall events", for example. Name the logs in up to 80 characters on one line, with no period at the end. The field is optional: leave it out when the parser names say enough.
+The page shows it as "Reads violations, blocked requests and attacks", so people know which line to test the parser with. When an entry has separate sets of parsers, such as two parents or a parent and a standalone parser, give each parent one too: the page uses the first parser's `reads` as the set's heading, so people can tell which set they need.
+
+Name the logs in up to 80 characters on one line, with no period at the end. The field is optional.
 
 ## What the checks look at
 

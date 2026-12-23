@@ -50,4 +50,4 @@ Add the parent first, then each child with the parent as its parent parser:
 
 CLI and SSH sign-ins and command records (`CLI/5/LOGIN`, `CLI/5/CMDRECORD`, `SSH/5/SSH_USER_LOGIN` and others) are the same messages on every Huawei VRP device. Add the Huawei VRP switches and routers entry for those.
 
-Use Run Test with your own lines before you turn the parsers on.
+Test the parent with your own lines in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.

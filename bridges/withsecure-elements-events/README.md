@@ -15,7 +15,7 @@ Python 3.9 or later, standard library only. One file: `withsecure_elements_bridg
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/withsecure/elements` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/withsecure/elements` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **WithSecure Elements.** An EPP administrator with security management rights signs in to Elements Security Center, goes to Management > Organization Settings > API clients, picks the scope (the partner, to read every company, or one company), chooses Add new, enters a description, keeps Read-only selected, and saves the client ID and secret. The secret is shown once. A read-only client can only request the `connect.api.read` scope, which is all the bridge asks for.
 

@@ -37,14 +37,16 @@
       "file": "NETBACKUP_AUDIT_SYSLOG_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "NETBACKUP_AUDIT_SYSLOG_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logon attempts"
     },
     {
       "name": "NETBACKUP_AUDIT_SYSLOG_CHILD_CLOUDAUDIT",
       "file": "NETBACKUP_AUDIT_SYSLOG_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "NETBACKUP_AUDIT_SYSLOG_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other audit event, such as policy, job and user changes"
     }
   ]
 }

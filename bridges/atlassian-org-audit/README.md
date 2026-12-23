@@ -15,7 +15,7 @@ Python 3.9 or later, standard library only. One file: `atlassian_org_audit_bridg
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/atlassian/atlassian-organization-audit-log` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/atlassian/atlassian-organization-audit-log` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Atlassian.** The organization audit log needs Atlassian Guard (Standard or Premium) or a Cloud Enterprise plan; without one, the organization log stores no events. An organization admin goes to admin.atlassian.com, then Organization settings > API keys > API keys with scopes > Create API key, names the key, and selects only the `read:events:admin` scope, which covers the events and event actions endpoints. Keys with scopes last at most a year, so note when to replace it. Don't use a key without scopes: it can call every admin API. The organization ID is in the Atlassian Administration URL (`admin.atlassian.com/o/<orgId>/...`) and is shown when you create the key.
 

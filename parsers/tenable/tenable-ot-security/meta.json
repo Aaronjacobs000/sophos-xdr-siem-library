@@ -29,14 +29,16 @@
       "file": "TENABLE_OT_CEF_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "TENABLE_OT_CEF_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "policy events"
     },
     {
       "name": "TENABLE_OT_CEF_CHILD_CLOUDAUDIT",
       "file": "TENABLE_OT_CEF_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "TENABLE_OT_CEF_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "system log events"
     }
   ]
 }

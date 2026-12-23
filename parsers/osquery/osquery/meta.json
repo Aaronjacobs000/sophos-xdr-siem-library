@@ -30,14 +30,16 @@
       "file": "OSQUERY_SYSLOG_CHILD_PROCESS.parser.txt",
       "role": "child",
       "parent": "OSQUERY_SYSLOG_PARENT",
-      "schema": "scwx.process"
+      "schema": "scwx.process",
+      "reads": "results from tables of processes"
     },
     {
       "name": "OSQUERY_SYSLOG_CHILD_NETFLOW",
       "file": "OSQUERY_SYSLOG_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "OSQUERY_SYSLOG_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "results from tables of network connections"
     }
   ]
 }

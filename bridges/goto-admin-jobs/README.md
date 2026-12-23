@@ -20,7 +20,7 @@ Every API request carries the access token as `Authorization: Bearer <token>`. P
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/goto/goto-connect-admin-activity` under Security Operations > Integrations > Custom Parsers, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parser from `parsers/goto/goto-connect-admin-activity` under Security Operations > Integrations > Custom Parsers, and use Run Test with your own records before you turn it on.
 
 **GoTo.** The Admin API only takes a user's access token with the `identity:` scope; GoTo has no client credentials grant for it. Use an admin account that can see the account's activity in GoTo Admin.
 

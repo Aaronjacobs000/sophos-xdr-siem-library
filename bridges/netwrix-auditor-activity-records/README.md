@@ -12,7 +12,7 @@ Python 3.9 or later, standard library only. One file: `netwrix_auditor_bridge.py
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parser from `parsers/netwrix/netwrix-auditor` under Security Operations > Integrations > Custom Parsers, and use Run Test with your own records before you turn it on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/netwrix/netwrix-auditor` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **Netwrix Auditor.** Netwrix Auditor 9.0 or later, where activity records carry `DataSource` and `MonitoringPlan`, with the Audit Database configured.
 

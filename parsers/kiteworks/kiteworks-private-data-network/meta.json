@@ -35,21 +35,24 @@
       "file": "KITEWORKS_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "KITEWORKS_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins, failures and lockouts"
     },
     {
       "name": "KITEWORKS_CHILD_THIRDPARTYALERT",
       "file": "KITEWORKS_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "KITEWORKS_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "files a scan flagged"
     },
     {
       "name": "KITEWORKS_CHILD_CLOUDAUDIT",
       "file": "KITEWORKS_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "KITEWORKS_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other activity, such as files, mail and admin changes"
     }
   ]
 }

@@ -33,21 +33,24 @@
       "file": "SURICATA_EVE_JSON_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "SURICATA_EVE_JSON_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "alert records"
     },
     {
       "name": "SURICATA_EVE_JSON_CHILD_DNS",
       "file": "SURICATA_EVE_JSON_CHILD_DNS.parser.txt",
       "role": "child",
       "parent": "SURICATA_EVE_JSON_PARENT",
-      "schema": "scwx.dnsquery"
+      "schema": "scwx.dnsquery",
+      "reads": "dns records"
     },
     {
       "name": "SURICATA_EVE_JSON_CHILD_NETFLOW",
       "file": "SURICATA_EVE_JSON_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "SURICATA_EVE_JSON_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "flow records"
     }
   ]
 }

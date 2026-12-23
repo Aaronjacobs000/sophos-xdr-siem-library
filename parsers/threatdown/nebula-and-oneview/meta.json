@@ -31,14 +31,16 @@
       "file": "THREATDOWN_NEBULA_CEF_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "THREATDOWN_NEBULA_CEF_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "malware, PUP, PUM and ransomware detections"
     },
     {
       "name": "THREATDOWN_NEBULA_CEF_CHILD_THIRDPARTYALERT",
       "file": "THREATDOWN_NEBULA_CEF_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "THREATDOWN_NEBULA_CEF_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "suspicious activity, exploit, intrusion and website detections"
     }
   ]
 }

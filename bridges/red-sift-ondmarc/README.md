@@ -16,7 +16,7 @@ Python 3.9 or later, standard library only. One file: `ondmarc_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/red-sift/ondmarc` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/red-sift/ondmarc` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **OnDMARC.** API access is a business-tier add-on; Red Sift turns it on for the account. A super-user creates an API key in the Red Sift IAM console (`iam.redsift.cloud/profile?tab=ondmarc`, or the EU or US console). Use the API base URL from the same region as the key: `https://rpc.redsift.cloud/api/ondmarc/v2` (UK, the default), `https://rpc.eu.redsift.cloud/api/ondmarc/v2` or `https://rpc.us.redsift.cloud/api/ondmarc/v2`. The `aggregate` source also needs the DMARC Analyst feature; without it the API answers 402 and the bridge stops with that message.
 

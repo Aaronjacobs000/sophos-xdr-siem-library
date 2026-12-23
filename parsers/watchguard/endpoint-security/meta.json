@@ -32,28 +32,32 @@
       "file": "WATCHGUARD_EPS_LEEF_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "WATCHGUARD_EPS_LEEF_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "malware and PUP alerts"
     },
     {
       "name": "WATCHGUARD_EPS_LEEF_CHILD_THIRDPARTYALERT",
       "file": "WATCHGUARD_EPS_LEEF_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "WATCHGUARD_EPS_LEEF_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "other alerts, such as exploits, network attacks and blocked programs"
     },
     {
       "name": "WATCHGUARD_EPS_LEEF_CHILD_PROCESS",
       "file": "WATCHGUARD_EPS_LEEF_CHILD_PROCESS.parser.txt",
       "role": "child",
       "parent": "WATCHGUARD_EPS_LEEF_PARENT",
-      "schema": "scwx.process"
+      "schema": "scwx.process",
+      "reads": "process executions"
     },
     {
       "name": "WATCHGUARD_EPS_LEEF_CHILD_NETFLOW",
       "file": "WATCHGUARD_EPS_LEEF_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "WATCHGUARD_EPS_LEEF_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "network connections a process made"
     }
   ]
 }

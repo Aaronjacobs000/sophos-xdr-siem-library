@@ -34,4 +34,4 @@ Add the parent first, then each child with the parent as its parent parser:
 | `H3C_COMWARE_SYSLOG_CHILD_HTTP` | `UFLT_MATCH_IPV4_LOG` and `UFLT_MATCH_IPV6_LOG` to HTTP |
 | `H3C_COMWARE_SYSLOG_CHILD_ANTIVIRUS` | `ANTIVIRUS_IPV4_INTERZONE` and `ANTIVIRUS_IPV6_INTERZONE` to Antivirus |
 
-Use Run Test with your own lines before you turn the parsers on.
+Test the parent with your own lines in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.

@@ -20,7 +20,7 @@ Add the parent first, then each child with the parent as its parent parser:
 | `CYBEREASON_CEF_CHILD_AUTH` | Console sign-ins (UserAction General/Login) to Auth |
 | `CYBEREASON_CEF_CHILD_MGMT` | Other console user actions, such as queries, machine isolation and remediation, to Management Event |
 
-Use Run Test with your own lines before you turn the parsers on.
+Test the parent with your own lines in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 ## What you get
 

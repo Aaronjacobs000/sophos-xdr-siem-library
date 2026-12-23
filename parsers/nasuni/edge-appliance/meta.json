@@ -26,13 +26,15 @@
       "name": "NASUNI_EDGE_AUDIT_JSON_STANDALONE_CLOUDAUDIT",
       "file": "NASUNI_EDGE_AUDIT_JSON_STANDALONE_CLOUDAUDIT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "file system audit events"
     },
     {
       "name": "NASUNI_EDGE_NOTIFY_SYSLOG_STANDALONE_THIRDPARTYALERT",
       "file": "NASUNI_EDGE_NOTIFY_SYSLOG_STANDALONE_THIRDPARTYALERT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "ransomware, blocked client and antivirus notifications"
     }
   ]
 }

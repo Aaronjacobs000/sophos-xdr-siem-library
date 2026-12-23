@@ -32,14 +32,16 @@
       "file": "AWS_NETWORK_FIREWALL_JSON_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "AWS_NETWORK_FIREWALL_JSON_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "alert logs from stateful rules"
     },
     {
       "name": "AWS_NETWORK_FIREWALL_JSON_CHILD_NETFLOW",
       "file": "AWS_NETWORK_FIREWALL_JSON_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "AWS_NETWORK_FIREWALL_JSON_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "flow logs"
     }
   ]
 }

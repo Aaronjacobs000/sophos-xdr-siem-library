@@ -31,14 +31,16 @@
       "file": "MENLO_SECURITY_JSON_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "MENLO_SECURITY_JSON_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "web logs"
     },
     {
       "name": "MENLO_SECURITY_JSON_CHILD_CLOUDAUDIT",
       "file": "MENLO_SECURITY_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "MENLO_SECURITY_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "admin audit logs"
     }
   ],
   "bridge": "bridges/menlo-security-logs"

@@ -31,28 +31,32 @@
       "file": "ALLIED_AWPLUS_SYSLOG_CHILD_NETFLOW.parser.txt",
       "role": "child",
       "parent": "ALLIED_AWPLUS_SYSLOG_PARENT",
-      "schema": "scwx.netflow"
+      "schema": "scwx.netflow",
+      "reads": "firewall rule and connection logs"
     },
     {
       "name": "ALLIED_AWPLUS_SYSLOG_CHILD_HTTP",
       "file": "ALLIED_AWPLUS_SYSLOG_CHILD_HTTP.parser.txt",
       "role": "child",
       "parent": "ALLIED_AWPLUS_SYSLOG_PARENT",
-      "schema": "scwx.http"
+      "schema": "scwx.http",
+      "reads": "requests that matched a URL filtering rule"
     },
     {
       "name": "ALLIED_AWPLUS_SYSLOG_CHILD_ANTIVIRUS",
       "file": "ALLIED_AWPLUS_SYSLOG_CHILD_ANTIVIRUS.parser.txt",
       "role": "child",
       "parent": "ALLIED_AWPLUS_SYSLOG_PARENT",
-      "schema": "scwx.antivirus"
+      "schema": "scwx.antivirus",
+      "reads": "viruses found in downloads"
     },
     {
       "name": "ALLIED_AWPLUS_SYSLOG_CHILD_MGMT",
       "file": "ALLIED_AWPLUS_SYSLOG_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "ALLIED_AWPLUS_SYSLOG_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "commands entered at the command line"
     }
   ]
 }

@@ -32,14 +32,16 @@
       "file": "TRELLIX_NX_CEF_CHILD_NIDS.parser.txt",
       "role": "child",
       "parent": "TRELLIX_NX_CEF_PARENT",
-      "schema": "scwx.nids"
+      "schema": "scwx.nids",
+      "reads": "IPS events, callbacks and domain and infection matches"
     },
     {
       "name": "TRELLIX_NX_CEF_CHILD_THIRDPARTYALERT",
       "file": "TRELLIX_NX_CEF_CHILD_THIRDPARTYALERT.parser.txt",
       "role": "child",
       "parent": "TRELLIX_NX_CEF_PARENT",
-      "schema": "scwx.thirdpartyalert"
+      "schema": "scwx.thirdpartyalert",
+      "reads": "malware objects, web infections and riskware objects"
     }
   ]
 }

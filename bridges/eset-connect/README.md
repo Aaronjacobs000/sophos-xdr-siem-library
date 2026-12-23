@@ -14,7 +14,7 @@ Python 3.9 or later, standard library only. One file: `eset_connect_bridge.py`.
 
 ## Before you start
 
-**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/eset/eset-protect-cloud` under Security Operations > Integrations > Custom Parsers, parent first, and use Run Test with your own records before you turn them on.
+**Sophos Fusion.** Go to Security Operations > Integrations > Marketplace, choose Custom, then Set Up under HTTP Ingest. Name it and copy the Integration Key and URL; they are shown once. Add the parsers from `parsers/eset/eset-protect-cloud` under Security Operations > Integrations > Custom Parsers, parent first: test the parent with your own records in Run Test and turn it on, then do the same for each child. A child can't be tested while its parent is off.
 
 **ESET.** Only a Root or Superuser administrator can create an API user. In ESET PROTECT Hub, go to Users, add a user for the bridge, and turn on **Integrations** under Permissions; in ESET Business Account or ESET MSP Administrator 2, turn on Integrations under the user's Access Rights. The new user has to sign in to ESET PROTECT Hub once before it can use the API. If you also run ESET Inspect and want ESET PROTECT detections only, give the user a custom permission set without ESET Inspect access, as ESET's Incident Management page describes. Note the region your account is in: `eu`, `de`, `us`, `ca` or `jpn`.
 

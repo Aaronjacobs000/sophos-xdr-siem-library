@@ -32,14 +32,16 @@
       "file": "ATLASSIAN_ORG_AUDIT_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "ATLASSIAN_ORG_AUDIT_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins and sign-outs"
     },
     {
       "name": "ATLASSIAN_ORG_AUDIT_JSON_CHILD_CLOUDAUDIT",
       "file": "ATLASSIAN_ORG_AUDIT_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "ATLASSIAN_ORG_AUDIT_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other audit event, such as user, group and policy changes"
     }
   ],
   "bridge": "bridges/atlassian-org-audit"

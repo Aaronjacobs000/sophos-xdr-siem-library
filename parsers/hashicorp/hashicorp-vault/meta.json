@@ -32,14 +32,16 @@
       "file": "HASHICORP_VAULT_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "HASHICORP_VAULT_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins"
     },
     {
       "name": "HASHICORP_VAULT_JSON_CHILD_CLOUDAUDIT",
       "file": "HASHICORP_VAULT_JSON_CHILD_CLOUDAUDIT.parser.txt",
       "role": "child",
       "parent": "HASHICORP_VAULT_JSON_PARENT",
-      "schema": "scwx.cloudaudit"
+      "schema": "scwx.cloudaudit",
+      "reads": "every other API call"
     }
   ]
 }

@@ -28,13 +28,15 @@
       "name": "DOCKER_SYSLOG_STANDALONE_GENERIC",
       "file": "DOCKER_SYSLOG_STANDALONE_GENERIC.parser.txt",
       "role": "standalone",
-      "schema": "scwx.generic"
+      "schema": "scwx.generic",
+      "reads": "container logs from the syslog logging driver"
     },
     {
       "name": "DOCKER_JSONFILE_STANDALONE_GENERIC",
       "file": "DOCKER_JSONFILE_STANDALONE_GENERIC.parser.txt",
       "role": "standalone",
-      "schema": "scwx.generic"
+      "schema": "scwx.generic",
+      "reads": "container logs from the json-file logging driver, Docker's default"
     }
   ]
 }

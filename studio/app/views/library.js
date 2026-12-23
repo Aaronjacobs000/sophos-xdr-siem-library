@@ -9,7 +9,7 @@ import { call } from '../emulator-client.js';
 import { resultCard, resultDetail } from './test.js';
 import { problemRow, SHIP_LABELS, FORMAT_LABELS, notesView, searchList } from './common.js';
 import { analyse } from '../plan.js';
-import { parserSets, setTitle, setSize, formValues, addIntro, addSteps, sampleIndexFor, checkQuery, isGlobalChild, richParts } from '../../core/addsteps.js';
+import { parserSets, setTitle, setSize, formValues, addIntro, addSteps, readsText, sampleIndexFor, checkQuery, queryNote, isGlobalChild, richParts } from '../../core/addsteps.js';
 import { starSlot, popularSlot } from '../stars.js';
 import { rulesPanel, rulesFor, ruleHitsPanel } from './rules.js';
 
@@ -111,7 +111,7 @@ function drawEntry(root, e) {
   if (typeof m.summary === 'string' && m.summary.trim()) left.append(h('p', { class: 'lead', text: m.summary }));
   left.append(dl);
   if (typeof m.notes === 'string' && m.notes.trim()) left.append(notesView(m.notes));
-  left.append(h('p', { class: 'sub' }, ext(githubUrl(`/tree/main/parsers/${e.id}`), 'View the files on GitHub')));
+  left.append(h('p', { class: 'sub' }, e.files.includes('README.md') ? [ext(githubUrl(`/blob/main/parsers/${e.id}/README.md`), 'Read this entry\'s README on GitHub'), ' · '] : null, ext(githubUrl(`/tree/main/parsers/${e.id}`), 'View the files on GitHub')));
 
   left.append(h('h3', { text: `Samples (${e.samples.length})` }));
   const sv = h('div', { class: 'code codeview' });
@@ -167,7 +167,7 @@ function addPanel(e) {
   const parsers = e.meta.parsers;
   const sets = parserSets(parsers);
   const intro = addIntro(parsers);
-  const { before, steps } = addSteps(parsers);
+  const { before, steps } = addSteps(parsers, { bridge: hasBridge(e.meta) });
   const sec = h('section', { class: 'panel addpanel', 'aria-labelledby': 'add-h' },
     h('h2', { id: 'add-h', text: `Add ${parsers.length === 1 ? 'this parser' : 'these parsers'} to Sophos Fusion` }));
   if (intro) sec.append(h('p', { class: 'sub', text: intro }));
@@ -182,11 +182,12 @@ function addPanel(e) {
     if (title) box.append(h('h3', { text: title }));
     if (title && setSize(set)) box.append(h('p', { class: 'sub', text: setSize(set) }));
     const ordered = set.kind === 'family';
-    box.append(h(ordered ? 'ol' : 'ul', { class: 'addcards' }, set.parsers.map((p, i) => addCard(e, p, { order: ordered ? i + 1 : 0, titled: several && i === 0 && set.kind !== 'builtin' }))));
-    const query = checkQuery(set, e.expected);
+    box.append(h(ordered ? 'ol' : 'ul', { class: 'addcards' }, set.parsers.map((p, i) => addCard(e, p, { order: ordered ? i + 1 : 0, reads: readsText(p, set, several && i === 0 && set.kind !== 'builtin') }))));
+    const query = checkQuery(set, e.expected, parsers.length > 1);
     if (query) {
       box.append(h('div', { class: 'addcheck' }, h('span', { class: 'sub', text: 'Search that shows it\'s working' }),
-        h('div', { class: 'addline' }, h('code', { class: 'fname', text: query }), h('button', { class: 'btn quiet small', onclick: () => copyText(query, 'Copied the search'), text: 'Copy search' }))));
+        h('div', { class: 'addline' }, h('code', { class: 'fname', text: query }), h('button', { class: 'btn quiet small', onclick: () => copyText(query, 'Copied the search'), text: 'Copy search' })),
+        queryNote(set) ? h('p', { class: 'sub', text: queryNote(set) }) : null));
     }
     list.append(box);
   }
@@ -198,9 +199,8 @@ const rich = (text) => richParts(text).map((p) => (p.b ? h('b', { text: p.b }) :
 
 const ROLE_LABELS = { parent: 'Parent', child: 'Child', standalone: 'Standalone' };
 
-// order: the parser's place in its set, or 0 when the order doesn't matter. titled: the set's title
-// already says what the parser reads.
-function addCard(e, p, { order, titled }) {
+// order: the parser's place in its set, or 0 when the order doesn't matter.
+function addCard(e, p, { order, reads }) {
   const text = e.texts[p.name] || '';
   const sample = e.samples[sampleIndexFor(p.name, e.expected)];
   const { rows, note } = formValues(p, e.meta.parsers, e.meta.format);
@@ -218,7 +218,7 @@ function addCard(e, p, { order, titled }) {
   return h('li', { class: 'addcard' },
     h('div', { class: 'addrole' }, order ? h('span', { class: 'addnum', text: String(order) }) : null,
       pill(isGlobalChild(p, e.meta.parsers) ? 'Child of a built-in parser' : ROLE_LABELS[p.role] || p.role, p.role === 'parent' ? 'cyan' : 'blue'),
-      p.reads && !titled ? h('span', { class: 'sub', text: `Reads ${p.reads}` }) : null),
+      reads ? h('span', { class: 'sub', text: reads }) : null),
     h('div', { class: 'addname' }, p.name.split(/(?<=_)/).flatMap((part, i) => (i ? [h('wbr'), part] : [part]))),
     h('div', { class: 'btnrow' },
       btn('Copy name', () => copyText(p.name, `Copied the name ${p.name}`)),
@@ -233,7 +233,7 @@ function bridgeSection(e) {
   const path = bridgeOf(e.meta);
   const sec = h('section', { class: 'panel bridge', 'aria-labelledby': 'bridge-h' },
     h('div', { class: 'bridgehead' }, h('h2', { id: 'bridge-h', text: 'Get the logs to Sophos NG-SIEM' }), pill('needs a bridge', 'cyan')),
-    h('p', { class: 'sub', text: 'These parsers need a bridge to get this source\'s logs. The bridge below polls the vendor\'s API or relays its webhooks, and sends each record to an HTTP Ingest integration in Sophos Fusion. You run it yourself; it isn\'t part of Sophos. The maintainer reviews every bridge before it merges. Read the code and run it with --dry-run first.' }));
+    h('p', { class: 'sub', text: 'Some or all of these logs need a bridge to reach Sophos Fusion. The bridge below polls the vendor\'s API or relays its webhooks, and sends each record to an HTTP Ingest integration in Sophos Fusion. You run it yourself; it isn\'t part of Sophos. The maintainer reviews every bridge before it merges. Read the code and run it with --dry-run first.' }));
   const body = h('div', {}, h('p', { class: 'empty', text: 'Loading the bridge…' }));
   sec.append(body);
   loadBridge(state.library.bridges, path)

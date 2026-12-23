@@ -29,34 +29,39 @@
       "name": "ANSIBLE_SYSLOG_JSON_STANDALONE_MGMT",
       "file": "ANSIBLE_SYSLOG_JSON_STANDALONE_MGMT.parser.txt",
       "role": "standalone",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "ansible-core task results from the syslog_json callback"
     },
     {
       "name": "ANSIBLE_AWX_JSON_PARENT",
       "file": "ANSIBLE_AWX_JSON_PARENT.parser.txt",
       "role": "parent",
-      "schema": "scwx.generic"
+      "schema": "scwx.generic",
+      "reads": "AWX or Automation Platform controller logs"
     },
     {
       "name": "ANSIBLE_AWX_JSON_CHILD_AUTH",
       "file": "ANSIBLE_AWX_JSON_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "ANSIBLE_AWX_JSON_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "sign-ins to the controller"
     },
     {
       "name": "ANSIBLE_AWX_JSON_CHILD_MGMT",
       "file": "ANSIBLE_AWX_JSON_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "ANSIBLE_AWX_JSON_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "the activity stream: who changed what"
     },
     {
       "name": "ANSIBLE_AWX_JOB_EVENTS_JSON_CHILD_MGMT",
       "file": "ANSIBLE_AWX_JOB_EVENTS_JSON_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "ANSIBLE_AWX_JSON_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "task results from job events"
     }
   ]
 }

@@ -37,21 +37,24 @@
       "file": "LINUX_AUDITD_KV_CHILD_AUTH.parser.txt",
       "role": "child",
       "parent": "LINUX_AUDITD_KV_PARENT",
-      "schema": "scwx.auth"
+      "schema": "scwx.auth",
+      "reads": "logins and account changes"
     },
     {
       "name": "LINUX_AUDITD_KV_CHILD_PROCESS",
       "file": "LINUX_AUDITD_KV_CHILD_PROCESS.parser.txt",
       "role": "child",
       "parent": "LINUX_AUDITD_KV_PARENT",
-      "schema": "scwx.process"
+      "schema": "scwx.process",
+      "reads": "programs run"
     },
     {
       "name": "LINUX_AUDITD_KV_CHILD_MGMT",
       "file": "LINUX_AUDITD_KV_CHILD_MGMT.parser.txt",
       "role": "child",
       "parent": "LINUX_AUDITD_KV_PARENT",
-      "schema": "scwx.managementevent"
+      "schema": "scwx.managementevent",
+      "reads": "sudo commands, audit rule changes and service starts and stops"
     }
   ]
 }

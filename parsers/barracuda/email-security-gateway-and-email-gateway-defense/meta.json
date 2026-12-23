@@ -32,14 +32,16 @@
       "file": "BARRACUDA_ESG_SYSLOG_CHILD_EMAIL.parser.txt",
       "role": "child",
       "parent": "BARRACUDA_EMAIL_SYSLOG_PARENT",
-      "schema": "scwx.email"
+      "schema": "scwx.email",
+      "reads": "Email Security Gateway (appliance) mail logs"
     },
     {
       "name": "BARRACUDA_EGD_JSON_CHILD_EMAIL",
       "file": "BARRACUDA_EGD_JSON_CHILD_EMAIL.parser.txt",
       "role": "child",
       "parent": "BARRACUDA_EMAIL_SYSLOG_PARENT",
-      "schema": "scwx.email"
+      "schema": "scwx.email",
+      "reads": "Email Gateway Defense message logs"
     }
   ]
 }
