@@ -1,0 +1,34 @@
+apiVersion: v0.0.1
+kind: rule
+name: lecs_one_case_per_source_and_destination_pair
+title: LECS, one case per source and destination pair (unofficial)
+tags:
+    - unofficial-library
+type: STATIC
+order: 90
+state: TEST
+filter: from detection where metadata.creator.detector.detector_id = 'app:event-filter-ql' and title in ('Cyber Evolution LECS critical alert', 'Cyber Evolution LECS high alert')
+append_filter: ""
+group_by:
+    - ${alertSourceIPs(inputs).filter(s, alertDestinationIPs(inputs).size() > 0).map(s, s + ' to ' + join(alertDestinationIPs(inputs)) + ' lecs_one_case_per_source_and_destination_pair')}
+group_count: 1
+skip_alert_prioritization: true
+is_global: false
+template_name: lecs_critical_and_high_alerts_unofficial
+---
+apiVersion: v0.0.1
+kind: template
+name: lecs_critical_and_high_alerts_unofficial
+title: LECS critical and high alerts (unofficial)
+description: Case for LECS critical and high alerts custom detections, from the Unofficial Sophos Fusion XDR and SIEM Library.
+tags: []
+investigation:
+    tags:
+        - cyber-evolution-lecs
+    type: SECURITY_INVESTIGATION
+    title: LECS alerts between one source and one destination
+    status: OPEN
+    priority: "3"
+    generate_key_findings: false
+    usages:
+        - AUTO_INVESTIGATION

@@ -1,0 +1,22 @@
+# Custom detection rules for Cyber Evolution LECS, from the Unofficial Sophos Fusion XDR and SIEM Library.
+# Sophos Fusion has no import for custom detection rules: add each one under Security Operations >
+# Rules > Create Rule, with the fields below. Each rule's title becomes its detections' title.
+rules:
+  - name: Cyber Evolution LECS critical alert
+    description: The Specto engine on a Cyber Evolution LECS appliance raised an alert with severity 9 or 10 out of 10. Read the event's message for the signature that matched and its classification for the kind of attack, then check the host inside your network.
+    severity: critical
+    mitre: []
+    enabled_by_default: true
+    query: |-
+      from nids
+      where sensor_type = 'Cyber Evolution LECS'
+        and priority = 1
+  - name: Cyber Evolution LECS high alert
+    description: The Specto engine on a Cyber Evolution LECS appliance raised an alert with severity 7 or 8 out of 10. Read the event's message for the signature that matched and its classification for the kind of attack. Scans of an address that faces the internet can make many of these.
+    severity: high
+    mitre: []
+    enabled_by_default: false
+    query: |-
+      from nids
+      where sensor_type = 'Cyber Evolution LECS'
+        and priority = 2
