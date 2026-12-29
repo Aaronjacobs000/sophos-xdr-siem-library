@@ -1,0 +1,35 @@
+{
+  "kind": "detection",
+  "title": "LECS critical and high alerts",
+  "vendor": "Cyber Evolution",
+  "product": "LECS",
+  "parser": "parsers/cyber-evolution/lecs",
+  "schema": "scwx.nids",
+  "sensor_types": [
+    "Cyber Evolution LECS"
+  ],
+  "volume": "Not measured on a live network: the rules have only run on sample lines, and no published figures were found. It follows what the appliance watches and the LECS ruleset it runs, and each alert makes one detection. Count priority 1 and priority 2 separately over 7 days in Data Lake Search before you turn a rule on.",
+  "mdr_note": "These detections are yours to work. Sophos MDR doesn't work custom detections, and a case your own case rule opens from them is Managed By Self.",
+  "tested": {
+    "search": "2026-12-30",
+    "tenant": {
+      "date": "2026-12-30",
+      "region": "eu02"
+    }
+  },
+  "author": "Aaronjacobs000",
+  "license": "MIT",
+  "docs": [
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Detections/DetectionRules/CustomDetectionRules/",
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Integrations/CustomParsers/Schemas/NIDSSchema/"
+  ],
+  "summary": "Two custom detection rules for Cyber Evolution LECS, on the NIDS records the library's LECS parser writes. One makes a Critical detection for each alert LECS rated 9 or 10 out of 10, and ships on. The other makes a High detection for each alert rated 7 or 8, and ships off because scans can set it off often.",
+  "notes": "Setup:\n- Add the library's LECS parser and send the appliance's CEF syslog to the data collector first, then run the check-your-data search to see alerts arrive.\n\nHow it works:\n- The parser sets priority from the severity in the CEF header: 9 and 10 give 1, and 7 and 8 give 2. The Critical rule takes priority 1 and the High rule takes priority 2.\n- The rules pass on whatever the Specto engine rated that high, from SQL injection to malware traffic, so no single MITRE technique fits and none is set. The event's message names the signature and its classification gives the kind of attack.\n\nTuning:\n- The High rule ships off because both High sample lines are scans, and an address that faces the internet can be scanned all day. Count priority 2 over 7 days first, then turn the rule on if you can work that many.\n- To drop a noisy signature, add its SID to the query, such as and signature_id != 2001219.\n\nTesting:\n- In a lab tenant on 2026-12-30, each query returned exactly the sample lines tests.json lists in Data Lake Search, and the rules run offline on the same 21 records agreed.\n- As live rules there, each one fired on exactly its sample lines, sent with current dates. Lines sent in the first 8 minutes after the rules were made made no detection; sent again about 15 minutes after, they did.\n- Sophos has 17 NIDS rules that run on any sensor type. Neither they nor any other Sophos detector made a detection on the LECS lines in about 30 minutes of testing. That covers seven sample lines, not everything LECS can report.\n\nKnown gaps:\n- The rules use the header severity, not the cs1 Specto level, because the order of those levels isn't documented.\n- Only Specto alerts have been seen. Any other LECS line in the same CEF format with a severity of 7 or more would match too.",
+  "links": {
+    "case_rule": "rules/cyber-evolution/lecs-one-case-per-source-and-destination-pair",
+    "playbooks": [
+      "playbooks/microsoft/teams-case-chat-sync",
+      "playbooks/slack/slack-case-chat-sync"
+    ]
+  }
+}

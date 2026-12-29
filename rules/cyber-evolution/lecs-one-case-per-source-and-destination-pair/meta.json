@@ -1,0 +1,27 @@
+{
+  "kind": "case",
+  "title": "LECS: one case per source and destination pair",
+  "vendor": "Cyber Evolution",
+  "product": "LECS",
+  "parser": "parsers/cyber-evolution/lecs",
+  "mdr_note": "Cases your own case rules open are Managed By Self, and Sophos MDR doesn't work them. The filter takes only the two LECS critical and high alerts custom detections, so Sophos's own detections still reach whoever works them today.",
+  "tested": {
+    "search": null,
+    "tenant": {
+      "date": "2026-12-30",
+      "region": "eu02"
+    }
+  },
+  "author": "Aaronjacobs000",
+  "license": "MIT",
+  "docs": [
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/XDRSecOps/Cases/AutomaticCases/",
+    "https://docs.sophos.com/fusion/customer/help/en-us/ManageYourProducts/MDR/MDRInvestigations/MDRCases/",
+    "https://developer.sophos.com/graphql/cases-v2/mutations/create-case-rule/"
+  ],
+  "summary": "An automatic case rule that opens one case per source and destination address for the two LECS critical and high alerts rules, and adds later alerts between the same two addresses while the case is open. It brings its own case template, a Security Case with no assignee, and ships in Test state.",
+  "notes": "How it works:\n- The filter takes only custom detections titled with the rule names in rules/cyber-evolution/lecs-critical-and-high-alerts. group_by joins the detection's source and destination IPs and adds this rule's name, so no other case rule can add to these cases.\n- Direction counts: an alert on the reply traffic swaps the two addresses and opens its own case.\n- An alert with no source or no destination address makes a detection but no case. Without that check, every alert with no addresses would share one case.\n- A closed case isn't matched again: the next detection opens a new case.\n- When it opens a case, it also adds earlier detections that fit its filter and group, even ones made before you enabled the rule. Sophos's Automatic cases page limits those to open detections of severity 0.6 and above (High and Critical), made within four hours of the detection that opened the case and not already in another case, up to 100.\n\nSetup:\n- Import alone leaves the rule inactive: in a lab tenant an imported case rule opened no case until it was saved once more through updateCaseRule, with no change. The library's tools/case-rule-install.mjs imports the file and makes that call.\n- Import puts the rule after your own case rules, whatever order the file has, so it moves none of them.\n\nTuning:\n- One source scanning many hosts opens a case for each host once the High rule is on. For one case per source instead, set group_by to ${alertSourceIPs(inputs).map(ip, ip + ' lecs_one_case_per_source_and_destination_pair')}. That expression returned the right value for a LECS detection in the lab, but no case was opened with it.\n\nTesting:\n- In a lab tenant on 2026-12-30, installed with tools/case-rule-install.mjs, it logged \"case would have successfully been created but rule is in test mode\" for Critical and High detections while in Test state, each with its own pair.\n- Enabled, it opened one case for each of two pairs, Managed By Self. A second Critical detection on one pair and a High detection on the other joined the open cases, and a High detection on a third pair opened its own.\n- The same source with another destination, and the same pair in reverse, each opened a new case. Detections with no destination, or with neither address, were skipped.\n- No other case rule in the tenant took these detections, and this one took none of the tenant's others.\n\nKnown gaps:\n- Whether a Save in the console after Import does the same as updateCaseRule is unchecked.",
+  "links": {
+    "detection_rules": "rules/cyber-evolution/lecs-critical-and-high-alerts"
+  }
+}
