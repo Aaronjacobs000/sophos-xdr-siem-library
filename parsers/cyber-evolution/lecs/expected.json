@@ -1,0 +1,251 @@
+[
+  {
+    "line": 1,
+    "extractor_path": "CYBEREVOLUTION_LECS_CEF_STANDALONE_NIDS",
+    "schema": "scwx.nids",
+    "normalized": {
+      "sensor_type": "Cyber Evolution LECS",
+      "sensor_id": "lecs-01",
+      "event_time_usec": 1797239525000000,
+      "event_time_fidelity": "MICRO",
+      "sensor_version": "8.1.7",
+      "signature_id": 2025106,
+      "message": "INFO DNS Query for Suspicious .ml Domain",
+      "classification": "Misc activity",
+      "priority": 3,
+      "source_address": "192.0.2.54",
+      "destination_address": "192.0.2.53",
+      "source_port": 50731,
+      "destination_port": 53,
+      "protocol": 17,
+      "event_metadata": {
+        "record": [
+          {
+            "key": "cef_severity",
+            "value": "5"
+          },
+          {
+            "key": "specto_classification",
+            "value": "movement"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "line": 2,
+    "extractor_path": "CYBEREVOLUTION_LECS_CEF_STANDALONE_NIDS",
+    "schema": "scwx.nids",
+    "normalized": {
+      "sensor_type": "Cyber Evolution LECS",
+      "sensor_id": "lecs-01",
+      "event_time_usec": 1797240461000000,
+      "event_time_fidelity": "MICRO",
+      "sensor_version": "8.1.7",
+      "signature_id": 2027237,
+      "message": "RPC DCERPC SVCCTL - Remote Service Control Manager Access",
+      "classification": "Attempted User Privilege Gain",
+      "priority": 3,
+      "source_address": "192.0.2.31",
+      "destination_address": "192.0.2.20",
+      "source_port": 51544,
+      "destination_port": 135,
+      "protocol": 6,
+      "event_metadata": {
+        "record": [
+          {
+            "key": "cef_severity",
+            "value": "6"
+          },
+          {
+            "key": "specto_classification",
+            "value": "alert"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "line": 3,
+    "extractor_path": "CYBEREVOLUTION_LECS_CEF_STANDALONE_NIDS",
+    "schema": "scwx.nids",
+    "normalized": {
+      "sensor_type": "Cyber Evolution LECS",
+      "sensor_id": "lecs-01",
+      "event_time_usec": 1797242533000000,
+      "event_time_fidelity": "MICRO",
+      "sensor_version": "8.1.7",
+      "signature_id": 2001219,
+      "message": "SCAN Potential SSH Scan",
+      "classification": "Attempted Information Leak",
+      "priority": 2,
+      "source_address": "203.0.113.77",
+      "destination_address": "192.0.2.22",
+      "source_port": 40112,
+      "destination_port": 22,
+      "protocol": 6,
+      "action": "procedural",
+      "event_metadata": {
+        "record": [
+          {
+            "key": "cef_severity",
+            "value": "7"
+          },
+          {
+            "key": "specto_classification",
+            "value": "high"
+          },
+          {
+            "key": "payload_printable",
+            "value": "SSH-2.0-libssh_0.9.6"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "line": 4,
+    "extractor_path": "CYBEREVOLUTION_LECS_CEF_STANDALONE_NIDS",
+    "schema": "scwx.nids",
+    "normalized": {
+      "sensor_type": "Cyber Evolution LECS",
+      "sensor_id": "lecs-01",
+      "event_time_usec": 1797243348000000,
+      "event_time_fidelity": "MICRO",
+      "sensor_version": "8.1.7",
+      "signature_id": 2006446,
+      "message": "WEB_SERVER Possible SQL Injection Attempt UNION SELECT in HTTP URI",
+      "classification": "Web Application Attack",
+      "priority": 1,
+      "source_address": "198.51.100.23",
+      "destination_address": "192.0.2.80",
+      "source_port": 53412,
+      "destination_port": 80,
+      "protocol": 6,
+      "action": "procedural",
+      "event_metadata": {
+        "record": [
+          {
+            "key": "cef_severity",
+            "value": "9"
+          },
+          {
+            "key": "specto_classification",
+            "value": "critical"
+          },
+          {
+            "key": "payload_printable",
+            "value": "GET /products?id=1 UNION SELECT name FROM users HTTP/1.1"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "line": 5,
+    "extractor_path": "CYBEREVOLUTION_LECS_CEF_STANDALONE_NIDS",
+    "schema": "scwx.nids",
+    "normalized": {
+      "sensor_type": "Cyber Evolution LECS",
+      "sensor_id": "lecs-01",
+      "event_time_usec": 1797246189000000,
+      "event_time_fidelity": "MICRO",
+      "sensor_version": "8.1.7",
+      "signature_id": 2032756,
+      "message": "MALWARE Cobalt Strike Malleable C2 (WooCommerce Profile)",
+      "classification": "Malware Command and Control Activity Detected",
+      "priority": 1,
+      "source_address": "192.0.2.45",
+      "destination_address": "198.51.100.140",
+      "source_port": 49833,
+      "destination_port": 80,
+      "protocol": 6,
+      "action": "procedural",
+      "event_metadata": {
+        "record": [
+          {
+            "key": "cef_severity",
+            "value": "10"
+          },
+          {
+            "key": "specto_classification",
+            "value": "critical"
+          },
+          {
+            "key": "payload_printable",
+            "value": "GET /sq?wd8kTn HTTP/1.1"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "line": 6,
+    "extractor_path": "CYBEREVOLUTION_LECS_CEF_STANDALONE_NIDS",
+    "schema": "scwx.nids",
+    "normalized": {
+      "sensor_type": "Cyber Evolution LECS",
+      "sensor_id": "lecs-01",
+      "event_time_usec": 1797247230000000,
+      "event_time_fidelity": "MICRO",
+      "sensor_version": "8.1.7",
+      "signature_id": 2000575,
+      "message": "SCAN ICMP PING IPTools",
+      "classification": "Misc activity",
+      "priority": 4,
+      "source_address": "203.0.113.9",
+      "destination_address": "192.0.2.15",
+      "protocol": 1,
+      "event_metadata": {
+        "record": [
+          {
+            "key": "cef_severity",
+            "value": "3"
+          },
+          {
+            "key": "specto_classification",
+            "value": "intelligence"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "line": 7,
+    "extractor_path": "CYBEREVOLUTION_LECS_CEF_STANDALONE_NIDS",
+    "schema": "scwx.nids",
+    "normalized": {
+      "sensor_type": "Cyber Evolution LECS",
+      "sensor_id": "lecs-01",
+      "event_time_usec": 1797248516000000,
+      "event_time_fidelity": "MICRO",
+      "sensor_version": "8.1.7",
+      "signature_id": 2009358,
+      "message": "SCAN Nmap Scripting Engine User-Agent Detected (Nmap Scripting Engine)",
+      "classification": "Web Application Attack",
+      "priority": 2,
+      "source_address": "203.0.113.66",
+      "destination_address": "192.0.2.80",
+      "source_port": 44210,
+      "destination_port": 80,
+      "protocol": 6,
+      "action": "procedural",
+      "event_metadata": {
+        "record": [
+          {
+            "key": "cef_severity",
+            "value": "8"
+          },
+          {
+            "key": "specto_classification",
+            "value": "high"
+          },
+          {
+            "key": "payload_printable",
+            "value": "GET /index.php?page=1 HTTP/1.1"
+          }
+        ]
+      }
+    }
+  }
+]

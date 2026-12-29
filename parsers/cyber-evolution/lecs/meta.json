@@ -1,0 +1,31 @@
+{
+  "vendor": "Cyber Evolution",
+  "product": "LECS",
+  "aliases": [
+    "Cyberevolution",
+    "Specto"
+  ],
+  "versions": [
+    "8.1"
+  ],
+  "format": "cef",
+  "ship_method": "syslog",
+  "author": "Aaronjacobs000",
+  "license": "MIT",
+  "sample_source": "synthetic",
+  "reference_time": "2026-12-15T00:00:00Z",
+  "tested": {
+    "emulator": "0.1.0",
+    "tenant": "2026-12-30"
+  },
+  "summary": "This parser reads alerts from the Specto engine on a Cyber Evolution LECS network detection appliance, sent as CEF over syslog to the data collector. Every alert goes to NIDS. With thanks to Mauro Pisoni, whose parser this one is based on.",
+  "notes": "Setup:\n- Send the LECS appliance's CEF syslog to the data collector. A line can come through a relay: the root parser takes off both syslog headers and keeps the appliance's host name as sensor_id.\n\nField mapping:\n- Every line is a Specto alert and goes to NIDS: the rule SID as signature_id, the rule name as message, cat (the rule's class) as classification, the addresses, ports and protocol, and cs2 (the Raises action) as action.\n- priority comes from the CEF header severity: 9 and 10 give 1, 7 and 8 give 2, 4 to 6 give 3, and 0 to 3 give 4.\n- event_metadata holds the header severity, the cs1 Specto classification level (critical, high, alert, movement or intelligence) and the cs5 printable payload, read whole when it holds an unescaped =.\n\nTime:\n- The lines carry no time of their own, so the event time is the syslog header's, read as UTC in the current year.\n\nSources and licenses:\n- Cyber Evolution doesn't publish its CEF format. The header, the extension keys and the labels follow lines from a LECS 8.1.7 appliance.\n- In those lines the SID and name are an Emerging Threats Open rule's, with the ET prefix taken off the name, and cat is the rule's classtype text, so the samples use real ET Open SIDs, names and classtypes.\n\nMade up in the samples:\n- Every address, host name, port, process ID, packet and payload is made up.\n\nTesting:\n- Passed Run Test in a lab tenant on 2026-12-30: 93 of 93 fields matched the emulator in each of 3 runs.\n- No built-in parser claimed these lines. This parser took every one of them in 10 of 10 runs on their own, and in 10 of 10 mixed with Palo Alto Networks, Fortinet and Check Point CEF lines.\n\nKnown gaps:\n- The values cs2 can take and the order of the cs1 levels aren't documented, so blocked isn't set and cs1 doesn't set priority.\n- cs4, the packet, stays in original_data only.\n- Only Specto alerts have been seen. Any other lecs_onprem CEF line, such as a system or Raises log, would land in NIDS too.",
+  "parsers": [
+    {
+      "name": "CYBEREVOLUTION_LECS_CEF_STANDALONE_NIDS",
+      "file": "CYBEREVOLUTION_LECS_CEF_STANDALONE_NIDS.parser.txt",
+      "role": "standalone",
+      "schema": "scwx.nids"
+    }
+  ]
+}
