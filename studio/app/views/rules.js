@@ -8,7 +8,7 @@ import { loadRuleEntry, loadEntry, githubUrl } from '../library-client.js';
 import { renderMarkdown } from '../markdown.js';
 import { notesView, searchList } from './common.js';
 import { starSlot, popularSlot } from '../stars.js';
-import { compileRules, ruleHits, ruleSearchText, testedState, parserLabel, SEVERITIES, SEVERITY_BANDS } from '../../core/rules.js';
+import { compileRules, ruleHits, ruleSearchText, testedState, parserLabel, groupByLabel, SEVERITIES, SEVERITY_BANDS } from '../../core/rules.js';
 import { qlName } from '../../core/ql.js';
 import { aliasesOf } from '../../core/library.js';
 
@@ -263,7 +263,7 @@ function drawCase(root, e) {
   root.append(grid);
   const left = h('section', { class: 'panel' }, h('h2', { text: 'About this case rule' }), m.summary ? h('p', { class: 'lead', text: m.summary }) : null, kv([
     ['Collects', det ? h('span', {}, h('a', { href: `#/rules/${det.id}`, text: det.meta.title }), `: ${(c.collects || []).join(', ')}`) : (c.collects || []).join(', ')],
-    ['Groups by', (c.group_by || []).every((g) => /alertSourceIPs/.test(g)) && (c.group_by || []).length ? 'Source IP, with the rule\'s name added so other case rules can\'t add to these cases' : h('span', { class: 'mono', text: (c.group_by || []).join(', ') })],
+    ['Groups by', groupByLabel(c.group_by) || h('span', { class: 'mono', text: (c.group_by || []).join(', ') })],
     ['Case', c.template ? `${c.template.type === 'SECURITY_INVESTIGATION' ? 'Security Case (Investigation on tenants with the newer case types)' : c.template.type}, priority ${c.template.priority}, template ${c.template.name}, no assignee` : null],
     ['Ships as', 'Test state'],
     ['Scope', 'One tenant, or a partner for every child tenant'],
