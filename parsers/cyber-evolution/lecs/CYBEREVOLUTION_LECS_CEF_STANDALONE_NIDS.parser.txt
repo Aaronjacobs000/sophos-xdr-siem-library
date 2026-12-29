@@ -1,0 +1,90 @@
+!SAMPLE=Dec 14 09:27:41 192.0.2.10 Dec 14 09:27:41 lecs-01 specto_engine[41022] CEF:0|Cyberevolution|lecs_onprem|8.1.7|2027237|RPC DCERPC SVCCTL - Remote Service Control Manager Access|6|src=192.0.2.31 dst=192.0.2.20 spt=51544 dpt=135 proto=TCP cs1=alert cs1Label=specto classification cat=Attempted User Privilege Gain
+!SAMPLE=Dec 14 10:15:48 lecs-01 specto_engine[41022] CEF:0|Cyberevolution|lecs_onprem|8.1.7|2006446|WEB_SERVER Possible SQL Injection Attempt UNION SELECT in HTTP URI|9|src=198.51.100.23 dst=192.0.2.80 spt=53412 dpt=80 proto=TCP cs1=critical cs1Label=specto classification cs2=procedural cs2Label=raises action cat=Web Application Attack cs4=474554202f70726f64 cs4Label=packet cs5=GET /products?id=1 UNION SELECT name FROM users HTTP/1.1 cs5Label=payload_printable
+!CONFIRMWITH=PATTERN
+!CONFIRMSTRING=CEF:\d+\|Cyberevolution\|lecs_onprem\|
+!SCHEMA=scwx.nids
+
+# Parser Studio 0.1.0: https://github.com/Aaronjacobs000/sophos-xdr-siem-library
+# Emulator result, not run in Sophos NG-SIEM. Test with Parse Message and Run Test before you turn it on.
+# Source: Cyber Evolution LECS appliance, Specto engine alerts in CEF over syslog to the data collector:
+#   CEF:0|Cyberevolution|lecs_onprem|<version>|<rule SID>|<rule name>|<severity 0-10>|src=... cs1=<level> cat=<rule class>
+# Standalone parser for the NIDS schema: every line is a Specto alert.
+# Setting source_address and destination_address lets the IP Watchlist detector use these events.
+# In the lines seen so far the SID and name are an Emerging Threats rule's, with "ET " taken off the
+# name, and cat is that rule's classtype text. So the name goes to message and cat to classification,
+# as in the Suricata entry. Extension keys: cs1 the Specto classification level, cs2 the Raises
+# action, cs4 the packet, cs5 the printable payload. The syslog header gives sensor_id and the time.
+
+v = CEF(originalData$)
+
+sensorType$ = "Cyber Evolution LECS"
+version = STRING(v[3])
+sensorVersion$ = IF version != "" THEN version ELSE NULL
+
+sigText = STRING(v[4])
+sig = sigText|^(?P<n>\d{1,9})$
+signatureId$ = IF sig["n"] != "" THEN INT(sig["n"], 10) ELSE NULL
+name = STRING(v[5])
+message$ = IF name != "" THEN name ELSE NULL
+cat = STRING(v["cat"])
+classification$ = IF cat != "" THEN cat ELSE NULL
+
+# priority takes 1 as the highest, as Suricata and Snort do, from the CEF header severity (0 to 10):
+# 9 and 10 give 1, 7 and 8 give 2, 4 to 6 give 3, 0 to 3 give 4.
+sevText = STRING(v[6])
+sevNum = sevText|^(?P<n>\d{1,2})$
+s = INT(IF STRING(sevNum["n"]) != "" THEN sevNum["n"] ELSE "0", 10)
+priority$ = IF STRING(sevNum["n"]) != "" THEN 4 ELSE NULL
+priority$ = IF s >= 4 THEN 3 ELSE priority$
+priority$ = IF s >= 7 THEN 2 ELSE priority$
+priority$ = IF s >= 9 THEN 1 ELSE priority$
+
+src = STRING(v["src"])
+dst = STRING(v["dst"])
+sourceAddress$ = IF src != "" THEN src ELSE NULL
+destinationAddress$ = IF dst != "" THEN dst ELSE NULL
+sptText = STRING(v["spt"])
+spt = sptText|^(?P<n>\d{1,5})$
+dptText = STRING(v["dpt"])
+dpt = dptText|^(?P<n>\d{1,5})$
+sourcePort$ = IF spt["n"] != "" THEN INT(spt["n"], 10) ELSE NULL
+destinationPort$ = IF dpt["n"] != "" THEN INT(dpt["n"], 10) ELSE NULL
+
+# protocol takes the IANA number. LECS logs a name; a number is kept as is.
+protoText = UPPERCASE(STRING(v["proto"]))
+protoNum = protoText|^(?P<n>\d{1,3})$
+protocol$ = IF protoNum["n"] != "" THEN INT(protoNum["n"], 10) ELSE NULL
+protocol$ = IF protoText == "ICMP" THEN 1 ELSE protocol$
+protocol$ = IF protoText == "IGMP" THEN 2 ELSE protocol$
+protocol$ = IF protoText == "TCP" THEN 6 ELSE protocol$
+protocol$ = IF protoText == "UDP" THEN 17 ELSE protocol$
+protocol$ = IF protoText == "GRE" THEN 47 ELSE protocol$
+protocol$ = IF protoText == "ESP" THEN 50 ELSE protocol$
+protocol$ = IF protoText == "AH" THEN 51 ELSE protocol$
+protocol$ = IF protoText == "ICMPV6" OR protoText == "IPV6-ICMP" THEN 58 ELSE protocol$
+protocol$ = IF protoText == "SCTP" THEN 132 ELSE protocol$
+
+# cs2 is the action the Raises engine took, such as procedural. Its values aren't documented, so
+# blocked isn't set.
+act = STRING(v["cs2"])
+action$ = IF act != "" THEN act ELSE NULL
+
+# cs5 is the printable payload. A payload with an unescaped =, as in GET /a?id=1 HTTP/1.1, makes
+# CEF() cut the value at the word before the =, so then the whole value is read from the line.
+cs5Line = originalData$|(?:^|[\s|])cs5=(?P<v>.*?)(?:\s+[A-Za-z_][A-Za-z0-9_.-]*[=]|\s*$)
+cs5Raw = STRING(cs5Line["v"])
+cs5Eq = cs5Raw|(?:^|[^\\])(?P<e>[=])
+payload = IF cs5Eq["e"] != "" THEN cs5Raw ELSE STRING(v["cs5"])
+
+# The header severity, the cs1 level (critical, high, alert, movement or intelligence) and the
+# payload go to event_metadata. Assign the list first: reading eventMetadata$.record$ before it is
+# set fails the event.
+m1.key$ = "cef_severity"
+m1.value$ = sevText
+eventMetadata$.record$ = [m1]
+m2.key$ = "specto_classification"
+m2.value$ = STRING(v["cs1"])
+eventMetadata$.record$ = IF m2.value$ != "" THEN eventMetadata$.record$ + [m2] ELSE eventMetadata$.record$
+m3.key$ = "payload_printable"
+m3.value$ = payload
+eventMetadata$.record$ = IF payload != "" THEN eventMetadata$.record$ + [m3] ELSE eventMetadata$.record$
