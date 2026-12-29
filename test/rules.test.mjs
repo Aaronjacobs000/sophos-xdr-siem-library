@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseQuery, matches, ruleQueryProblems, regexLimits, pinnedSensorTypes, schemaFromQlName, valuesAt, QlError } from '../studio/core/ql.js';
-import { compileRules, ruleHits, compareTests, testedState, parserLabel, ruleSearchText } from '../studio/core/rules.js';
+import { compileRules, ruleHits, compareTests, testedState, parserLabel, groupByLabel, ruleSearchText } from '../studio/core/rules.js';
 import { aliasesOf } from '../studio/core/library.js';
 import { validateRuleEntry, crossLibraryProblems, coveragePatterns, sharedTechniques, readCaseRuleYaml, caseRuleTitles } from '../tools/lib/rules.mjs';
 import { loadRules, loadRuleEntry, loadCoverage } from '../tools/lib/fs-rules.mjs';
@@ -546,4 +546,13 @@ test('the Rules search finds rule entries by the aliases of the parser they need
     const found = rules.filter((r) => ruleSearchText(r.meta, [], aliasesOf(parserOf(r.meta) && parserOf(r.meta).meta)).includes(q)).map((r) => r.id).sort();
     assert.deepEqual(found, ['ibm/ibm-i-one-case-per-system', 'ibm/ibm-i-security-changes-and-intrusion-events'], q);
   }
+});
+
+test('the page names every address a case rule groups by', async () => {
+  const label = async (id) => groupByLabel((await readCaseRuleYaml(await readFile(path.join(ROOT, 'rules', id, 'case-rule.yaml'), 'utf8'))).rule.group_by);
+  assert.match(await label('huawei/huawei-usg-one-case-per-inside-host'), /^Source IP, with the rule's name/);
+  assert.match(await label('cyber-evolution/lecs-one-case-per-source-and-destination-pair'), /^Source IP and destination IP, with the rule's name/);
+  assert.equal(await label('qnap/qnap-one-case-per-nas'), null);
+  assert.equal(groupByLabel([]), null);
+  assert.equal(groupByLabel(undefined), null);
 });

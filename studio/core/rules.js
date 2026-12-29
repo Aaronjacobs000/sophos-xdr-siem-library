@@ -90,6 +90,15 @@ export function testedState(meta) {
   return { key: 'offline', label: 'offline checks only', tone: 'amber' };
 }
 
+// What a case rule groups by, in words, for a rule that groups on addresses, or null when it groups
+// on anything else and the page shows the expression.
+export function groupByLabel(groupBy) {
+  const g = Array.isArray(groupBy) ? groupBy : [];
+  if (!g.length || !g.every((x) => /alertSourceIPs/.test(x))) return null;
+  const what = g.some((x) => /alertDestinationIPs/.test(x)) ? 'Source IP and destination IP' : 'Source IP';
+  return `${what}, with the rule's name added so other case rules can't add to these cases`;
+}
+
 // A parser entry's name on the page: its vendor and product, or the product alone when it already
 // starts with the vendor's name, such as 1Password Business.
 export function parserLabel(meta) {
