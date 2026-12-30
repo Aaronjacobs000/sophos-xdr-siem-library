@@ -185,6 +185,18 @@ test('scan and reset health: with no host asset resolved and no other device, sa
   }
 });
 
+test('scan and reset health: say when the case has more host assets than the 50 that are read', () => {
+  const some = (n) => Array.from({ length: n }, (_, i) => `${10000000 + i}-2222-4333-8444-555555555555`);
+  const note = 'The case has 51 host assets; only the first 50 were read.';
+  for (const [name] of DEVICES) {
+    const over = run(name, { assets: some(51) });
+    for (const text of [over.message, over.comment]) assert.ok(text.includes(note), text);
+    const all = run(name, { assets: some(50) });
+    assert.doesNotMatch(all.message + all.comment, /only the first 50 were read/);
+    assert.equal(over.status, all.status);
+  }
+});
+
 test('reset health: only a run that ended SUCCESS counts as already run for the close', () => {
   const name = 'sophos/sophos-endpoint-reset-health-on-case-close';
   const live = { configuration: { device_groups: ['g1'], dry_run: false } };

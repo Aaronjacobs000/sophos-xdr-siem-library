@@ -23,7 +23,7 @@ documentation: |
     | All groups | Scan devices in any group, or in none | Off |
     | Most devices per run | A run with more devices in scope scans none | 5 |
     | Include Sophos-managed cases | Also act on cases Sophos MDR manages | Off |
-changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200. A host asset that can't be resolved to a device is now named, and the run ends PARTIAL, or FAIL when no device is left. Before, it was left out without a word.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200. A host asset that can't be resolved to a device is now named, and the run ends PARTIAL, or FAIL when no device is left. Before, it was left out without a word. A case with more than 50 host assets gets a line saying only the first 50 were read.
 tags:
     - Type:Response
 connectorCategories:
@@ -275,6 +275,7 @@ dsl:
                 (size(devices.variables.missing) > 0 ? ['Not found in Sophos Endpoint: ' + devices.variables.missing.join(', ') + '.'] : []) +
                 (size(hosts.variables.list) > 50 ? ['The case names ' + string(size(hosts.variables.list)) + ' devices; only the first 50 were read.'] : [])) +
                 (unread.variables.what != '' && size(hosts.variables.list) > 0 ? ['The case ' + unread.variables.what + ' could not be read, so this may not be every device the case names.'] : []) +
+                (size(asset_ids.variables.list) > 50 ? ['The case has ' + string(size(asset_ids.variables.list)) + ' host assets; only the first 50 were read.'] : []) +
                 (size(unread.variables.assets) > 0 ? ['Host assets that could not be resolved to a device: ' + unread.variables.assets.join(', ') + '.'] : []) +
                 (detections_read.variables.cut != '' ? [detections_read.variables.cut] : [])
         - name: comment
