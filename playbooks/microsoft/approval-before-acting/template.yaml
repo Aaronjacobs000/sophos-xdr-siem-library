@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_M365_Approval_Before_Acting
-version: 2.0.0
+version: 2.0.1
 title: Approval before acting (unofficial)
 description: Runs the actions that the library's account takeover cleanup, phishing purge and ransomware containment chain playbooks hold for approval, once someone approves the request in Teams or Slack through the library's chat bridge. It trusts only a decision the chat bridge's own API credential wrote and a request a playbook wrote, does nothing on a denied or expired request, runs each request once, and records the approver and the outcome on the case. It starts in dry run. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -41,7 +41,7 @@ documentation: |
     | Bridge comment prefix | The chat bridge's BRIDGE_COMMENT_PREFIX | `[chat-sync]` |
     | Allowed actions | The actions this playbook may run; others in a request are skipped | All eight |
     | Max actions per request | A request with more actions runs none | 50 |
-changeNotes: Runs endpoint.isolate, the host isolation the Ransomware containment chain holds for approval, through the Sophos Endpoint connector. A major version because the configured playbook now needs a Sophos Endpoint connection.
+changeNotes: A run that can't read the case or its comments now ends FAIL. Before, it said so but ended SUCCESS as skipped.
 tags:
     - Category:IAM
     - Category:Email
@@ -485,9 +485,9 @@ dsl:
             comment: text.variables.body
         - name: finish
           let:
-            status: "verdict.variables.result in ['claim_failed', 'unreadable'] || results.variables.list.exists(r, r.result == 'failed') || (text.variables.body != '' && !has(comment, 'outputs.comment.id')) ? 'FAIL' : 'SUCCESS'"
+            status: "verdict.variables.result in ['claim_failed', 'unreadable'] || gate2.variables.stop.endsWith(' could not be read, so nothing was done.') || results.variables.list.exists(r, r.result == 'failed') || (text.variables.body != '' && !has(comment, 'outputs.comment.id')) ? 'FAIL' : 'SUCCESS'"
             message: >-
-                verdict.variables.result == 'ignored' ? 'Skipped: ' + gate2.variables.stop :
+                verdict.variables.result == 'ignored' ? (gate2.variables.stop.endsWith(' could not be read, so nothing was done.') ? '' : 'Skipped: ') + gate2.variables.stop :
                 verdict.variables.result == 'claim_failed' ? 'Recording the decision on the case failed, so nothing ran: ' + (has(claim, 'status.error') ? (type(claim.status.error) == type('') ? claim.status.error : toString(claim.status.error)) : 'no reply') :
                 text.variables.body.replace('**', '').replace('\n\n', ' ').replace('\n', ' ') +
                 (has(comment, 'outputs.comment.id') ? ' Recorded on the case.' : ' Adding the comment to the case failed.')

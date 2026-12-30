@@ -212,3 +212,42 @@ test('reset health: only a run that ended SUCCESS counts as already run for the 
     assert.deepEqual([next.status, next.message, next.comment], ['SUCCESS', 'Skipped: The playbook already ran for this close, so nothing was reset again.', '']);
   }
 });
+
+// The playbooks that read a case but not its detections: the event that starts each, and what each says when the case can't be read.
+const DECISION = '[chat-sync] Approval decision: approve AP-7K2M9QX4 by Jane Analyst via Teams.';
+const CASE_READERS = {
+  'microsoft/teams-case-chat-sync': { inputs: { event: 'Create' }, unread: 'The case could not be read, so nothing was posted.', other: 'The case is below the minimum severity, so nothing was posted.' },
+  'slack/slack-case-chat-sync': { inputs: { event: 'Create' }, unread: 'The case could not be read, so nothing was posted.', other: 'The case is below the minimum severity, so nothing was posted.' },
+  'rewst/rewst-case-handoff': { inputs: { event: 'Create' }, unread: 'The case could not be read, so nothing was sent.', other: 'The case is below the minimum severity, so nothing was sent.' },
+  'microsoft/approval-before-acting': {
+    inputs: { event: 'Comment Added', configuration: { bridge_author: 'bridge' }, delta: { comment: { id: 'd1', comment: DECISION, authorId: 'bridge' } } },
+    unread: 'The case could not be read, so nothing was done.',
+    other: 'Skipped: The decision was not written by the chat bridge (Chat bridge author ID), or was edited, so it was ignored and nothing was written to the case.',
+  },
+};
+function readCase(name, theCase, comments = { outputs: { comments: [] } }) {
+  const { delta, ...inputs } = CASE_READERS[name].inputs;
+  const acted = [];
+  const answer = (fn) => {
+    if (fn === 'Taegis.Case.queryCustom') return theCase;
+    if (fn === 'Taegis.Case.getComments') return comments;
+    acted.push(fn);
+    return ERROR;
+  };
+  const { status, message } = runPlaybook(loadPlaybook(name), { ...inputs, case: { id: 'c1', ...(delta && { delta }) } }, answer);
+  return { status, message, acted };
+}
+for (const [name, p] of Object.entries(CASE_READERS)) {
+  test(`${name}: a case that can't be read ends FAIL, and one it has no business with ends as it did`, () => {
+    for (const theCase of [ERROR, { outputs: {} }, { outputs: { case: null } }]) assert.deepEqual(readCase(name, theCase), { status: 'FAIL', message: p.unread, acted: [] });
+    assert.deepEqual(readCase(name, { outputs: { case: { id: 'c1', severity: 2 } } }), { status: 'SUCCESS', message: p.other, acted: [] });
+  });
+}
+
+test('approval before acting: case comments that can\'t be read end FAIL, and a decision with no readable request ID is still ignored', () => {
+  const name = 'microsoft/approval-before-acting';
+  assert.deepEqual(readCase(name, { outputs: { case: { id: 'c1' } } }, ERROR), { status: 'FAIL', message: 'The case comments could not be read, so nothing was done.', acted: [] });
+  const bad = { configuration: { bridge_author: 'bridge' }, case: { id: 'c1', delta: { comment: { id: 'd1', comment: '[chat-sync] Approval decision: approve it by Jane Analyst via Teams.' } } } };
+  const r = runPlaybook(loadPlaybook(name), bad, () => ERROR);
+  assert.deepEqual([r.status, r.message], ['SUCCESS', 'Skipped: The approval decision could not be read, so it was ignored.']);
+});
