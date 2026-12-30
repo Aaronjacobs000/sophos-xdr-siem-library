@@ -34,6 +34,7 @@ This moves your Canary cases out of the Sophos MDR team's queue and into yours. 
 It neither blocks nor isolates when:
 
 - Allowed addresses is empty, has an entry it can't read, or holds the source address.
+- The case's detections can't be read. The run then finishes as FAIL.
 - The case has no source address, or more than one.
 - More than one device could have had the address, counting every tenant it acts in. A device counts when it's online now, or was last seen less than an hour before the touch or after it.
 - The Canary event names a source host and the device with that address has another name.

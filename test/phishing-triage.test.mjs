@@ -86,8 +86,8 @@ test('a run by hand searches any region letter with five or more digits by short
   }
 });
 
-test('the 1.1.2 change notes describe the short ID format fix, not an earlier change', () => {
-  assert.equal(TEMPLATE.version, '1.1.2');
-  assert.match(TEMPLATE.changeNotes, /P-12345/);
-  assert.doesNotMatch(TEMPLATE.changeNotes, /Ask for approval first/);
+test('the 1.1.3 change notes describe the failed read fix, not an earlier change', () => {
+  assert.equal(TEMPLATE.version, '1.1.3');
+  assert.match(TEMPLATE.changeNotes, /detections can't be read/);
+  assert.doesNotMatch(TEMPLATE.changeNotes, /P-12345|Ask for approval first/);
 });

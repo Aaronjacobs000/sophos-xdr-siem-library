@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Ransomware_Containment_Chain_No_M365
-version: 1.0.0
+version: 1.0.1
 title: Ransomware containment chain without Microsoft 365 (unofficial)
 description: The Ransomware containment chain without its Microsoft 365 user step. On a Critical ransomware or hands-on-keyboard detection, or by hand from a case, isolates the host, turns on Adaptive Attack Protection, blocks the file hash, collects forensic logs, pages on-call and comments a timeline on the case. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -21,7 +21,7 @@ documentation: |
     - Dry run is on until you turn it off. It records what it would do, and still pages.
     - Each step has a per-run limit, servers aren't isolated unless you turn that on, and excluded devices are never touched.
     - It never blocks the hashes of a detection that names a file on Never block or under Windows\System32 or SysWOW64, which often carry the hash of the Windows program the attacker ran.
-changeNotes: First version
+changeNotes: A run from a case that can't read the case or its detections now says so and ends FAIL. Before, it said the detections named no device or hash, or that it had skipped the case, and ended SUCCESS. A case with more than 200 detections gets a line saying only the first 200 were read.
 tags:
     - Category:Endpoint
     - Type:Response
@@ -285,6 +285,20 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id metadata { title severity } entities { entities }'
             limit: 200
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        - name: detections_count
+          condition: "check.variables.stop == '' && setup.variables.source == 'case'"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id detectionsCount'
+        - name: detections_read
+          let:
+            failed: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
+            cut: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
         - name: matched
           let:
             list: >-
@@ -480,6 +494,8 @@ dsl:
           let:
             steps: >-
                 check.variables.stop != '' ? [] :
+                detections_read.variables.failed ? [{'when': setup.variables.started, 'result': 'failed', 'text': 'The case detections could not be read, so nothing was done.'}] :
+                (detections_read.variables.cut != '' ? [{'when': setup.variables.started, 'result': 'skipped', 'text': detections_read.variables.cut}] : []) +
                 (device_gate.variables.problem != '' ? [{'when': setup.variables.started, 'result': 'failed', 'text': device_gate.variables.problem}] :
                  size(evidence.variables.hosts) == 0 ? [{'when': setup.variables.started, 'result': 'skipped', 'text': 'The detections name no device, so nothing was isolated or changed on a device.'}] : []) +
                 found.variables.steps + group_step.variables.steps + people.variables.steps + hash_step.variables.steps +
@@ -532,7 +548,7 @@ dsl:
           let:
             head: >-
                 (request.variables.needed && !case_ref.variables.on_hold ? '**Approval needed: Ransomware containment chain**' : '**Ransomware containment chain (automated)**') +
-                (setup.variables.source == 'detection' ? '\nFrom the detection ' + detectionTitle(setup.variables.detection) + ' (' + detectionSeverityNice(setup.variables.detection) + '). Times are UTC.' : '\nRun from the case on ' + string(size(matched.variables.list)) + ' detections at or above Minimum severity. Times are UTC.')
+                (setup.variables.source == 'detection' ? '\nFrom the detection ' + detectionTitle(setup.variables.detection) + ' (' + detectionSeverityNice(setup.variables.detection) + '). Times are UTC.' : detections_read.variables.failed ? '\nRun from the case. Times are UTC.' : '\nRun from the case on ' + string(size(matched.variables.list)) + ' detections at or above Minimum severity. Times are UTC.')
             lines: "(case_ref.variables.on_hold ? ['- Ask for approval first needs a case to hold the request, and this run has none, so the isolation and the user steps did not run. Contain them by hand.'] : []) + timeline.variables.steps.map(s, '- ' + s.when + ' ' + s.text)"
         # Page on-call. The chat templates post to a webhook URL that works as a key, and the execution log records request URLs, so nolog.
         - name: page
@@ -580,10 +596,11 @@ dsl:
         - name: finish
           let:
             status: >-
-                check.variables.stop == '' && (timeline.variables.steps.exists(s, s.result == 'failed') || page_line.variables.failed || case_ref.variables.on_hold ||
-                (final.variables.body != '' && !has(comment, 'outputs.comment.id'))) ? 'FAIL' : 'SUCCESS'
+                check.variables.stop != '' ? (check.variables.stop.startsWith('The case could not be read') ? 'FAIL' : 'SUCCESS') :
+                timeline.variables.steps.exists(s, s.result == 'failed') || page_line.variables.failed || case_ref.variables.on_hold ||
+                (final.variables.body != '' && !has(comment, 'outputs.comment.id')) ? 'FAIL' : 'SUCCESS'
             message: >-
-                check.variables.stop != '' ? 'Skipped: ' + check.variables.stop :
+                check.variables.stop != '' ? (check.variables.stop.startsWith('The case could not be read') ? '' : 'Skipped: ') + check.variables.stop :
                 (words.variables.lines + page_line.variables.text).map(l, l.substring(2)).join(' ') + (size(words.variables.lines + page_line.variables.text) == 0 ? 'Every step is off, so nothing was done.' : '') +
                 (request.variables.needed && !case_ref.variables.on_hold ? ' Asked for approval: request ' + request.variables.id + ' on ' + case_ref.variables.short + '.' : '') +
                 (final.variables.body == '' ? ' No case holds this, so the timeline is only in this execution.' : has(comment, 'outputs.comment.id') ? ' Recorded on the case.' : ' Adding the timeline to the case failed.')

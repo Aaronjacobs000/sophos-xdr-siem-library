@@ -114,6 +114,7 @@ function run(tenants, { ips = [IP], hosts = [], age = 10, ...settings } = {}) {
     return { outputs: { comment: { id: 'x' } } };
   };
   runTasks(PLAYBOOK, vars, null, 'check', call);
+  vars.detections_read = { variables: { failed: false, cut: '' } };
   vars.touches = { variables: { list: [{}] } };
   vars.source = { variables: { ips, ip: ips.length === 1 ? ips[0] : '', hosts, touched: NOW - age * 60, show: { what: 'SSH Login Attempt', canary: 'files01', item: '', user: '' } } };
   runTasks(PLAYBOOK, vars, 'lists', null, call);

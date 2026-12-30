@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_M365_AccountTakeover_Cleanup
-version: 1.2.0
+version: 1.2.1
 title: Microsoft 365 account takeover cleanup (unofficial)
 description: When a Sophos ITDR leaked credential finding, a detection or an analyst flags a Microsoft 365 account as taken over, resets the user's password, revokes their sign-in sessions, makes them change their password at the next sign-in, turns off inbox rules that forward, redirect or delete mail, confirms the user as compromised in Entra ID where the tenant has Entra ID P2, and records the inbox rules before and after on the case. It starts in dry run, which only records what it would do, and can ask for approval in Teams or Slack before it acts. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -44,7 +44,7 @@ documentation: |
     | Ask for approval first | Write an approval request in place of acting | Off |
     | Approval window (hours) | How long a request stays open | 4 |
     | Bridge name | The chat bridge's Teams @mention name | Fusion |
-changeNotes: New Ask for approval first input. A run that would change anything writes an approval request on the case in place of acting, and the Approval before acting playbook runs it once someone approves it through the chat bridge.
+changeNotes: A run from a case whose detections can't be read now says so. Before, it said no detection named a user. A case that can't be read now ends FAIL, where it ended SUCCESS. The comment on a case with more than 200 detections says only the first 200 were read.
 tags:
     - Category:IAM
     - Type:Response
@@ -281,6 +281,20 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id metadata { title severity } entities { entities }'
             limit: 200
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        - name: detections_count
+          condition: "check.variables.stop == '' && setup.variables.source == 'case'"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id detectionsCount'
+        - name: detections_read
+          let:
+            failed: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
+            cut: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
         - name: matched
           let:
             list: >-
@@ -306,6 +320,7 @@ dsl:
           let:
             problem: >-
                 check.variables.stop != '' ? '' :
+                detections_read.variables.failed ? 'The case detections could not be read, so nothing was done.' :
                 size(names.variables.list) == 0 ? (setup.variables.source == 'finding' ? 'The finding has no user principal name or object ID, so nothing was done.' : 'No detection names a user principal name in its userName or targetUserName entities, so nothing was done.') :
                 size(scope.variables.in_scope) > setup.variables.max_users ? 'Found ' + string(size(scope.variables.in_scope)) + ' users in scope, more than Max users per run (' + string(setup.variables.max_users) + '), so nothing was done: ' + scope.variables.in_scope.join(', ') + '. Check them and clean them up by hand.' : ''
             go: "check.variables.stop == '' && size(scope.variables.in_scope) > 0 && size(scope.variables.in_scope) <= setup.variables.max_users"
@@ -545,7 +560,7 @@ dsl:
                 (check.variables.stop == '' && size(scope.variables.outside) > 0 ? ['Not acted on, not in a domain on Domains: ' + scope.variables.outside.join(', ') + '.'] : [])
             from: >-
                 setup.variables.source == 'finding' ? 'From the Sophos ITDR finding ' + finding.variables.title + '.' :
-                setup.variables.source == 'detection' ? 'From the detection ' + detectionTitle(setup.variables.detection) + '.' : 'Run from the case.'
+                setup.variables.source == 'detection' ? 'From the detection ' + detectionTitle(setup.variables.detection) + '.' : 'Run from the case.' + (detections_read.variables.cut != '' ? ' ' + detections_read.variables.cut : '')
             lines: >-
                 gate.variables.problem != '' ? ['- ' + gate.variables.problem] :
                 report.variables.results.map(r, '**' + r.user + '**\n' + r.lines.map(l, '- ' + l).join('\n'))
@@ -610,9 +625,9 @@ dsl:
             comment: final.variables.body
         - name: finish
           let:
-            status: "gate.variables.problem != '' || report.variables.results.exists(r, r.result == 'failed') || (request.variables.needed && target.variables.case_id == '') || (final.variables.body != '' && target.variables.case_id != '' && !has(comment, 'outputs.comment.id')) ? 'FAIL' : 'SUCCESS'"
+            status: "check.variables.stop.startsWith('The case could not be read') || gate.variables.problem != '' || report.variables.results.exists(r, r.result == 'failed') || (request.variables.needed && target.variables.case_id == '') || (final.variables.body != '' && target.variables.case_id != '' && !has(comment, 'outputs.comment.id')) ? 'FAIL' : 'SUCCESS'"
             message: >-
-                check.variables.stop != '' ? 'Skipped: ' + check.variables.stop :
+                check.variables.stop != '' ? (check.variables.stop.startsWith('The case could not be read') ? '' : 'Skipped: ') + check.variables.stop :
                 gate.variables.problem != '' ? gate.variables.problem :
                 (request.variables.needed && target.variables.case_id == '' ? 'Ask for approval first needs a case to hold the request, and this run has none, so nothing was done. ' :
                  request.variables.needed ? 'Asked for approval: request ' + request.variables.id + ' on ' + case_ref.variables.short + ', open until ' + request.variables.expires + '. ' : '') +

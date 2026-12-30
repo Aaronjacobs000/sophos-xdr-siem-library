@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Phishing_Triage_Purge
-version: 1.1.2
+version: 1.1.3
 title: Phishing triage and purge (unofficial)
 description: For a phishing email, finds its copies in your Microsoft 365 mailboxes, checks the sender, the authentication results and the links, moves each copy out of the users' folders and records the triage and the mailbox list on the case. Run it from a case whose detections name the email, or by hand with the email's Internet message ID. It never deletes mail, it starts in dry run, which only records what it would do, and it can ask for approval in Teams or Slack before it moves anything. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -39,7 +39,7 @@ documentation: |
     | Ask for approval first | Write an approval request on the case and move nothing; Approval before acting runs it once approved | Off |
     | Approval window (hours) | How long a request stays open | 4 |
     | Bridge name | The chat bridge's @mention name in Teams, for the request's reply line | Fusion |
-changeNotes: A run by hand now finds its case from any short ID in the format Sophos Fusion uses since mid November 2026, the region's letter, a dash and five or more digits such as P-12345 or F-08717, as it does from CSE00042. Before, it searched only CSE and E- short IDs and read any other as a full case ID, so it found no case.
+changeNotes: A run from a case whose detections can't be read now says so. Before, it said no email detection named an Internet message ID. A case that can't be read now ends FAIL, where it ended SUCCESS. The comment on a case with more than 200 detections says only the first 200 were read.
 tags:
     - Category:Email
     - Type:Response
@@ -268,6 +268,20 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id metadata { title } entities { entities } event_ids { event_data }'
             limit: 200
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        - name: detections_count
+          condition: "check.variables.stop == '' && start.variables.source == 'case'"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id detectionsCount'
+        - name: detections_read
+          let:
+            failed: "check.variables.stop == '' && start.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
+            cut: "check.variables.stop == '' && start.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
         # The email events in the case's detections: each has message_id, from_email_address, to_email_address and cc_email_address.
         - name: evidence
           let:
@@ -299,6 +313,7 @@ dsl:
           let:
             problem: >-
                 check.variables.stop != '' ? '' :
+                detections_read.variables.failed ? 'The case detections could not be read, so nothing was done. Run the playbook by hand with the email\'s Internet message ID.' :
                 size(msg.variables.ids) == 0 ? 'No email detection in the case names an Internet message ID, so nothing was done. Run the playbook by hand with the email\'s Internet message ID.' :
                 size(msg.variables.ids) > 1 ? 'The case\'s detections name ' + string(size(msg.variables.ids)) + ' emails and a run acts on one, so nothing was done: ' + msg.variables.ids.join(', ') + '. Run the playbook by hand on each.' : ''
             go: "check.variables.stop == '' && size(msg.variables.ids) == 1"
@@ -567,7 +582,7 @@ dsl:
             name: "setup.variables.destination == 'recoverableitemsdeletions' ? 'Recoverable Items' : setup.variables.destination == 'deleteditems' ? 'Deleted Items' : 'Junk Email'"
         - name: text
           let:
-            from: "start.variables.source == 'case' ? 'Run from the case.' : 'Run by hand on ' + msg.variables.mid + '.'"
+            from: "start.variables.source == 'case' ? 'Run from the case.' + (detections_read.variables.cut != '' ? ' ' + detections_read.variables.cut : '') : 'Run by hand on ' + msg.variables.mid + '.'"
             searched: >-
                 !gate1.variables.go ? [] :
                 ['Searched ' + string(found.variables.searched) + (found.variables.searched == 1 ? ' mailbox' : ' mailboxes') + (setup.variables.directory ? ', including every mailbox listed in your domains' : '') + '.'] +
@@ -624,9 +639,9 @@ dsl:
             comment: final.variables.body
         - name: finish
           let:
-            status: "check.variables.stop == '' && (gate1.variables.problem != '' || gate2.variables.problem != '' || report.variables.mailboxes.exists(m, m.result == 'failed') || (request.variables.needed && target.variables.case_id == '') || (target.variables.case_id != '' && final.variables.body != '' && !has(comment, 'outputs.comment.id'))) ? 'FAIL' : 'SUCCESS'"
+            status: "check.variables.stop.startsWith('The case could not be read') || check.variables.stop == '' && (gate1.variables.problem != '' || gate2.variables.problem != '' || report.variables.mailboxes.exists(m, m.result == 'failed') || (request.variables.needed && target.variables.case_id == '') || (target.variables.case_id != '' && final.variables.body != '' && !has(comment, 'outputs.comment.id'))) ? 'FAIL' : 'SUCCESS'"
             message: >-
-                check.variables.stop != '' ? 'Skipped: ' + check.variables.stop :
+                check.variables.stop != '' ? (check.variables.stop.startsWith('The case could not be read') ? '' : 'Skipped: ') + check.variables.stop :
                 gate1.variables.problem != '' ? gate1.variables.problem :
                 (request.variables.needed && target.variables.case_id == '' ? 'Ask for approval first needs a case to hold the request, and this run has none, so nothing was moved. ' :
                  request.variables.needed ? 'Asked for approval: request ' + request.variables.id + ' on ' + final.variables.ref + ', open until ' + request.variables.expires + '. ' : '') +

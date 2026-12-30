@@ -1,0 +1,139 @@
+// What a playbook says when it can't read its case. Sophos's sub-playbook Taegis.GetCaseDetections answers
+// a failed read with an empty list and succeeds, the same as for a case with no detections, so each playbook
+// that runs it compares the list with the case's own count. Runs each whole template on a made-up case.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadPlaybook, runPlaybook } from './playbook-run.mjs';
+
+const UNREAD = 'The case detections could not be read';
+const HOST = '11111111-2222-4333-8444-555555555555';
+const IOC = { id: 'd', metadata: { title: 'Made-up detection', severity: 0.9 }, entities: { entities: [`hostId:${HOST}`, 'domainName:bad.example.com'] }, event_ids: [] };
+
+// The playbooks that read a case's detections: the most they read, whether a failed read goes on the case as
+// well as in the run message, and what each says and how it ends on a case that has none.
+const PLAYBOOKS = {
+  'sophos/auto-block-network-iocs': { limit: 200, comments: true, none: ['SUCCESS', 'The detections name no IP address, domain or URL, so nothing was blocked. Recorded on the case.'] },
+  'sophos/ioc-reputation-verdict': { limit: 200, comments: false, none: ['SUCCESS', 'No IP address, domain, URL or file hash to look up.'] },
+  'sophos/ransomware-containment-chain': {
+    limit: 200, comments: true,
+    none: ['SUCCESS', '08:00:00 The detections name no device, so nothing was isolated or changed on a device. 08:00:00 The detections and devices name no user, so the user step was skipped. 08:00:00 The detections name no SHA-256 hash to block. 08:00:00 Paged on-call through chat. Recorded on the case.'],
+  },
+  'sophos/ransomware-containment-chain-without-microsoft-365': {
+    limit: 200, comments: true,
+    none: ['SUCCESS', '08:00:00 The detections name no device, so nothing was isolated or changed on a device. 08:00:00 The detections name no SHA-256 hash to block. 08:00:00 Paged on-call through chat. Recorded on the case.'],
+  },
+  'sophos/sophos-endpoint-reset-health-on-case-close': { limit: 200, comments: true, closed: true, none: ['SUCCESS', 'The case names no devices, so nothing was reset.'] },
+  'sophos/sophos-endpoint-scan-case-devices': { limit: 200, comments: false, none: ['FAIL', 'The case names no devices, so nothing was scanned.'] },
+  'thinkst/thinkst-canary-containment': { limit: 100, comments: true, none: ['FAIL', 'Not blocked: Block the source address is off. Not isolated: Isolate the source device is off. Posted to chat. Recorded on the case.'] },
+  'microsoft/malicious-url-click-response': { limit: 200, comments: true, none: ['SUCCESS', 'No detection matches Detection titles, so nothing was done.'] },
+  'microsoft/microsoft-365-account-takeover-cleanup': { limit: 200, comments: true, none: ['FAIL', 'No detection names a user principal name in its userName or targetUserName entities, so nothing was done.'] },
+  'microsoft/phishing-triage-and-purge': { limit: 200, comments: true, none: ['FAIL', 'No email detection in the case names an Internet message ID, so nothing was done. Run the playbook by hand with the email\'s Internet message ID.'] },
+};
+const ERROR = { status: { error: 'Taegis API Error (503): upstream unavailable' } };
+
+// One run from a case. held: how many detections the case has, or null when that can't be read. detections:
+// what the read answers. Every other call fails, except the ones a case needs.
+function run(name, { held = 0, detections = { outputs: { detections: [] } }, caseRead = true, closed = PLAYBOOKS[name].closed === true, assets = [], evidence, comments = [], ...more } = {}) {
+  const said = [];
+  const acted = [];
+  const answer = (fn, inputs) => {
+    if (more[fn]) return more[fn](inputs);
+    switch (fn) {
+      case 'Taegis.Case.queryCustom':
+        if (inputs.fields === 'id detectionsCount') return held === null ? ERROR : { outputs: { case: { id: 'c1', detectionsCount: held } } };
+        return caseRead ? { outputs: { case: { id: 'c1', shortId: 'F-00001', managedBy: 'CUSTOMER', closedAt: closed ? '2027-01-15T07:58:00Z' : null, primaryStatus: { isClosed: closed } } } } : ERROR;
+      case 'Taegis.GetCaseDetections': return detections;
+      case 'Taegis.Wait_For_Case_Processing': return { outputs: {} };
+      case 'Taegis.Case.getEvidence': return evidence ?? { outputs: { evidence: { assetsEvidence: assets.map((assetId) => ({ assetId })) } } };
+      case 'Taegis.Asset.resolve': return { outputs: { hostId: inputs.id } };
+      case 'Taegis.SophosEndpoint.lookupHostIdentifier': return { outputs: { id: inputs.endpoint_id, hostname: 'WKS-0042', group: { id: 'g1' }, type: 'computer' } };
+      case 'Unofficial_SophosEndpoint.getEndpoints': return { outputs: { items: inputs.endpoint_ids.map((id) => ({ id, hostname: 'WKS-0042', group: { id: 'g1' }, os: { platform: 'windows' }, health: { overall: 'suspicious' } })) } };
+      case 'Taegis.Case.getComments': return comments === null ? ERROR : { outputs: { comments } };
+      case 'Taegis.SendNotificationMessage': return { outputs: [{ playbook_title: 'chat', outputs: { success: true } }] };
+      case 'Taegis.Case.addComment': said.push(inputs.comment); return { outputs: { comment: { id: 'x' } } };
+      default: acted.push(fn); return ERROR;
+    }
+  };
+  const configuration = { domains: ['example.com'], device_groups: ['g1'], min_severity: 'High' };
+  const { status, message } = runPlaybook(loadPlaybook(name), { configuration, case: { id: 'c1' } }, answer);
+  return { status, message, comment: said.join('\n'), acted };
+}
+
+for (const [name, p] of Object.entries(PLAYBOOKS)) {
+  test(`${name}: a failed read of the case's detections is named, and the run ends FAIL`, () => {
+    const empty = { outputs: { detections: [] } };
+    for (const [what, options] of [
+      ['an empty list for a case that has 3', { held: 3, detections: empty }],
+      ['an empty list, and the count can\'t be read either', { held: null, detections: empty }],
+      ['the sub-playbook itself failed', { held: 3, detections: ERROR }],
+    ]) {
+      const r = run(name, options);
+      assert.equal(r.status, 'FAIL', what);
+      assert.ok(r.message.includes(UNREAD), `${what}: ${r.message}`);
+      assert.equal(r.comment.includes(UNREAD), p.comments, `${what}: ${r.comment}`);
+      assert.doesNotMatch(r.message + r.comment, /names? no |No detection|No email|No IP address|on 0 detections|Skipped:/, what);
+      assert.deepEqual(r.acted, [], what);
+    }
+  });
+
+  test(`${name}: a case with no detections ends as it did`, () => {
+    const r = run(name);
+    assert.deepEqual([r.status, r.message], p.none);
+    assert.ok(!r.comment.includes('could not be read'));
+  });
+
+  test(`${name}: says when it read only the first ${p.limit} detections`, () => {
+    const full = { outputs: { detections: Array(p.limit).fill(IOC) } };
+    const note = `The case has ${p.limit + 1} detections; only the first ${p.limit} were read.`;
+    const over = run(name, { held: p.limit + 1, detections: full });
+    assert.ok((over.message + over.comment).includes(note), over.message + over.comment);
+    if (over.comment) assert.ok(over.comment.includes(note), over.comment);
+    for (const held of [p.limit, null]) {
+      const all = run(name, { held, detections: full });
+      assert.doesNotMatch(all.message + all.comment, /only the first \d+ were read|detections could not be read/);
+      assert.equal(over.status, all.status);
+    }
+  });
+
+  if (name === 'sophos/ioc-reputation-verdict') continue; // It reads the case only to record on it.
+  test(`${name}: a case that can't be read ends FAIL, and one it has no business with ends as it did`, () => {
+    const r = run(name, { caseRead: false });
+    assert.equal(r.status, 'FAIL');
+    assert.match(r.message, /^The case could not be read, so nothing was (done|reset|scanned)\.$/);
+    if (name === 'sophos/sophos-endpoint-scan-case-devices') return; // It acts on closed cases too.
+    const other = run(name, { closed: !p.closed });
+    assert.equal(other.status, 'SUCCESS');
+    assert.match(other.message, /^Skipped: The case is (not )?closed, so nothing was (done|reset)\.$/);
+  });
+}
+
+test('scan and reset health: with the detections unread, act on the host assets, say so and end PARTIAL', () => {
+  for (const name of ['sophos/sophos-endpoint-scan-case-devices', 'sophos/sophos-endpoint-reset-health-on-case-close']) {
+    const part = run(name, { held: 3, assets: [HOST] });
+    assert.equal(part.status, 'PARTIAL', name);
+    assert.match(part.message, /^Dry run: would (scan|reset the health of) WKS-0042/);
+    for (const text of [part.message, part.comment]) assert.ok(text.includes(`${UNREAD}, so this may not be every device the case names.`), text);
+    const whole = run(name, { held: 0, assets: [HOST] });
+    assert.equal(whole.status, 'SUCCESS', name);
+    assert.ok(!whole.message.includes('could not be read'));
+  }
+});
+
+test('scan and reset health: with the host assets unread, act on the detections, say so and end PARTIAL, or FAIL with no device', () => {
+  for (const [name, verb] of [['sophos/sophos-endpoint-scan-case-devices', 'scanned'], ['sophos/sophos-endpoint-reset-health-on-case-close', 'reset']]) {
+    const part = run(name, { held: 1, detections: { outputs: { detections: [IOC] } }, evidence: ERROR });
+    assert.equal(part.status, 'PARTIAL', name);
+    assert.match(part.message, /^Dry run: would (scan|reset the health of) WKS-0042/);
+    for (const text of [part.message, part.comment]) assert.ok(text.includes('The case host assets could not be read, so this may not be every device the case names.'), text);
+    const none = run(name, { evidence: ERROR });
+    assert.deepEqual([none.status, none.message], ['FAIL', `The case host assets could not be read, so nothing was ${verb}.`]);
+    const both = run(name, { held: 3, evidence: ERROR });
+    assert.deepEqual([both.status, both.message], ['FAIL', `The case detections and host assets could not be read, so nothing was ${verb}.`]);
+  }
+});
+
+test('reset health: case comments that can\'t be read end FAIL, not as a skip', () => {
+  const r = run('sophos/sophos-endpoint-reset-health-on-case-close', { comments: null });
+  assert.equal(r.status, 'FAIL');
+  assert.equal(r.message, 'The case comments could not be read, so nothing was reset in case it already ran for this close.');
+});

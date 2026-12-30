@@ -229,9 +229,19 @@ const library = await loadAutomation(ROOT);
 test('automation submission tool: every playbook and connector in the library comes back byte for byte from its form', async () => {
   const entries = [...library.playbooks, ...library.connectors];
   assert.ok(library.playbooks.length > 0 && library.connectors.length > 0);
+  let tooLong = 0;
   for (const e of entries) {
+    const text = await issueBody(e.kind, valuesOf(e));
+    // GitHub takes 65,536 characters in an issue, so the longest playbooks can only come by pull request.
+    if (text.length > 65536) {
+      const r = await submit(e.kind, text, e.meta.author);
+      assert.notEqual(r.status, 0);
+      assert.match(r.out, /too long for an issue\. Use the pull request route/);
+      tooLong++;
+      continue;
+    }
     for (const eol of ['\n', '\r\n']) {
-      const body = (await issueBody(e.kind, valuesOf(e))).replace(/\n/g, eol);
+      const body = text.replace(/\n/g, eol);
       const r = await submit(e.kind, body, e.meta.author);
       assert.equal(r.status, 0, `${e.folder}/${e.id}: ${r.out}`);
       assert.equal(r.id, `${e.folder}/${e.id}`);
@@ -242,6 +252,7 @@ test('automation submission tool: every playbook and connector in the library co
       assert.deepEqual(r.changed.sort(), Object.keys(want).map((f) => `${e.folder}/${e.id}/${f}`).sort());
     }
   }
+  assert.ok(tooLong < entries.length / 4, 'most of the library still fits in an issue');
 });
 
 test('automation submission tool: the issue author is the author, and the folder comes from slugs', async () => {

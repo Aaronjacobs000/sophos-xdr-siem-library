@@ -28,7 +28,7 @@ Nothing more to do here. A playbook that runs this one, such as [Auto-block netw
 | `verdict` | The worst verdict across the indicators checked: malicious, suspicious, clean, unknown, or none when nothing was checked |
 | `malicious`, `suspicious` | The indicators with that verdict |
 | `results` | Each indicator with its `type` (ip, domain, url, hash), `verdict` (or `not checked`), `evidence` and each source's answer |
-| `status` | SUCCESS, PARTIAL when a source or the case write failed, or FAIL when no source answered |
+| `status` | SUCCESS, PARTIAL when a source or the case write failed, or FAIL when no source answered or the case's detections couldn't be read |
 
 ## 3b. To run it by hand
 

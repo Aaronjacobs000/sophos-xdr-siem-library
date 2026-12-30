@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_SophosEndpoint_ScanCaseDevices
-version: 1.0.0
+version: 1.0.1
 title: Sophos Endpoint scan case devices (unofficial)
 description: Asks every Sophos endpoint a case names to run a scan, when the device is in a group you allow, and comments on the case. It starts in dry run, which only comments with what it would scan. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -23,7 +23,7 @@ documentation: |
     | All groups | Scan devices in any group, or in none | Off |
     | Most devices per run | A run with more devices in scope scans none | 5 |
     | Include Sophos-managed cases | Also act on cases Sophos MDR manages | Off |
-changeNotes: First version
+changeNotes: A run that can't read the case's detections or host assets now says so. It ends PARTIAL when the other still names devices, where it said nothing and ended SUCCESS, and FAIL when it doesn't, where it said the case named no devices. A case with more than 200 detections gets a line saying only the first 200 were read.
 tags:
     - Type:Response
 connectorCategories:
@@ -152,6 +152,7 @@ dsl:
             id: setup.variables.case_id
         - name: asset_ids
           let:
+            failed: "check.variables.stop == '' && !has(evidence, 'outputs.evidence')"
             list: "check.variables.stop == '' ? unique(evidence.?outputs.evidence.assetsEvidence.orValue([]).map(a, string(a.assetId))).filter(a, a != '') : []"
         - name: assets
           condition: "size(asset_ids.variables.list) > 0"
@@ -179,6 +180,23 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id entities { entities }'
             limit: 200
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        - name: detections_count
+          condition: "check.variables.stop == ''"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id detectionsCount'
+        - name: detections_read
+          let:
+            failed: "check.variables.stop == '' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
+            cut: "check.variables.stop == '' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
+        - name: unread
+          let:
+            what: "asset_ids.variables.failed && detections_read.variables.failed ? 'detections and host assets' : detections_read.variables.failed ? 'detections' : asset_ids.variables.failed ? 'host assets' : ''"
         - name: hosts
           let:
             list: >-
@@ -215,6 +233,7 @@ dsl:
           let:
             problem: >-
                 check.variables.stop != '' ? '' :
+                unread.variables.what != '' && size(hosts.variables.list) == 0 ? 'The case ' + unread.variables.what + ' could not be read, so nothing was scanned.' :
                 size(scope.variables.in_scope) > setup.variables.cap ? 'Found ' + string(size(scope.variables.in_scope)) + ' devices in scope, more than Most devices per run (' + string(setup.variables.cap) + '), so nothing was scanned: ' + scope.variables.in_scope.map(d, d.name).join(', ') + '.' : ''
             go: "check.variables.stop == '' && size(scope.variables.in_scope) > 0 && size(scope.variables.in_scope) <= setup.variables.cap"
         # The only task that acts, and only with dry run off.
@@ -243,14 +262,16 @@ dsl:
           let:
             lines: >-
                 check.variables.stop != '' ? [check.variables.stop] :
-                gate.variables.problem != '' ? [gate.variables.problem] :
+                (gate.variables.problem != '' ? [gate.variables.problem] :
                 (size(hosts.variables.list) == 0 ? ['The case names no devices, so nothing was scanned.'] :
                 size(scope.variables.in_scope) == 0 ? ['None of the devices the case names is in an allowed group, so nothing was scanned.'] :
                 setup.variables.dry_run ? ['Dry run: would scan ' + scope.variables.in_scope.map(d, d.name).join(', ') + '. Nothing was scanned. Turn off dry run to scan.'] :
                 report.variables.devices.map(d, d.requested ? 'Scan requested on ' + d.name + '.' : 'Scan request failed on ' + d.name + (d.error != '' ? ': ' + d.error : '.'))) +
                 (size(scope.variables.outside) > 0 ? ['Not in an allowed group: ' + scope.variables.outside.join(', ') + '.'] : []) +
                 (size(devices.variables.missing) > 0 ? ['Not found in Sophos Endpoint: ' + devices.variables.missing.join(', ') + '.'] : []) +
-                (size(hosts.variables.list) > 50 ? ['The case names ' + string(size(hosts.variables.list)) + ' devices; only the first 50 were read.'] : [])
+                (size(hosts.variables.list) > 50 ? ['The case names ' + string(size(hosts.variables.list)) + ' devices; only the first 50 were read.'] : [])) +
+                (unread.variables.what != '' && size(hosts.variables.list) > 0 ? ['The case ' + unread.variables.what + ' could not be read, so this may not be every device the case names.'] : []) +
+                (detections_read.variables.cut != '' ? [detections_read.variables.cut] : [])
         - name: comment
           condition: "check.variables.stop == '' && size(hosts.variables.list) > 0"
           action: Taegis.Case.addComment
@@ -264,6 +285,6 @@ dsl:
           let:
             status: >-
                 check.variables.stop != '' || gate.variables.problem != '' || size(scope.variables.in_scope) == 0 ? 'FAIL' :
-                setup.variables.dry_run || report.variables.devices.all(d, d.requested) ? 'SUCCESS' :
+                setup.variables.dry_run || report.variables.devices.all(d, d.requested) ? (unread.variables.what != '' ? 'PARTIAL' : 'SUCCESS') :
                 report.variables.devices.exists(d, d.requested) ? 'PARTIAL' : 'FAIL'
             message: "text.variables.lines.join(' ')"
