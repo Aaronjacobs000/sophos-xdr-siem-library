@@ -25,6 +25,9 @@ const PLAYBOOKS = {
   'sophos/sophos-endpoint-reset-health-on-case-close': { limit: 200, comments: true, closed: true, none: ['SUCCESS', 'The case names no devices, so nothing was reset.'] },
   'sophos/sophos-endpoint-scan-case-devices': { limit: 200, comments: false, none: ['FAIL', 'The case names no devices, so nothing was scanned.'] },
   'thinkst/thinkst-canary-containment': { limit: 100, comments: true, none: ['FAIL', 'Not blocked: Block the source address is off. Not isolated: Isolate the source device is off. Posted to chat. Recorded on the case.'] },
+  'microsoft/malicious-url-click-response': { limit: 200, comments: true, none: ['SUCCESS', 'No detection matches Detection titles, so nothing was done.'] },
+  'microsoft/microsoft-365-account-takeover-cleanup': { limit: 200, comments: true, none: ['FAIL', 'No detection names a user principal name in its userName or targetUserName entities, so nothing was done.'] },
+  'microsoft/phishing-triage-and-purge': { limit: 200, comments: true, none: ['FAIL', 'No email detection in the case names an Internet message ID, so nothing was done. Run the playbook by hand with the email\'s Internet message ID.'] },
 };
 const ERROR = { status: { error: 'Taegis API Error (503): upstream unavailable' } };
 
