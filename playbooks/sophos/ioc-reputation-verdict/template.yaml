@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_IOC_Reputation_Verdict
-version: 1.0.0
+version: 1.0.1
 title: IOC reputation verdict (unofficial)
 description: Looks up IP addresses, domains, URLs and file hashes in VirusTotal, AbuseIPDB, GreyNoise and urlscan.io and gives each one verdict (malicious, suspicious, clean or unknown) with the evidence from every source. Other playbooks run it and branch on the verdict. On a case it comments the verdicts and adds them to the key findings. Lookups only. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -27,7 +27,7 @@ documentation: |
     | suspicious | Fewer VirusTotal detections, an AbuseIPDB score at or above Suspicious abuse score or an urlscan.io engine detection, with no source calling it known good; or malicious from one source and known good from another |
     | clean | A source has data and none calls it bad, or a known good service (AbuseIPDB allowlist, GreyNoise benign or business service) has only weak detections |
     | unknown | No source has data, or every source failed |
-changeNotes: First version
+changeNotes: A run from a case whose detections can't be read now says so and ends FAIL. Before, it said there was nothing to look up and ended SUCCESS. A case with more than 200 detections gets a line saying only the first 200 were read.
 tags:
     - Type:Enrichment
 connectorCategories:
@@ -158,7 +158,7 @@ outputs:
             description: Each indicator with its type (ip, domain, url, hash), verdict (malicious, suspicious, clean, unknown, or not checked with a reason) and each source's answer
             type: array
         status:
-            description: SUCCESS, PARTIAL when a source failed or the case write failed, or FAIL when no source answered
+            description: SUCCESS, PARTIAL when a source failed or the case write failed, or FAIL when no source answered or the case detections could not be read
             type: string
         suspicious:
             description: The indicators with the verdict suspicious
@@ -207,6 +207,20 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id metadata { title severity } entities { entities }'
             limit: 200
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        - name: detections_count
+          condition: "setup.variables.from_case && size(setup.variables.given) == 0"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id detectionsCount'
+        - name: detections_read
+          let:
+            failed: "setup.variables.from_case && size(setup.variables.given) == 0 && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
+            cut: "setup.variables.from_case && size(setup.variables.given) == 0 && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
         - name: gather
           let:
             raw: >-
@@ -414,7 +428,7 @@ dsl:
             when: "string(now()).substring(0, 16).replace('T', ' ') + ' UTC'"
         - name: texts
           let:
-            comment: "'**IOC reputation (unofficial playbook)**\\nChecked ' + words.variables.when + ' with ' + setup.variables.sources.join(', ') + '.\\n\\n' + words.variables.items.map(i, i.line).join('\\n')"
+            comment: "'**IOC reputation (unofficial playbook)**\\nChecked ' + words.variables.when + ' with ' + setup.variables.sources.join(', ') + '.\\n\\n' + words.variables.items.map(i, i.line).join('\\n') + (detections_read.variables.cut != '' ? '\\n\\n' + detections_read.variables.cut : '')"
             mark: "'## IOC reputation (unofficial)'"
         - name: comment
           condition: "setup.variables.comment && has(case_info, 'outputs.case.id') && string(case_info.outputs.case.id) != ''"
@@ -476,14 +490,16 @@ dsl:
             suspicious: "collect.variables.results.filter(r, r.verdict == 'suspicious').map(r, r.indicator)"
             status: >-
                 cel.bind(c, collect.variables.results.filter(r, r.verdict != 'not checked'),
-                  size(c) > 0 && c.all(r, r.sources.all(s, s.status == 'failed')) ? 'FAIL' :
-                  c.exists(r, r.sources.exists(s, s.status == 'failed')) || size(pick.variables.over) > 0 ||
+                  (detections_read.variables.failed && size(c) == 0) || (size(c) > 0 && c.all(r, r.sources.all(s, s.status == 'failed'))) ? 'FAIL' :
+                  detections_read.variables.failed || c.exists(r, r.sources.exists(s, s.status == 'failed')) || size(pick.variables.over) > 0 ||
                   (setup.variables.comment && has(case_info, 'outputs.case.id') && !has(comment, 'outputs.comment.id')) ||
                   ((setup.variables.comment || setup.variables.key_findings) && setup.variables.case_id != '' && size(collect.variables.results) > 0 && !has(case_info, 'outputs.case.id')) ||
                   (kf_plan.variables.why == '' && !has(kf_write, 'outputs.case.id')) ? 'PARTIAL' : 'SUCCESS')
             message: >-
-                size(collect.variables.results) == 0 ? 'No IP address, domain, URL or file hash to look up.' :
+                detections_read.variables.failed && size(collect.variables.results) == 0 ? 'The case detections could not be read, so nothing was looked up.' :
+                (detections_read.variables.failed ? 'The case detections could not be read, so their IOCs were not looked up. ' : detections_read.variables.cut != '' ? detections_read.variables.cut + ' ' : '') +
+                (size(collect.variables.results) == 0 ? 'No IP address, domain, URL or file hash to look up.' :
                 collect.variables.results.map(r, r.indicator + ': ' + r.verdict + (r.evidence != '' ? ' (' + r.evidence + ')' : '')).join('. ') + '.' +
                 (setup.variables.case_id == '' || !(setup.variables.comment || setup.variables.key_findings) ? '' : !has(case_info, 'outputs.case.id') ? ' The case could not be read, so nothing was recorded on it.' :
                   (setup.variables.comment ? (has(comment, 'outputs.comment.id') ? ' Commented on the case.' : ' Commenting on the case failed.') : '') +
-                  (kf_plan.variables.why == 'off' ? '' : kf_plan.variables.why != '' ? ' ' + kf_plan.variables.why : has(kf_write, 'outputs.case.id') ? ' Added to the key findings.' : ' Updating the key findings failed.'))
+                  (kf_plan.variables.why == 'off' ? '' : kf_plan.variables.why != '' ? ' ' + kf_plan.variables.why : has(kf_write, 'outputs.case.id') ? ' Added to the key findings.' : ' Updating the key findings failed.')))

@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Auto_Block_Network_IOCs
-version: 1.1.0
+version: 1.1.1
 title: Auto-block network IOCs (unofficial)
 description: On a High or Critical detection, or by hand from a case, checks the IP addresses, domains and URLs it names with IOC reputation verdict, blocks the malicious ones on every firewall and web service bound to Sophos Fusion's Block IP, Block Domain and Block URL interfaces, comments on the case and unblocks them after the hours you set unless an analyst keeps the block. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -22,7 +22,7 @@ documentation: |
     - A run with more blockable IOCs than Max blocks per run (3) blocks none.
     - Skip products that aren't set up (on) checks that Sophos Central lists a Sophos Firewall to block on before calling it, and says on the case when it skips it. A product bound to an interface is always called, and a failure there is reported as a failure.
     - Each run unblocks only what it blocked.
-changeNotes: Blocks on Sophos Firewall itself and skips it, saying so on the case, when Sophos Central lists no firewall to block on (Skip products that aren't set up, on by default). New settings Block on Sophos Firewall and Block through the interfaces.
+changeNotes: A run from a case that can't read the case or its detections now says so and ends FAIL. Before, it said the detections named no IP address, domain or URL, or that it had skipped the case, and ended SUCCESS. A case with more than 200 detections gets a line saying only the first 200 were read.
 tags:
     - Category:Network
     - Type:Response
@@ -37,7 +37,7 @@ connectors:
     - Taegis.Alert:1.3.6
     - Taegis.SophosFirewall:1.0.6
 playbooks:
-    - Unofficial_IOC_Reputation_Verdict:1.0.0
+    - Unofficial_IOC_Reputation_Verdict:1.0.1
     - Taegis.GetCaseDetections:1.0.0
     - Taegis.Block_IP_Sophos_Firewall:1.0.9
     - Taegis.UnBlock_IP_Sophos_Firewall:1.0.9
@@ -215,7 +215,7 @@ outputs:
             description: True when an analyst kept the block
             type: boolean
         status:
-            description: SUCCESS, PARTIAL when a block or unblock failed somewhere, or FAIL when nothing it tried worked
+            description: SUCCESS, PARTIAL when a block or unblock failed somewhere, or FAIL when nothing it tried worked or the case or its detections could not be read
             type: string
         unblocked:
             description: Each IOC unblocked at the end of the window
@@ -293,6 +293,20 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id metadata { title severity } entities { entities }'
             limit: 200
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        - name: detections_count
+          condition: "check.variables.stop == '' && setup.variables.source == 'case'"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id detectionsCount'
+        - name: detections_read
+          let:
+            failed: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
+            cut: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
         - name: matched
           let:
             list: >-
@@ -496,9 +510,11 @@ dsl:
           let:
             head: >-
                 (setup.variables.dry_run ? '**Dry run: Auto-block network IOCs (unofficial playbook)**' : '**Auto-block network IOCs (unofficial playbook)**') +
-                (setup.variables.source == 'detection' ? '\nFrom the detection ' + detectionTitle(setup.variables.detection) + ' (' + detectionSeverityNice(setup.variables.detection) + '). Times are UTC.' : '\nRun from the case on ' + string(size(matched.variables.list)) + ' detections at or above Minimum severity. Times are UTC.')
+                (setup.variables.source == 'detection' ? '\nFrom the detection ' + detectionTitle(setup.variables.detection) + ' (' + detectionSeverityNice(setup.variables.detection) + '). Times are UTC.' : detections_read.variables.failed ? '\nRun from the case. Times are UTC.' : '\nRun from the case on ' + string(size(matched.variables.list)) + ' detections at or above Minimum severity. Times are UTC.')
             lines: >-
-                (size(iocs.variables.values) == 0 ? ['- The detections name no IP address, domain or URL, so nothing was blocked.'] : []) +
+                (detections_read.variables.failed ? ['- ' + setup.variables.started + ' The case detections could not be read, so nothing was blocked.'] :
+                 size(iocs.variables.values) == 0 ? ['- The detections name no IP address, domain or URL, so nothing was blocked.'] : []) +
+                (detections_read.variables.cut != '' ? ['- ' + detections_read.variables.cut] : []) +
                 (judged.variables.error != '' ? ['- ' + setup.variables.started + ' IOC reputation verdict failed (' + judged.variables.error + '), so nothing was blocked.'] : []) +
                 (gate.variables.over ? ['- ' + setup.variables.started + ' ' + string(size(candidates.variables.list)) + ' IOCs passed, more than Max blocks per run (' + string(setup.variables.cap) + '), so none was blocked. Block them by hand: ' + candidates.variables.list.map(c, c.indicator).join(', ') + '.'] : []) +
                 (check.variables.stop == '' && size(candidates.variables.list) > 0 && !setup.variables.fw_on && !setup.variables.other ? ['- Block on Sophos Firewall and Block through the interfaces are both off, so nothing was blocked.'] : []) +
@@ -637,13 +653,13 @@ dsl:
         - name: finish
           let:
             status: >-
-                check.variables.stop != '' ? 'SUCCESS' :
-                judged.variables.error != '' || gate.variables.over ? 'FAIL' :
+                check.variables.stop != '' ? (check.variables.stop.startsWith('The case could not be read') ? 'FAIL' : 'SUCCESS') :
+                detections_read.variables.failed || judged.variables.error != '' || gate.variables.over ? 'FAIL' :
                 size(blocked.variables.list) > 0 && !blocked.variables.any ? 'FAIL' :
                 blocked.variables.list.exists(b, size(b.failed) > 0) || unblocked.variables.list.exists(u, size(u.failed) > 0 || size(u.ok) == 0) ||
                 (final.variables.body != '' && !has(comment, 'outputs.comment.id')) ? 'PARTIAL' : 'SUCCESS'
             message: >-
-                check.variables.stop != '' ? 'Skipped: ' + check.variables.stop :
+                check.variables.stop != '' ? (check.variables.stop.startsWith('The case could not be read') ? '' : 'Skipped: ') + check.variables.stop :
                 words.variables.lines.map(l, l.substring(2)).join(' ') +
                 (size(words.variables.lines) == 0 ? 'Nothing to block: ' + (size(judged.variables.results) == 0 ? 'no IOC.' : judged.variables.results.map(r, r.indicator + ' ' + r.verdict).join(', ') + '.') : '') +
                 (!blocked.variables.any ? '' : setup.variables.hours == 'off' ? ' Block ' + plan.variables.id + ' stays.' : keep.variables.kept ? ' Block ' + plan.variables.id + ' was kept.' :

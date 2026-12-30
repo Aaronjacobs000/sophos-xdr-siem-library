@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Thinkst_Canary_Containment
-version: 2.0.0
+version: 2.0.1
 title: Thinkst Canary containment (unofficial)
 description: When someone touches a Thinkst Canary, posts the touch to Teams, Slack or Google Chat and comments on the case. Blocking the source address on every Sophos-protected device and isolating the source device are separate settings, both off until you turn them on. It can act in this tenant, another one, or both in one run. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -22,7 +22,7 @@ documentation: |
 
     # More than one tenant
     The playbook looks up, blocks and isolates through the activity Sophos Endpoint containment in one tenant, once for each connection set you give it under Configure Activities. One set acts in one tenant. Add a second set with a connection to another tenant to act in both. The comment and the post name each tenant by its connection's name, so name the connections after the tenants.
-changeNotes: Acts in one tenant or several in the same run. Looking up, blocking and isolating moved to the activity Sophos Endpoint containment in one tenant, so pick your connection there after you update.
+changeNotes: A case with more than 100 detections gets a line saying only the first 100 were read, and a failed read of the case's detections is named. A case that can't be read now ends FAIL, where it ended SUCCESS.
 tags:
     - Category:Network
     - Type:Response
@@ -219,6 +219,20 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id event_ids { id }'
             limit: 100
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        - name: detections_count
+          condition: "check.variables.stop == ''"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id detectionsCount'
+        - name: detections_read
+          let:
+            failed: "check.variables.stop == '' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
+            cut: "check.variables.stop == '' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 100 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 100 were read.' : ''"
         - name: events_wanted
           let:
             ids: "flatten(case_detections.?outputs.detections.orValue([]).filter(d, d != null).map(d, d.?event_ids.orValue([])).filter(l, l != null).map(l, l.map(e, string(e.?id.orValue(''))))).filter(i, i != '').distinct()"
@@ -322,6 +336,7 @@ dsl:
         - name: gate
           let:
             problem: >-
+                detections_read.variables.failed ? 'the case detections could not be read' :
                 size(touches.variables.list) == 0 ? 'the case has no Thinkst Canary touch that could be read' :
                 size(source.variables.ips) == 0 ? 'the Canary event names no source address' :
                 size(source.variables.ips) > 1 ? 'the case has more than one source address (' + source.variables.ips.join(', ') + ')' :
@@ -422,7 +437,8 @@ dsl:
                 check.variables.stop != '' ? [] : cel.bind(s, source.variables.show, [
                   ['Canary', s.canary], ['Touched', s.what], ['File', s.item], ['Source address', source.variables.ips.join(', ')], ['Source host', source.variables.hosts.join(', ')], ['User name used', s.user],
                   ['Last touch', source.variables.touched == 0 ? '' : string(timestamp(source.variables.touched)).replace('T', ' ').replace('Z', ' UTC')], ['Sophos device at that address', device.variables.text]]
-                  .map(p, [p[0], p[1] == '' ? 'not given' : p[1]]).filter(p, !(p[0] == 'File' && p[1] == 'not given')).map(p, p[0] + ': ' + p[1]))
+                  .map(p, [p[0], p[1] == '' ? 'not given' : p[1]]).filter(p, !(p[0] == 'File' && p[1] == 'not given')).map(p, p[0] + ': ' + p[1]) +
+                  (detections_read.variables.failed ? ['The case detections could not be read.'] : detections_read.variables.cut != '' ? [detections_read.variables.cut] : []))
             undo: >-
                 block_results.variables.list.filter(b, b.result == 'done').map(b, 'To lift the block' + (tenants.variables.many ? b.where : '') + ' sooner: Global Settings > Protection and Remediation > Allow and Block > Network > Block compromised IP addresses' + (tenants.variables.many ? '' : b.where) + ', delete ' + source.variables.ip + '. Block ID: ' + b.id + '.') +
                 (isolate_result.variables.result == 'done' ? ['To end the isolation: release ' + device.variables.one.name + ' on its device page' + device.variables.one.where + '.'] : [])
@@ -459,8 +475,10 @@ dsl:
         - name: finish
           let:
             status: >-
-                check.variables.stop == '' && (size(touches.variables.list) == 0 || (source.variables.ip != '' && !devices.variables.read) || results.variables.list.exists(r, r.result == 'failed') || post_result.variables.result == 'failed' || !has(comment, 'outputs.comment.id')) ? 'FAIL' : 'SUCCESS'
+                check.variables.stop != '' ? (check.variables.stop.startsWith('The case could not be read') ? 'FAIL' : 'SUCCESS') :
+                size(touches.variables.list) == 0 || (source.variables.ip != '' && !devices.variables.read) || results.variables.list.exists(r, r.result == 'failed') || post_result.variables.result == 'failed' || !has(comment, 'outputs.comment.id') ? 'FAIL' : 'SUCCESS'
             message: >-
-                check.variables.stop != '' ? 'Skipped: ' + check.variables.stop :
+                check.variables.stop != '' ? (check.variables.stop.startsWith('The case could not be read') ? '' : 'Skipped: ') + check.variables.stop :
+                (detections_read.variables.failed ? 'The case detections could not be read. ' : detections_read.variables.cut != '' ? detections_read.variables.cut + ' ' : '') +
                 results.variables.list.map(r, r.text).join(' ') + {'done': ' Posted to chat.', 'off': '', 'failed': ' Posting to chat failed.'}[post_result.variables.result] +
                 (has(comment, 'outputs.comment.id') ? ' Recorded on the case.' : ' Adding the comment to the case failed.')

@@ -46,11 +46,13 @@ const STRING_METHODS = {
   split: (s, [sep]) => s.split(sep),
   replace: (s, [a, b]) => s.split(a).join(b),
   trim: (s) => s.trim(),
+  toLower: (s) => s.toLowerCase(),
   lowerAscii: (s) => s.replace(/[A-Z]/g, (ch) => ch.toLowerCase()),
   upperAscii: (s) => s.replace(/[a-z]/g, (ch) => ch.toUpperCase()),
   substring: (s, args) => substring(s, args),
   indexOf: (s, [x]) => indexOfCp(s, x, false),
   lastIndexOf: (s, [x]) => indexOfCp(s, x, true),
+  toURLQuery: (s) => encodeURIComponent(s),
   size: (s) => cp(s).length,
 };
 
@@ -63,6 +65,8 @@ const LIST_METHODS = {
     if (a < 0 || b < a || b > l.length) fail(`slice(${a}, ${b}) out of range for a list of ${l.length}`);
     return l.slice(a, b);
   },
+  distinct: (l) => l.filter((x, i) => l.findIndex((y) => equal(x, y)) === i),
+  sort: (l) => [...l].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
   size: (l) => l.length,
 };
 
@@ -196,6 +200,10 @@ function evaluate(n, scope, fns) {
         if (n.fn === 'filter') return target.filter((x) => truthy(ev(n.args[1], at(x)), 'filter'));
         if (n.fn === 'exists') return target.some((x) => truthy(ev(n.args[1], at(x)), 'exists'));
         return target.every((x) => truthy(ev(n.args[1], at(x)), 'all'));
+      }
+      // transformMap(k, v, expr): the map with each value replaced, from CEL's two variable macros.
+      if (n.fn === 'transformMap' && isMap(target)) {
+        return Object.fromEntries(Object.entries(target).map(([k, v]) => [k, ev(n.args[2], { ...scope, [n.args[0].name]: k, [n.args[1].name]: v })]));
       }
       const args = n.args.map((a) => ev(a));
       if (typeof target === 'string' && n.fn in STRING_METHODS) {

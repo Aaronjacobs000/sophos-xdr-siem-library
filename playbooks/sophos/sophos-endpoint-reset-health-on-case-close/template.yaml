@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_SophosEndpoint_ResetHealthOnCaseClose
-version: 1.0.0
+version: 1.0.1
 title: Sophos Endpoint reset health on case close (unofficial)
 description: When a case closes, resets the health of the Sophos endpoints it names to green, which clears every alert on them with no undo, for devices in the groups you allow. It starts in dry run, which only comments with what it would reset. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -28,7 +28,7 @@ documentation: |
     | Only devices that aren't healthy | Skip devices whose health is already good | On |
     | Minutes after close | How long after the case closes the playbook still acts | 15 |
     | Include Sophos-managed cases | Also act on cases Sophos MDR manages | Off |
-changeNotes: First version
+changeNotes: A run that can't read the case, its comments or its detections now says so and ends FAIL, or PARTIAL when the case's host assets still name devices. Before, it said the case named no devices, or that it had skipped the case, and ended SUCCESS. A case with more than 200 detections gets a line saying only the first 200 were read.
 tags:
     - Type:Response
 connectorCategories:
@@ -205,6 +205,20 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id entities { entities }'
             limit: 200
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        - name: detections_count
+          condition: "check.variables.go_on"
+          action: Taegis.Case.queryCustom
+          optional: true
+          retry: 2
+          inputs:
+            tenant_id: setup.variables.tenant_id
+            id: setup.variables.case_id
+            fields: 'id detectionsCount'
+        - name: detections_read
+          let:
+            failed: "check.variables.go_on && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
+            cut: "check.variables.go_on && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
         - name: hosts
           let:
             list: >-
@@ -237,6 +251,7 @@ dsl:
           let:
             problem: >-
                 !check.variables.go_on ? '' :
+                detections_read.variables.failed && size(hosts.variables.list) == 0 ? 'The case detections could not be read, so nothing was reset.' :
                 devices.variables.failed ? 'Sophos Endpoint could not read the devices, so nothing was reset.' :
                 size(targets.variables.list) > setup.variables.cap ? 'Found ' + string(size(targets.variables.list)) + ' devices in scope, more than Most devices per run (' + string(setup.variables.cap) + '), so nothing was reset: ' + targets.variables.list.map(d, d.name).join(', ') + '.' : ''
         - name: decision
@@ -272,7 +287,7 @@ dsl:
           let:
             lines: >-
                 check.variables.stop != '' ? [check.variables.stop] :
-                gate.variables.problem != '' ? [gate.variables.problem] :
+                (gate.variables.problem != '' ? [gate.variables.problem] :
                 (size(hosts.variables.list) == 0 ? ['The case names no devices, so nothing was reset.'] :
                 size(targets.variables.list) == 0 ? ['No device the case names is in scope, so nothing was reset.'] :
                 setup.variables.dry_run ? ['Dry run: would reset the health of ' + targets.variables.list.map(d, d.name + ' (' + d.health + ')').join(', ') + ' and clear every alert on ' + (size(targets.variables.list) == 1 ? 'it' : 'them') + '. Nothing was reset. Turn off dry run to reset.'] :
@@ -281,7 +296,9 @@ dsl:
                 (size(targets.variables.platform) > 0 ? ['Not Windows or Linux, which reset health needs: ' + targets.variables.platform.join(', ') + '.'] : []) +
                 (size(targets.variables.healthy) > 0 ? ['Already healthy, left alone: ' + targets.variables.healthy.join(', ') + '.'] : []) +
                 (size(scope.variables.missing) > 0 ? ['Not found in Sophos Endpoint: ' + scope.variables.missing.join(', ') + '.'] : []) +
-                (size(hosts.variables.list) > 100 ? ['The case names ' + string(size(hosts.variables.list)) + ' devices; only the first 100 were read.'] : [])
+                (size(hosts.variables.list) > 100 ? ['The case names ' + string(size(hosts.variables.list)) + ' devices; only the first 100 were read.'] : [])) +
+                (detections_read.variables.failed && size(hosts.variables.list) > 0 ? ['The case detections could not be read, so this may not be every device the case names.'] : []) +
+                (detections_read.variables.cut != '' ? [detections_read.variables.cut] : [])
         - name: comment
           condition: "skip.variables.reason == ''"
           action: Taegis.Case.addComment
@@ -294,9 +311,8 @@ dsl:
         - name: finish
           let:
             status: >-
-                skip.variables.reason != '' ? 'SUCCESS' :
+                skip.variables.reason != '' ? (skip.variables.reason.contains(' could not be read') ? 'FAIL' : 'SUCCESS') :
                 check.variables.stop != '' || gate.variables.problem != '' ? 'FAIL' :
-                size(targets.variables.list) == 0 || setup.variables.dry_run ? 'SUCCESS' :
-                report.variables.devices.all(d, d.result == 'requested') ? 'SUCCESS' :
+                size(targets.variables.list) == 0 || setup.variables.dry_run || report.variables.devices.all(d, d.result == 'requested') ? (detections_read.variables.failed ? 'PARTIAL' : 'SUCCESS') :
                 report.variables.devices.exists(d, d.result == 'requested') ? 'PARTIAL' : 'FAIL'
-            message: "skip.variables.reason != '' ? 'Skipped: ' + skip.variables.reason : text.variables.lines.join(' ')"
+            message: "skip.variables.reason != '' ? (skip.variables.reason.contains(' could not be read') ? '' : 'Skipped: ') + skip.variables.reason : text.variables.lines.join(' ')"
