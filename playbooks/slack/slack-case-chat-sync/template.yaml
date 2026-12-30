@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Slack_CaseChatSync
-version: 1.1.1
+version: 1.1.2
 title: Slack case chat sync (unofficial)
 description: Posts a message to a Slack channel when a case is created or its status, severity, assignee or title changes, or someone comments. With the library's chat bridge, its buttons set the case status or add a comment from Slack. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -30,7 +30,7 @@ documentation: |
     | Ignore comments by | Comma-separated subject IDs whose comments aren't posted | None |
     | Two-way buttons | Add the status, close and comment buttons; needs the chat bridge as the Slack app's interactivity URL | Off |
     | Status buttons | Comma-separated case status names to offer as buttons. A tenant without Sophos MDR uses active,awaiting_action | in_progress,customer_action_required |
-changeNotes: An approval message always shows the request ID, its expiry and how to answer it under the headline, so a long request can't push them out of the message.
+changeNotes: A run that can't read the case now ends FAIL. Before, it said so but ended SUCCESS.
 tags:
     - Type:Notification
 connectorCategories:
@@ -262,7 +262,7 @@ dsl:
           let:
             posted: "decide.variables.skip == '' && post.?outputs.outcome.orValue('') == 'success'"
             status: |-
-                decide.variables.skip != '' ? 'SUCCESS' :
+                decide.variables.skip != '' ? (decide.variables.skip.startsWith('The case could not be read') ? 'FAIL' : 'SUCCESS') :
                 post.?outputs.outcome.orValue('') == 'success' ? 'SUCCESS' : 'FAIL'
             message: |-
                 decide.variables.skip != '' ? decide.variables.skip :

@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_M365_AccountTakeover_Cleanup
-version: 1.2.1
+version: 1.2.2
 title: Microsoft 365 account takeover cleanup (unofficial)
 description: When a Sophos ITDR leaked credential finding, a detection or an analyst flags a Microsoft 365 account as taken over, resets the user's password, revokes their sign-in sessions, makes them change their password at the next sign-in, turns off inbox rules that forward, redirect or delete mail, confirms the user as compromised in Entra ID where the tenant has Entra ID P2, and records the inbox rules before and after on the case. It starts in dry run, which only records what it would do, and can ask for approval in Teams or Slack before it acts. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -44,7 +44,7 @@ documentation: |
     | Ask for approval first | Write an approval request in place of acting | Off |
     | Approval window (hours) | How long a request stays open | 4 |
     | Bridge name | The chat bridge's Teams @mention name | Fusion |
-changeNotes: A run from a case whose detections can't be read now says so. Before, it said no detection named a user. A case that can't be read now ends FAIL, where it ended SUCCESS. The comment on a case with more than 200 detections says only the first 200 were read.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200.
 tags:
     - Category:IAM
     - Type:Response
@@ -281,7 +281,7 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id metadata { title severity } entities { entities }'
             limit: 200
-        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the list is short.
         - name: detections_count
           condition: "check.variables.stop == '' && setup.variables.source == 'case'"
           action: Taegis.Case.queryCustom
@@ -294,7 +294,7 @@ dsl:
         - name: detections_read
           let:
             failed: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
-            cut: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
+            cut: "check.variables.stop == '' && setup.variables.source == 'case' ? cel.bind(n, size(case_detections.?outputs.detections.orValue([])), cel.bind(c, int(detections_count.?outputs.case.detectionsCount.orValue(0)), n == 0 || n >= c ? '' : 'The case has ' + string(c) + ' detections; only ' + (n >= 200 ? 'the first ' : '') + string(n) + (n == 1 ? ' was read.' : ' were read.'))) : ''"
         - name: matched
           let:
             list: >-

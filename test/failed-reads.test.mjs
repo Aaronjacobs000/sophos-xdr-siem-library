@@ -33,7 +33,7 @@ const ERROR = { status: { error: 'Taegis API Error (503): upstream unavailable' 
 
 // One run from a case. held: how many detections the case has, or null when that can't be read. detections:
 // what the read answers. Every other call fails, except the ones a case needs.
-function run(name, { held = 0, detections = { outputs: { detections: [] } }, caseRead = true, closed = PLAYBOOKS[name].closed === true, assets = [], evidence, comments = [], ...more } = {}) {
+function run(name, { held = 0, detections = { outputs: { detections: [] } }, caseRead = true, closed = PLAYBOOKS[name].closed === true, assets = [], evidence, comments = [], configuration, delta, ...more } = {}) {
   const said = [];
   const acted = [];
   const answer = (fn, inputs) => {
@@ -54,8 +54,8 @@ function run(name, { held = 0, detections = { outputs: { detections: [] } }, cas
       default: acted.push(fn); return ERROR;
     }
   };
-  const configuration = { domains: ['example.com'], device_groups: ['g1'], min_severity: 'High' };
-  const { status, message } = runPlaybook(loadPlaybook(name), { configuration, case: { id: 'c1' } }, answer);
+  const settings = configuration ?? { domains: ['example.com'], device_groups: ['g1'], min_severity: 'High' };
+  const { status, message } = runPlaybook(loadPlaybook(name), { configuration: settings, case: { id: 'c1', ...(delta && { delta }) } }, answer);
   return { status, message, comment: said.join('\n'), acted };
 }
 
@@ -92,6 +92,24 @@ for (const [name, p] of Object.entries(PLAYBOOKS)) {
       const all = run(name, { held, detections: full });
       assert.doesNotMatch(all.message + all.comment, /only the first \d+ were read|detections could not be read/);
       assert.equal(over.status, all.status);
+    }
+  });
+
+  test(`${name}: says when fewer detections were read than the case has, below the limit too`, () => {
+    const read = (n) => ({ outputs: { detections: Array(n).fill(IOC) } });
+    for (const [held, got, note] of [
+      [3, 2, 'The case has 3 detections; only 2 were read.'],
+      [2, 1, 'The case has 2 detections; only 1 was read.'],
+      [p.limit + 40, p.limit - 1, `The case has ${p.limit + 40} detections; only ${p.limit - 1} were read.`],
+    ]) {
+      const short = run(name, { held, detections: read(got) });
+      assert.ok((short.message + short.comment).includes(note), short.message + short.comment);
+      if (short.comment) assert.ok(short.comment.includes(note), short.comment);
+      assert.equal(short.status, run(name, { held: got, detections: read(got) }).status);
+    }
+    for (const held of [2, null]) {
+      const all = run(name, { held, detections: read(2) });
+      assert.doesNotMatch(all.message + all.comment, /The case has \d+ detections; only/);
     }
   });
 
@@ -136,4 +154,115 @@ test('reset health: case comments that can\'t be read end FAIL, not as a skip', 
   const r = run('sophos/sophos-endpoint-reset-health-on-case-close', { comments: null });
   assert.equal(r.status, 'FAIL');
   assert.equal(r.message, 'The case comments could not be read, so nothing was reset in case it already ran for this close.');
+});
+
+const DEVICES = [['sophos/sophos-endpoint-scan-case-devices', 'scanned'], ['sophos/sophos-endpoint-reset-health-on-case-close', 'reset']];
+const LOST = '99999999-2222-4333-8444-555555555555';
+// What Taegis.Asset.resolve answers for one asset when it fails, when the asset is gone, and when it has no host ID.
+const UNRESOLVED = [['the read failed', ERROR], ['the asset is gone', { outputs: {} }], ['no host ID', { outputs: { id: LOST, hostId: null } }], ['an empty host ID', { outputs: { id: LOST, hostId: '' } }]];
+
+test('scan and reset health: name a host asset that could not be resolved, act on the rest and end PARTIAL', () => {
+  const line = `Host assets that could not be resolved to a device: ${LOST}.`;
+  for (const [name] of DEVICES) {
+    for (const [what, answer] of UNRESOLVED) {
+      const r = run(name, { assets: [LOST, HOST], 'Taegis.Asset.resolve': (i) => (i.id === LOST ? answer : { outputs: { hostId: i.id } }) });
+      assert.equal(r.status, 'PARTIAL', `${name}: ${what}`);
+      assert.match(r.message, /^Dry run: would (scan|reset the health of) WKS-0042/);
+      for (const text of [r.message, r.comment]) assert.ok(text.includes(line), `${name}: ${what}: ${text}`);
+    }
+    const all = run(name, { assets: [HOST] });
+    assert.equal(all.status, 'SUCCESS');
+    assert.ok(!all.message.includes('could not be resolved'));
+  }
+});
+
+test('scan and reset health: with no host asset resolved and no other device, say so and end FAIL, not that the case names no devices', () => {
+  for (const [name, verb] of DEVICES) {
+    for (const [what, answer] of UNRESOLVED) {
+      const r = run(name, { assets: [LOST], 'Taegis.Asset.resolve': () => answer });
+      assert.deepEqual([r.status, r.message], ['FAIL', `No host asset of the case could be resolved to a device, so nothing was ${verb}. Host assets that could not be resolved to a device: ${LOST}.`], `${name}: ${what}`);
+    }
+  }
+});
+
+test('scan and reset health: say when the case has more host assets than the 50 that are read', () => {
+  const some = (n) => Array.from({ length: n }, (_, i) => `${10000000 + i}-2222-4333-8444-555555555555`);
+  const note = 'The case has 51 host assets; only the first 50 were read.';
+  for (const [name] of DEVICES) {
+    const over = run(name, { assets: some(51) });
+    for (const text of [over.message, over.comment]) assert.ok(text.includes(note), text);
+    const all = run(name, { assets: some(50) });
+    assert.doesNotMatch(all.message + all.comment, /only the first 50 were read/);
+    assert.equal(over.status, all.status);
+  }
+});
+
+test('reset health: only a run that ended SUCCESS counts as already run for the close', () => {
+  const name = 'sophos/sophos-endpoint-reset-health-on-case-close';
+  const live = { configuration: { device_groups: ['g1'], dry_run: false } };
+  const reset = { 'Unofficial_SophosEndpoint.resetHealth': (i) => ({ outputs: { items: i.endpoints.map((id) => ({ id })) } }) };
+  const again = (first) => run(name, { assets: [HOST], comments: [{ comment: first.comment, createdAt: '2027-01-15T07:59:00Z' }] });
+  for (const [what, status, options] of [
+    ['the detections could not be read', 'FAIL', { held: 3 }],
+    ['the devices could not be read', 'FAIL', { assets: [HOST], 'Unofficial_SophosEndpoint.getEndpoints': () => ERROR }],
+    ['no device groups set', 'FAIL', { assets: [HOST], configuration: {} }],
+    ['the reset failed', 'FAIL', { assets: [HOST], ...live }],
+    ['a list of devices that may be short', 'PARTIAL', { held: 3, assets: [HOST], ...live, ...reset }],
+  ]) {
+    const first = run(name, options);
+    assert.equal(first.status, status, what);
+    assert.match(first.comment, /^\*\*Sophos Endpoint reset health \(unofficial playbook\), not finished\*\*\n- /, what);
+    const next = again(first);
+    assert.equal(next.status, 'SUCCESS', what);
+    assert.match(next.message, /^Dry run: would reset the health of WKS-0042/, what);
+    // Another change to the closed case, such as the comment itself, doesn't start it again.
+    const change = run(name, { assets: [HOST], comments: [{ comment: first.comment, createdAt: '2027-01-15T07:59:00Z' }], delta: { changes: {}, updatedFields: ['comment'] } });
+    assert.deepEqual([change.message, change.comment], ['Skipped: This change to the case did not close it, so nothing was reset.', ''], what);
+  }
+  for (const options of [{ assets: [HOST] }, { assets: [HOST], ...live, ...reset }]) {
+    const first = run(name, options);
+    assert.equal(first.status, 'SUCCESS');
+    assert.match(first.comment, /^\*\*Sophos Endpoint reset health \(unofficial playbook\)\*\*\n- /);
+    const next = again(first);
+    assert.deepEqual([next.status, next.message, next.comment], ['SUCCESS', 'Skipped: The playbook already ran for this close, so nothing was reset again.', '']);
+  }
+});
+
+// The playbooks that read a case but not its detections: the event that starts each, and what each says when the case can't be read.
+const DECISION = '[chat-sync] Approval decision: approve AP-7K2M9QX4 by Jane Analyst via Teams.';
+const CASE_READERS = {
+  'microsoft/teams-case-chat-sync': { inputs: { event: 'Create' }, unread: 'The case could not be read, so nothing was posted.', other: 'The case is below the minimum severity, so nothing was posted.' },
+  'slack/slack-case-chat-sync': { inputs: { event: 'Create' }, unread: 'The case could not be read, so nothing was posted.', other: 'The case is below the minimum severity, so nothing was posted.' },
+  'rewst/rewst-case-handoff': { inputs: { event: 'Create' }, unread: 'The case could not be read, so nothing was sent.', other: 'The case is below the minimum severity, so nothing was sent.' },
+  'microsoft/approval-before-acting': {
+    inputs: { event: 'Comment Added', configuration: { bridge_author: 'bridge' }, delta: { comment: { id: 'd1', comment: DECISION, authorId: 'bridge' } } },
+    unread: 'The case could not be read, so nothing was done.',
+    other: 'Skipped: The decision was not written by the chat bridge (Chat bridge author ID), or was edited, so it was ignored and nothing was written to the case.',
+  },
+};
+function readCase(name, theCase, comments = { outputs: { comments: [] } }) {
+  const { delta, ...inputs } = CASE_READERS[name].inputs;
+  const acted = [];
+  const answer = (fn) => {
+    if (fn === 'Taegis.Case.queryCustom') return theCase;
+    if (fn === 'Taegis.Case.getComments') return comments;
+    acted.push(fn);
+    return ERROR;
+  };
+  const { status, message } = runPlaybook(loadPlaybook(name), { ...inputs, case: { id: 'c1', ...(delta && { delta }) } }, answer);
+  return { status, message, acted };
+}
+for (const [name, p] of Object.entries(CASE_READERS)) {
+  test(`${name}: a case that can't be read ends FAIL, and one it has no business with ends as it did`, () => {
+    for (const theCase of [ERROR, { outputs: {} }, { outputs: { case: null } }]) assert.deepEqual(readCase(name, theCase), { status: 'FAIL', message: p.unread, acted: [] });
+    assert.deepEqual(readCase(name, { outputs: { case: { id: 'c1', severity: 2 } } }), { status: 'SUCCESS', message: p.other, acted: [] });
+  });
+}
+
+test('approval before acting: case comments that can\'t be read end FAIL, and a decision with no readable request ID is still ignored', () => {
+  const name = 'microsoft/approval-before-acting';
+  assert.deepEqual(readCase(name, { outputs: { case: { id: 'c1' } } }, ERROR), { status: 'FAIL', message: 'The case comments could not be read, so nothing was done.', acted: [] });
+  const bad = { configuration: { bridge_author: 'bridge' }, case: { id: 'c1', delta: { comment: { id: 'd1', comment: '[chat-sync] Approval decision: approve it by Jane Analyst via Teams.' } } } };
+  const r = runPlaybook(loadPlaybook(name), bad, () => ERROR);
+  assert.deepEqual([r.status, r.message], ['SUCCESS', 'Skipped: The approval decision could not be read, so it was ignored.']);
 });

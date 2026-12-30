@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_SophosEndpoint_ScanCaseDevices
-version: 1.0.1
+version: 1.0.2
 title: Sophos Endpoint scan case devices (unofficial)
 description: Asks every Sophos endpoint a case names to run a scan, when the device is in a group you allow, and comments on the case. It starts in dry run, which only comments with what it would scan. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -23,7 +23,7 @@ documentation: |
     | All groups | Scan devices in any group, or in none | Off |
     | Most devices per run | A run with more devices in scope scans none | 5 |
     | Include Sophos-managed cases | Also act on cases Sophos MDR manages | Off |
-changeNotes: A run that can't read the case's detections or host assets now says so. It ends PARTIAL when the other still names devices, where it said nothing and ended SUCCESS, and FAIL when it doesn't, where it said the case named no devices. A case with more than 200 detections gets a line saying only the first 200 were read.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200. A host asset that can't be resolved to a device is now named, and the run ends PARTIAL, or FAIL when no device is left. Before, it was left out without a word. A case with more than 50 host assets gets a line saying only the first 50 were read.
 tags:
     - Type:Response
 connectorCategories:
@@ -159,6 +159,7 @@ dsl:
           range: "asset_ids.variables.list.slice(0, size(asset_ids.variables.list) < 50 ? size(asset_ids.variables.list) : 50)"
           variables:
             hosts: []
+            unresolved: []
           for:
             - name: resolve_asset
               action: Taegis.Asset.resolve
@@ -167,10 +168,11 @@ dsl:
               inputs:
                 tenant_id: setup.variables.tenant_id
                 id: assets.value
-            - name: add_asset_host
-              condition: "resolve_asset.?outputs.hostId.orValue('') != ''"
+            # An asset that's gone answers with nothing, not with an error.
+            - name: note_asset
               let:
-                hosts: "append(assets.variables.hosts, string(resolve_asset.outputs.hostId))"
+                hosts: "has(resolve_asset, 'outputs.hostId') && resolve_asset.outputs.hostId != '' ? append(assets.variables.hosts, string(resolve_asset.outputs.hostId)) : assets.variables.hosts"
+                unresolved: "has(resolve_asset, 'outputs.hostId') && resolve_asset.outputs.hostId != '' ? assets.variables.unresolved : append(assets.variables.unresolved, assets.value)"
         - name: case_detections
           condition: "check.variables.stop == ''"
           exec: Taegis.GetCaseDetections
@@ -180,7 +182,7 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id entities { entities }'
             limit: 200
-        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the list is short.
         - name: detections_count
           condition: "check.variables.stop == ''"
           action: Taegis.Case.queryCustom
@@ -193,10 +195,11 @@ dsl:
         - name: detections_read
           let:
             failed: "check.variables.stop == '' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
-            cut: "check.variables.stop == '' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
+            cut: "check.variables.stop == '' ? cel.bind(n, size(case_detections.?outputs.detections.orValue([])), cel.bind(c, int(detections_count.?outputs.case.detectionsCount.orValue(0)), n == 0 || n >= c ? '' : 'The case has ' + string(c) + ' detections; only ' + (n >= 200 ? 'the first ' : '') + string(n) + (n == 1 ? ' was read.' : ' were read.'))) : ''"
         - name: unread
           let:
             what: "asset_ids.variables.failed && detections_read.variables.failed ? 'detections and host assets' : detections_read.variables.failed ? 'detections' : asset_ids.variables.failed ? 'host assets' : ''"
+            assets: "has(assets, 'variables.unresolved') ? assets.variables.unresolved : []"
         - name: hosts
           let:
             list: >-
@@ -234,6 +237,7 @@ dsl:
             problem: >-
                 check.variables.stop != '' ? '' :
                 unread.variables.what != '' && size(hosts.variables.list) == 0 ? 'The case ' + unread.variables.what + ' could not be read, so nothing was scanned.' :
+                size(unread.variables.assets) > 0 && size(hosts.variables.list) == 0 ? 'No host asset of the case could be resolved to a device, so nothing was scanned.' :
                 size(scope.variables.in_scope) > setup.variables.cap ? 'Found ' + string(size(scope.variables.in_scope)) + ' devices in scope, more than Most devices per run (' + string(setup.variables.cap) + '), so nothing was scanned: ' + scope.variables.in_scope.map(d, d.name).join(', ') + '.' : ''
             go: "check.variables.stop == '' && size(scope.variables.in_scope) > 0 && size(scope.variables.in_scope) <= setup.variables.cap"
         # The only task that acts, and only with dry run off.
@@ -271,6 +275,8 @@ dsl:
                 (size(devices.variables.missing) > 0 ? ['Not found in Sophos Endpoint: ' + devices.variables.missing.join(', ') + '.'] : []) +
                 (size(hosts.variables.list) > 50 ? ['The case names ' + string(size(hosts.variables.list)) + ' devices; only the first 50 were read.'] : [])) +
                 (unread.variables.what != '' && size(hosts.variables.list) > 0 ? ['The case ' + unread.variables.what + ' could not be read, so this may not be every device the case names.'] : []) +
+                (size(asset_ids.variables.list) > 50 ? ['The case has ' + string(size(asset_ids.variables.list)) + ' host assets; only the first 50 were read.'] : []) +
+                (size(unread.variables.assets) > 0 ? ['Host assets that could not be resolved to a device: ' + unread.variables.assets.join(', ') + '.'] : []) +
                 (detections_read.variables.cut != '' ? [detections_read.variables.cut] : [])
         - name: comment
           condition: "check.variables.stop == '' && size(hosts.variables.list) > 0"
@@ -285,6 +291,6 @@ dsl:
           let:
             status: >-
                 check.variables.stop != '' || gate.variables.problem != '' || size(scope.variables.in_scope) == 0 ? 'FAIL' :
-                setup.variables.dry_run || report.variables.devices.all(d, d.requested) ? (unread.variables.what != '' ? 'PARTIAL' : 'SUCCESS') :
+                setup.variables.dry_run || report.variables.devices.all(d, d.requested) ? (unread.variables.what != '' || size(unread.variables.assets) > 0 ? 'PARTIAL' : 'SUCCESS') :
                 report.variables.devices.exists(d, d.requested) ? 'PARTIAL' : 'FAIL'
             message: "text.variables.lines.join(' ')"

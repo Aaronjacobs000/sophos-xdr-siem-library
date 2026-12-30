@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Rewst_CaseHandoff
-version: 1.0.2
+version: 1.0.3
 title: Rewst case handoff (unofficial)
 description: Sends a short, fixed set of case fields to a Rewst webhook trigger when a case is created or changes, so a Rewst workflow can ticket, document or notify across an MSP's tools. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -23,7 +23,7 @@ documentation: |
     | Managed by | any, self or sophos | any |
     | Send comments | Send new comments, with their text | Off |
     | Rewst comment prefix | Comments that start with it aren't sent | `[rewst]` |
-changeNotes: The send to Rewst runs with nolog, so the execution log no longer records the Rewst trigger URL.
+changeNotes: A run that can't read the case now ends FAIL. Before, it said so but ended SUCCESS.
 tags:
     - Type:Notification
 connectorCategories:
@@ -163,7 +163,7 @@ dsl:
           let:
             sent: "decide.variables.skip == '' && has(send, 'status') && send.?status.error.orValue('') == ''"
             status: |-
-                decide.variables.skip != '' ? 'SUCCESS' :
+                decide.variables.skip != '' ? (decide.variables.skip.startsWith('The case could not be read') ? 'FAIL' : 'SUCCESS') :
                 has(send, 'status') && send.?status.error.orValue('') == '' ? 'SUCCESS' : 'FAIL'
             message: |-
                 decide.variables.skip != '' ? decide.variables.skip :

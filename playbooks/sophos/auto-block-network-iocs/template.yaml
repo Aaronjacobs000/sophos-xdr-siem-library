@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Auto_Block_Network_IOCs
-version: 1.1.1
+version: 1.1.2
 title: Auto-block network IOCs (unofficial)
 description: On a High or Critical detection, or by hand from a case, checks the IP addresses, domains and URLs it names with IOC reputation verdict, blocks the malicious ones on every firewall and web service bound to Sophos Fusion's Block IP, Block Domain and Block URL interfaces, comments on the case and unblocks them after the hours you set unless an analyst keeps the block. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -22,7 +22,7 @@ documentation: |
     - A run with more blockable IOCs than Max blocks per run (3) blocks none.
     - Skip products that aren't set up (on) checks that Sophos Central lists a Sophos Firewall to block on before calling it, and says on the case when it skips it. A product bound to an interface is always called, and a failure there is reported as a failure.
     - Each run unblocks only what it blocked.
-changeNotes: A run from a case that can't read the case or its detections now says so and ends FAIL. Before, it said the detections named no IP address, domain or URL, or that it had skipped the case, and ended SUCCESS. A case with more than 200 detections gets a line saying only the first 200 were read.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200.
 tags:
     - Category:Network
     - Type:Response
@@ -37,7 +37,7 @@ connectors:
     - Taegis.Alert:1.3.6
     - Taegis.SophosFirewall:1.0.6
 playbooks:
-    - Unofficial_IOC_Reputation_Verdict:1.0.1
+    - Unofficial_IOC_Reputation_Verdict:1.0.2
     - Taegis.GetCaseDetections:1.0.0
     - Taegis.Block_IP_Sophos_Firewall:1.0.9
     - Taegis.UnBlock_IP_Sophos_Firewall:1.0.9
@@ -293,7 +293,7 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id metadata { title severity } entities { entities }'
             limit: 200
-        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the list is short.
         - name: detections_count
           condition: "check.variables.stop == '' && setup.variables.source == 'case'"
           action: Taegis.Case.queryCustom
@@ -306,7 +306,7 @@ dsl:
         - name: detections_read
           let:
             failed: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
-            cut: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
+            cut: "check.variables.stop == '' && setup.variables.source == 'case' ? cel.bind(n, size(case_detections.?outputs.detections.orValue([])), cel.bind(c, int(detections_count.?outputs.case.detectionsCount.orValue(0)), n == 0 || n >= c ? '' : 'The case has ' + string(c) + ' detections; only ' + (n >= 200 ? 'the first ' : '') + string(n) + (n == 1 ? ' was read.' : ' were read.'))) : ''"
         - name: matched
           let:
             list: >-
