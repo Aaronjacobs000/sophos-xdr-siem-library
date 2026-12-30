@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Thinkst_Canary_Containment
-version: 2.0.1
+version: 2.0.2
 title: Thinkst Canary containment (unofficial)
 description: When someone touches a Thinkst Canary, posts the touch to Teams, Slack or Google Chat and comments on the case. Blocking the source address on every Sophos-protected device and isolating the source device are separate settings, both off until you turn them on. It can act in this tenant, another one, or both in one run. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -22,7 +22,7 @@ documentation: |
 
     # More than one tenant
     The playbook looks up, blocks and isolates through the activity Sophos Endpoint containment in one tenant, once for each connection set you give it under Configure Activities. One set acts in one tenant. Add a second set with a connection to another tenant to act in both. The comment and the post name each tenant by its connection's name, so name the connections after the tenants.
-changeNotes: A case with more than 100 detections gets a line saying only the first 100 were read, and a failed read of the case's detections is named. A case that can't be read now ends FAIL, where it ended SUCCESS.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 100.
 tags:
     - Category:Network
     - Type:Response
@@ -219,7 +219,7 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id event_ids { id }'
             limit: 100
-        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the list is short.
         - name: detections_count
           condition: "check.variables.stop == ''"
           action: Taegis.Case.queryCustom
@@ -232,7 +232,7 @@ dsl:
         - name: detections_read
           let:
             failed: "check.variables.stop == '' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
-            cut: "check.variables.stop == '' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 100 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 100 were read.' : ''"
+            cut: "check.variables.stop == '' ? cel.bind(n, size(case_detections.?outputs.detections.orValue([])), cel.bind(c, int(detections_count.?outputs.case.detectionsCount.orValue(0)), n == 0 || n >= c ? '' : 'The case has ' + string(c) + ' detections; only ' + (n >= 100 ? 'the first ' : '') + string(n) + (n == 1 ? ' was read.' : ' were read.'))) : ''"
         - name: events_wanted
           let:
             ids: "flatten(case_detections.?outputs.detections.orValue([]).filter(d, d != null).map(d, d.?event_ids.orValue([])).filter(l, l != null).map(l, l.map(e, string(e.?id.orValue(''))))).filter(i, i != '').distinct()"

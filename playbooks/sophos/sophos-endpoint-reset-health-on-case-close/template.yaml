@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_SophosEndpoint_ResetHealthOnCaseClose
-version: 1.0.1
+version: 1.0.2
 title: Sophos Endpoint reset health on case close (unofficial)
 description: When a case closes, resets the health of the Sophos endpoints it names to green, which clears every alert on them with no undo, for devices in the groups you allow. It starts in dry run, which only comments with what it would reset. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -28,7 +28,7 @@ documentation: |
     | Only devices that aren't healthy | Skip devices whose health is already good | On |
     | Minutes after close | How long after the case closes the playbook still acts | 15 |
     | Include Sophos-managed cases | Also act on cases Sophos MDR manages | Off |
-changeNotes: A run that can't read the case, its comments, its detections or its host assets now says so and ends FAIL, or PARTIAL when it still finds devices. Before, it said the case named no devices, or that it had skipped the case, and ended SUCCESS. A case with more than 200 detections gets a line saying only the first 200 were read.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200.
 tags:
     - Type:Response
 connectorCategories:
@@ -206,7 +206,7 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id entities { entities }'
             limit: 200
-        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the list is short.
         - name: detections_count
           condition: "check.variables.go_on"
           action: Taegis.Case.queryCustom
@@ -219,7 +219,7 @@ dsl:
         - name: detections_read
           let:
             failed: "check.variables.go_on && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
-            cut: "check.variables.go_on && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
+            cut: "check.variables.go_on ? cel.bind(n, size(case_detections.?outputs.detections.orValue([])), cel.bind(c, int(detections_count.?outputs.case.detectionsCount.orValue(0)), n == 0 || n >= c ? '' : 'The case has ' + string(c) + ' detections; only ' + (n >= 200 ? 'the first ' : '') + string(n) + (n == 1 ? ' was read.' : ' were read.'))) : ''"
         - name: unread
           let:
             what: "asset_ids.variables.failed && detections_read.variables.failed ? 'detections and host assets' : detections_read.variables.failed ? 'detections' : asset_ids.variables.failed ? 'host assets' : ''"

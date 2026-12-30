@@ -95,6 +95,24 @@ for (const [name, p] of Object.entries(PLAYBOOKS)) {
     }
   });
 
+  test(`${name}: says when fewer detections were read than the case has, below the limit too`, () => {
+    const read = (n) => ({ outputs: { detections: Array(n).fill(IOC) } });
+    for (const [held, got, note] of [
+      [3, 2, 'The case has 3 detections; only 2 were read.'],
+      [2, 1, 'The case has 2 detections; only 1 was read.'],
+      [p.limit + 40, p.limit - 1, `The case has ${p.limit + 40} detections; only ${p.limit - 1} were read.`],
+    ]) {
+      const short = run(name, { held, detections: read(got) });
+      assert.ok((short.message + short.comment).includes(note), short.message + short.comment);
+      if (short.comment) assert.ok(short.comment.includes(note), short.comment);
+      assert.equal(short.status, run(name, { held: got, detections: read(got) }).status);
+    }
+    for (const held of [2, null]) {
+      const all = run(name, { held, detections: read(2) });
+      assert.doesNotMatch(all.message + all.comment, /The case has \d+ detections; only/);
+    }
+  });
+
   if (name === 'sophos/ioc-reputation-verdict') continue; // It reads the case only to record on it.
   test(`${name}: a case that can't be read ends FAIL, and one it has no business with ends as it did`, () => {
     const r = run(name, { caseRead: false });

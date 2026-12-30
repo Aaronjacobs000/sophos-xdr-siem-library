@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_Ransomware_Containment_Chain_No_M365
-version: 1.0.1
+version: 1.0.2
 title: Ransomware containment chain without Microsoft 365 (unofficial)
 description: The Ransomware containment chain without its Microsoft 365 user step. On a Critical ransomware or hands-on-keyboard detection, or by hand from a case, isolates the host, turns on Adaptive Attack Protection, blocks the file hash, collects forensic logs, pages on-call and comments a timeline on the case. Dry run is on. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -21,7 +21,7 @@ documentation: |
     - Dry run is on until you turn it off. It records what it would do, and still pages.
     - Each step has a per-run limit, servers aren't isolated unless you turn that on, and excluded devices are never touched.
     - It never blocks the hashes of a detection that names a file on Never block or under Windows\System32 or SysWOW64, which often carry the hash of the Windows program the attacker ran.
-changeNotes: A run from a case that can't read the case or its detections now says so and ends FAIL. Before, it said the detections named no device or hash, or that it had skipped the case, and ended SUCCESS. A case with more than 200 detections gets a line saying only the first 200 were read.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200.
 tags:
     - Category:Endpoint
     - Type:Response
@@ -285,7 +285,7 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id metadata { title severity } entities { entities }'
             limit: 200
-        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the list is short.
         - name: detections_count
           condition: "check.variables.stop == '' && setup.variables.source == 'case'"
           action: Taegis.Case.queryCustom
@@ -298,7 +298,7 @@ dsl:
         - name: detections_read
           let:
             failed: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
-            cut: "check.variables.stop == '' && setup.variables.source == 'case' && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
+            cut: "check.variables.stop == '' && setup.variables.source == 'case' ? cel.bind(n, size(case_detections.?outputs.detections.orValue([])), cel.bind(c, int(detections_count.?outputs.case.detectionsCount.orValue(0)), n == 0 || n >= c ? '' : 'The case has ' + string(c) + ' detections; only ' + (n >= 200 ? 'the first ' : '') + string(n) + (n == 1 ? ' was read.' : ' were read.'))) : ''"
         - name: matched
           let:
             list: >-

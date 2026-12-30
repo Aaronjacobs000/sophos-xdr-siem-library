@@ -1,7 +1,7 @@
 apiVersion: v0.0.1
 kind: Playbook
 name: Unofficial_IOC_Reputation_Verdict
-version: 1.0.1
+version: 1.0.2
 title: IOC reputation verdict (unofficial)
 description: Looks up IP addresses, domains, URLs and file hashes in VirusTotal, AbuseIPDB, GreyNoise and urlscan.io and gives each one verdict (malicious, suspicious, clean or unknown) with the evidence from every source. Other playbooks run it and branch on the verdict. On a case it comments the verdicts and adds them to the key findings. Lookups only. From the Unofficial Sophos Fusion XDR and SIEM Library, not from Sophos.
 documentation: |
@@ -27,7 +27,7 @@ documentation: |
     | suspicious | Fewer VirusTotal detections, an AbuseIPDB score at or above Suspicious abuse score or an urlscan.io engine detection, with no source calling it known good; or malicious from one source and known good from another |
     | clean | A source has data and none calls it bad, or a known good service (AbuseIPDB allowlist, GreyNoise benign or business service) has only weak detections |
     | unknown | No source has data, or every source failed |
-changeNotes: A run from a case whose detections can't be read now says so and ends FAIL. Before, it said there was nothing to look up and ended SUCCESS. A case with more than 200 detections gets a line saying only the first 200 were read.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200.
 tags:
     - Type:Enrichment
 connectorCategories:
@@ -207,7 +207,7 @@ dsl:
             case_id: setup.variables.case_id
             fields: 'id metadata { title severity } entities { entities }'
             limit: 200
-        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the limit cut the list short.
+        # A failed read comes back as an empty list, the same as a case with no detections. The case's own count tells them apart, and shows when the list is short.
         - name: detections_count
           condition: "setup.variables.from_case && size(setup.variables.given) == 0"
           action: Taegis.Case.queryCustom
@@ -220,7 +220,7 @@ dsl:
         - name: detections_read
           let:
             failed: "setup.variables.from_case && size(setup.variables.given) == 0 && size(case_detections.?outputs.detections.orValue([])) == 0 && int(detections_count.?outputs.case.detectionsCount.orValue(1)) != 0"
-            cut: "setup.variables.from_case && size(setup.variables.given) == 0 && size(case_detections.?outputs.detections.orValue([])) > 0 && int(detections_count.?outputs.case.detectionsCount.orValue(0)) > 200 ? 'The case has ' + string(int(detections_count.outputs.case.detectionsCount)) + ' detections; only the first 200 were read.' : ''"
+            cut: "setup.variables.from_case && size(setup.variables.given) == 0 ? cel.bind(n, size(case_detections.?outputs.detections.orValue([])), cel.bind(c, int(detections_count.?outputs.case.detectionsCount.orValue(0)), n == 0 || n >= c ? '' : 'The case has ' + string(c) + ' detections; only ' + (n >= 200 ? 'the first ' : '') + string(n) + (n == 1 ? ' was read.' : ' were read.'))) : ''"
         - name: gather
           let:
             raw: >-
