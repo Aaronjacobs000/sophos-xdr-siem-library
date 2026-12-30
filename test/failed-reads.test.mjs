@@ -119,6 +119,19 @@ test('scan and reset health: with the detections unread, act on the host assets,
   }
 });
 
+test('scan and reset health: with the host assets unread, act on the detections, say so and end PARTIAL, or FAIL with no device', () => {
+  for (const [name, verb] of [['sophos/sophos-endpoint-scan-case-devices', 'scanned'], ['sophos/sophos-endpoint-reset-health-on-case-close', 'reset']]) {
+    const part = run(name, { held: 1, detections: { outputs: { detections: [IOC] } }, evidence: ERROR });
+    assert.equal(part.status, 'PARTIAL', name);
+    assert.match(part.message, /^Dry run: would (scan|reset the health of) WKS-0042/);
+    for (const text of [part.message, part.comment]) assert.ok(text.includes('The case host assets could not be read, so this may not be every device the case names.'), text);
+    const none = run(name, { evidence: ERROR });
+    assert.deepEqual([none.status, none.message], ['FAIL', `The case host assets could not be read, so nothing was ${verb}.`]);
+    const both = run(name, { held: 3, evidence: ERROR });
+    assert.deepEqual([both.status, both.message], ['FAIL', `The case detections and host assets could not be read, so nothing was ${verb}.`]);
+  }
+});
+
 test('reset health: case comments that can\'t be read end FAIL, not as a skip', () => {
   const r = run('sophos/sophos-endpoint-reset-health-on-case-close', { comments: null });
   assert.equal(r.status, 'FAIL');
