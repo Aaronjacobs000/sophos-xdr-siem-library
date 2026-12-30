@@ -33,7 +33,7 @@ const ERROR = { status: { error: 'Taegis API Error (503): upstream unavailable' 
 
 // One run from a case. held: how many detections the case has, or null when that can't be read. detections:
 // what the read answers. Every other call fails, except the ones a case needs.
-function run(name, { held = 0, detections = { outputs: { detections: [] } }, caseRead = true, closed = PLAYBOOKS[name].closed === true, assets = [], evidence, comments = [], ...more } = {}) {
+function run(name, { held = 0, detections = { outputs: { detections: [] } }, caseRead = true, closed = PLAYBOOKS[name].closed === true, assets = [], evidence, comments = [], configuration, ...more } = {}) {
   const said = [];
   const acted = [];
   const answer = (fn, inputs) => {
@@ -54,8 +54,8 @@ function run(name, { held = 0, detections = { outputs: { detections: [] } }, cas
       default: acted.push(fn); return ERROR;
     }
   };
-  const configuration = { domains: ['example.com'], device_groups: ['g1'], min_severity: 'High' };
-  const { status, message } = runPlaybook(loadPlaybook(name), { configuration, case: { id: 'c1' } }, answer);
+  const settings = configuration ?? { domains: ['example.com'], device_groups: ['g1'], min_severity: 'High' };
+  const { status, message } = runPlaybook(loadPlaybook(name), { configuration: settings, case: { id: 'c1' } }, answer);
   return { status, message, comment: said.join('\n'), acted };
 }
 
@@ -182,5 +182,33 @@ test('scan and reset health: with no host asset resolved and no other device, sa
       const r = run(name, { assets: [LOST], 'Taegis.Asset.resolve': () => answer });
       assert.deepEqual([r.status, r.message], ['FAIL', `No host asset of the case could be resolved to a device, so nothing was ${verb}. Host assets that could not be resolved to a device: ${LOST}.`], `${name}: ${what}`);
     }
+  }
+});
+
+test('reset health: only a run that ended SUCCESS counts as already run for the close', () => {
+  const name = 'sophos/sophos-endpoint-reset-health-on-case-close';
+  const live = { configuration: { device_groups: ['g1'], dry_run: false } };
+  const reset = { 'Unofficial_SophosEndpoint.resetHealth': (i) => ({ outputs: { items: i.endpoints.map((id) => ({ id })) } }) };
+  const again = (first) => run(name, { assets: [HOST], comments: [{ comment: first.comment, createdAt: '2027-01-15T07:59:00Z' }] });
+  for (const [what, status, options] of [
+    ['the detections could not be read', 'FAIL', { held: 3 }],
+    ['the devices could not be read', 'FAIL', { assets: [HOST], 'Unofficial_SophosEndpoint.getEndpoints': () => ERROR }],
+    ['no device groups set', 'FAIL', { assets: [HOST], configuration: {} }],
+    ['the reset failed', 'FAIL', { assets: [HOST], ...live }],
+    ['a list of devices that may be short', 'PARTIAL', { held: 3, assets: [HOST], ...live, ...reset }],
+  ]) {
+    const first = run(name, options);
+    assert.equal(first.status, status, what);
+    assert.match(first.comment, /^\*\*Sophos Endpoint reset health \(unofficial playbook\), not finished\*\*\n- /, what);
+    const next = again(first);
+    assert.equal(next.status, 'SUCCESS', what);
+    assert.match(next.message, /^Dry run: would reset the health of WKS-0042/, what);
+  }
+  for (const options of [{ assets: [HOST] }, { assets: [HOST], ...live, ...reset }]) {
+    const first = run(name, options);
+    assert.equal(first.status, 'SUCCESS');
+    assert.match(first.comment, /^\*\*Sophos Endpoint reset health \(unofficial playbook\)\*\*\n- /);
+    const next = again(first);
+    assert.deepEqual([next.status, next.message, next.comment], ['SUCCESS', 'Skipped: The playbook already ran for this close, so nothing was reset again.', '']);
   }
 });

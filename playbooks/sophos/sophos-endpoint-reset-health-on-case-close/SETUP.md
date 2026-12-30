@@ -34,11 +34,11 @@ Save it. Sophos Fusion turns a new playbook on when you save it, so turn it off 
 1. Turn the playbook on with dry run still on.
 2. Open a test case whose devices include a test device in an allowed group, and close it.
 3. Read the case comment and the execution under Playbooks > Executions. It names the devices it would reset and their health.
-4. Turn off dry run. Reopen the test case and close it again: the dry run's comment counts as a run for the first close.
+4. Turn off dry run. Reopen the test case and close it again: a dry run that ended SUCCESS counts as the run for the first close.
 5. Check that the comment says Sophos accepted the reset, and read the device's health in Sophos Fusion.
 6. Only then let it run on real cases.
 
-To run it by hand from a case, configure a second playbook from the template with a User Initiated trigger, context Case. It still acts only within Minutes after close, and once per close. This trigger is untested.
+To run it by hand from a case, configure a second playbook from the template with a User Initiated trigger, context Case. It still acts only within Minutes after close, and not again once a run after that close has ended SUCCESS. Use it to run again when a run ended FAIL or PARTIAL. This trigger is untested.
 
 ## Rollback
 

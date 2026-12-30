@@ -14,7 +14,7 @@ documentation: |
     # Safety
     - Dry run is on until you turn it off. In dry run the playbook reads the devices and comments on the case with what it would reset, and resets nothing.
     - It only resets devices in the device groups you list. With none, it resets nothing.
-    - It acts once per close: only within Minutes after close of the case closing, and not again once it has commented on the case after that close.
+    - It acts once per close: only within Minutes after close of the case closing, and not again once a run after that close has ended SUCCESS, dry runs included. A run that ended FAIL or PARTIAL doesn't count, so you can run it again.
     - A run that finds more devices in scope than Most devices per run (3 unless you change it) resets none.
     - By default it skips devices whose health is already good, and acts only on self-managed cases, never on cases Sophos MDR manages.
     - Rollback: none. Cleared alerts can't be brought back.
@@ -28,7 +28,7 @@ documentation: |
     | Only devices that aren't healthy | Skip devices whose health is already good | On |
     | Minutes after close | How long after the case closes the playbook still acts | 15 |
     | Include Sophos-managed cases | Also act on cases Sophos MDR manages | Off |
-changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200. A host asset that can't be resolved to a device is now named, and the run ends PARTIAL, or FAIL when no device is left. Before, it was left out without a word.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200. A host asset that can't be resolved to a device is now named, and the run ends PARTIAL, or FAIL when no device is left. Before, it was left out without a word. Only a run that ended SUCCESS counts as already run for a close, so a run that ended FAIL or PARTIAL can run again.
 tags:
     - Type:Response
 connectorCategories:
@@ -308,6 +308,14 @@ dsl:
                 (unread.variables.what != '' && size(hosts.variables.list) > 0 ? ['The case ' + unread.variables.what + ' could not be read, so this may not be every device the case names.'] : []) +
                 (size(unread.variables.assets) > 0 ? ['Host assets that could not be resolved to a device: ' + unread.variables.assets.join(', ') + '.'] : []) +
                 (detections_read.variables.cut != '' ? [detections_read.variables.cut] : [])
+        - name: outcome
+          let:
+            status: >-
+                skip.variables.reason != '' ? (skip.variables.reason.contains(' could not be read') ? 'FAIL' : 'SUCCESS') :
+                check.variables.stop != '' || gate.variables.problem != '' ? 'FAIL' :
+                size(targets.variables.list) == 0 || setup.variables.dry_run || report.variables.devices.all(d, d.result == 'requested') ? (unread.variables.what != '' || size(unread.variables.assets) > 0 ? 'PARTIAL' : 'SUCCESS') :
+                report.variables.devices.exists(d, d.result == 'requested') ? 'PARTIAL' : 'FAIL'
+        # The next run looks for this comment's title, so only a run that ended SUCCESS gets it: any other can run again for the same close.
         - name: comment
           condition: "skip.variables.reason == ''"
           action: Taegis.Case.addComment
@@ -316,12 +324,8 @@ dsl:
           inputs:
             tenant_id: setup.variables.tenant_id
             caseId: setup.variables.case_id
-            comment: "'**Sophos Endpoint reset health (unofficial playbook)**\\n' + text.variables.lines.map(l, '- ' + l).join('\\n')"
+            comment: "'**Sophos Endpoint reset health (unofficial playbook)' + (outcome.variables.status == 'SUCCESS' ? '' : ', not finished') + '**\\n' + text.variables.lines.map(l, '- ' + l).join('\\n')"
         - name: finish
           let:
-            status: >-
-                skip.variables.reason != '' ? (skip.variables.reason.contains(' could not be read') ? 'FAIL' : 'SUCCESS') :
-                check.variables.stop != '' || gate.variables.problem != '' ? 'FAIL' :
-                size(targets.variables.list) == 0 || setup.variables.dry_run || report.variables.devices.all(d, d.result == 'requested') ? (unread.variables.what != '' || size(unread.variables.assets) > 0 ? 'PARTIAL' : 'SUCCESS') :
-                report.variables.devices.exists(d, d.result == 'requested') ? 'PARTIAL' : 'FAIL'
+            status: outcome.variables.status
             message: "skip.variables.reason != '' ? (skip.variables.reason.contains(' could not be read') ? '' : 'Skipped: ') + skip.variables.reason : text.variables.lines.join(' ')"
