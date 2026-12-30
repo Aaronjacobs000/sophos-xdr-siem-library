@@ -155,3 +155,32 @@ test('reset health: case comments that can\'t be read end FAIL, not as a skip', 
   assert.equal(r.status, 'FAIL');
   assert.equal(r.message, 'The case comments could not be read, so nothing was reset in case it already ran for this close.');
 });
+
+const DEVICES = [['sophos/sophos-endpoint-scan-case-devices', 'scanned'], ['sophos/sophos-endpoint-reset-health-on-case-close', 'reset']];
+const LOST = '99999999-2222-4333-8444-555555555555';
+// What Taegis.Asset.resolve answers for one asset when it fails, when the asset is gone, and when it has no host ID.
+const UNRESOLVED = [['the read failed', ERROR], ['the asset is gone', { outputs: {} }], ['no host ID', { outputs: { id: LOST, hostId: null } }], ['an empty host ID', { outputs: { id: LOST, hostId: '' } }]];
+
+test('scan and reset health: name a host asset that could not be resolved, act on the rest and end PARTIAL', () => {
+  const line = `Host assets that could not be resolved to a device: ${LOST}.`;
+  for (const [name] of DEVICES) {
+    for (const [what, answer] of UNRESOLVED) {
+      const r = run(name, { assets: [LOST, HOST], 'Taegis.Asset.resolve': (i) => (i.id === LOST ? answer : { outputs: { hostId: i.id } }) });
+      assert.equal(r.status, 'PARTIAL', `${name}: ${what}`);
+      assert.match(r.message, /^Dry run: would (scan|reset the health of) WKS-0042/);
+      for (const text of [r.message, r.comment]) assert.ok(text.includes(line), `${name}: ${what}: ${text}`);
+    }
+    const all = run(name, { assets: [HOST] });
+    assert.equal(all.status, 'SUCCESS');
+    assert.ok(!all.message.includes('could not be resolved'));
+  }
+});
+
+test('scan and reset health: with no host asset resolved and no other device, say so and end FAIL, not that the case names no devices', () => {
+  for (const [name, verb] of DEVICES) {
+    for (const [what, answer] of UNRESOLVED) {
+      const r = run(name, { assets: [LOST], 'Taegis.Asset.resolve': () => answer });
+      assert.deepEqual([r.status, r.message], ['FAIL', `No host asset of the case could be resolved to a device, so nothing was ${verb}. Host assets that could not be resolved to a device: ${LOST}.`], `${name}: ${what}`);
+    }
+  }
+});

@@ -28,7 +28,7 @@ documentation: |
     | Only devices that aren't healthy | Skip devices whose health is already good | On |
     | Minutes after close | How long after the case closes the playbook still acts | 15 |
     | Include Sophos-managed cases | Also act on cases Sophos MDR manages | Off |
-changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200.
+changeNotes: When fewer of a case's detections come back than the case has, a line now says how many were read. Before, it said so only when the case had more than 200. A host asset that can't be resolved to a device is now named, and the run ends PARTIAL, or FAIL when no device is left. Before, it was left out without a word.
 tags:
     - Type:Response
 connectorCategories:
@@ -185,6 +185,7 @@ dsl:
           range: "asset_ids.variables.list.slice(0, size(asset_ids.variables.list) < 50 ? size(asset_ids.variables.list) : 50)"
           variables:
             hosts: []
+            unresolved: []
           for:
             - name: resolve_asset
               action: Taegis.Asset.resolve
@@ -193,10 +194,11 @@ dsl:
               inputs:
                 tenant_id: setup.variables.tenant_id
                 id: assets.value
-            - name: add_asset_host
-              condition: "resolve_asset.?outputs.hostId.orValue('') != ''"
+            # An asset that's gone answers with nothing, not with an error.
+            - name: note_asset
               let:
-                hosts: "append(assets.variables.hosts, string(resolve_asset.outputs.hostId))"
+                hosts: "has(resolve_asset, 'outputs.hostId') && resolve_asset.outputs.hostId != '' ? append(assets.variables.hosts, string(resolve_asset.outputs.hostId)) : assets.variables.hosts"
+                unresolved: "has(resolve_asset, 'outputs.hostId') && resolve_asset.outputs.hostId != '' ? assets.variables.unresolved : append(assets.variables.unresolved, assets.value)"
         - name: case_detections
           condition: "check.variables.go_on"
           exec: Taegis.GetCaseDetections
@@ -223,6 +225,7 @@ dsl:
         - name: unread
           let:
             what: "asset_ids.variables.failed && detections_read.variables.failed ? 'detections and host assets' : detections_read.variables.failed ? 'detections' : asset_ids.variables.failed ? 'host assets' : ''"
+            assets: "has(assets, 'variables.unresolved') ? assets.variables.unresolved : []"
         - name: hosts
           let:
             list: >-
@@ -256,6 +259,7 @@ dsl:
             problem: >-
                 !check.variables.go_on ? '' :
                 unread.variables.what != '' && size(hosts.variables.list) == 0 ? 'The case ' + unread.variables.what + ' could not be read, so nothing was reset.' :
+                size(unread.variables.assets) > 0 && size(hosts.variables.list) == 0 ? 'No host asset of the case could be resolved to a device, so nothing was reset.' :
                 devices.variables.failed ? 'Sophos Endpoint could not read the devices, so nothing was reset.' :
                 size(targets.variables.list) > setup.variables.cap ? 'Found ' + string(size(targets.variables.list)) + ' devices in scope, more than Most devices per run (' + string(setup.variables.cap) + '), so nothing was reset: ' + targets.variables.list.map(d, d.name).join(', ') + '.' : ''
         - name: decision
@@ -302,6 +306,7 @@ dsl:
                 (size(scope.variables.missing) > 0 ? ['Not found in Sophos Endpoint: ' + scope.variables.missing.join(', ') + '.'] : []) +
                 (size(hosts.variables.list) > 100 ? ['The case names ' + string(size(hosts.variables.list)) + ' devices; only the first 100 were read.'] : [])) +
                 (unread.variables.what != '' && size(hosts.variables.list) > 0 ? ['The case ' + unread.variables.what + ' could not be read, so this may not be every device the case names.'] : []) +
+                (size(unread.variables.assets) > 0 ? ['Host assets that could not be resolved to a device: ' + unread.variables.assets.join(', ') + '.'] : []) +
                 (detections_read.variables.cut != '' ? [detections_read.variables.cut] : [])
         - name: comment
           condition: "skip.variables.reason == ''"
@@ -317,6 +322,6 @@ dsl:
             status: >-
                 skip.variables.reason != '' ? (skip.variables.reason.contains(' could not be read') ? 'FAIL' : 'SUCCESS') :
                 check.variables.stop != '' || gate.variables.problem != '' ? 'FAIL' :
-                size(targets.variables.list) == 0 || setup.variables.dry_run || report.variables.devices.all(d, d.result == 'requested') ? (unread.variables.what != '' ? 'PARTIAL' : 'SUCCESS') :
+                size(targets.variables.list) == 0 || setup.variables.dry_run || report.variables.devices.all(d, d.result == 'requested') ? (unread.variables.what != '' || size(unread.variables.assets) > 0 ? 'PARTIAL' : 'SUCCESS') :
                 report.variables.devices.exists(d, d.result == 'requested') ? 'PARTIAL' : 'FAIL'
             message: "skip.variables.reason != '' ? (skip.variables.reason.contains(' could not be read') ? '' : 'Skipped: ') + skip.variables.reason : text.variables.lines.join(' ')"
