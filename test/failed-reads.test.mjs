@@ -33,7 +33,7 @@ const ERROR = { status: { error: 'Taegis API Error (503): upstream unavailable' 
 
 // One run from a case. held: how many detections the case has, or null when that can't be read. detections:
 // what the read answers. Every other call fails, except the ones a case needs.
-function run(name, { held = 0, detections = { outputs: { detections: [] } }, caseRead = true, closed = PLAYBOOKS[name].closed === true, assets = [], evidence, comments = [], configuration, ...more } = {}) {
+function run(name, { held = 0, detections = { outputs: { detections: [] } }, caseRead = true, closed = PLAYBOOKS[name].closed === true, assets = [], evidence, comments = [], configuration, delta, ...more } = {}) {
   const said = [];
   const acted = [];
   const answer = (fn, inputs) => {
@@ -55,7 +55,7 @@ function run(name, { held = 0, detections = { outputs: { detections: [] } }, cas
     }
   };
   const settings = configuration ?? { domains: ['example.com'], device_groups: ['g1'], min_severity: 'High' };
-  const { status, message } = runPlaybook(loadPlaybook(name), { configuration: settings, case: { id: 'c1' } }, answer);
+  const { status, message } = runPlaybook(loadPlaybook(name), { configuration: settings, case: { id: 'c1', ...(delta && { delta }) } }, answer);
   return { status, message, comment: said.join('\n'), acted };
 }
 
@@ -215,6 +215,9 @@ test('reset health: only a run that ended SUCCESS counts as already run for the 
     const next = again(first);
     assert.equal(next.status, 'SUCCESS', what);
     assert.match(next.message, /^Dry run: would reset the health of WKS-0042/, what);
+    // Another change to the closed case, such as the comment itself, doesn't start it again.
+    const change = run(name, { assets: [HOST], comments: [{ comment: first.comment, createdAt: '2027-01-15T07:59:00Z' }], delta: { changes: {}, updatedFields: ['comment'] } });
+    assert.deepEqual([change.message, change.comment], ['Skipped: This change to the case did not close it, so nothing was reset.', ''], what);
   }
   for (const options of [{ assets: [HOST] }, { assets: [HOST], ...live, ...reset }]) {
     const first = run(name, options);
