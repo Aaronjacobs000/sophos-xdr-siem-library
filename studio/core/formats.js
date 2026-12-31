@@ -471,13 +471,19 @@ function queryText(q) {
 
 const validPort = (p) => p === '' || /^:\d*$/.test(p);
 
-function goHost(host) {
-  if (host.startsWith('[')) {
+// A host has at most one colon, for its port, unless the scheme is postgres or postgresql. Brackets
+// come first and hold a valid IPv6 address, with a zone as [fe80::1%25en0] or without (checked on the
+// engine, 2026-12-31).
+function goHost(host, scheme) {
+  const open = host.lastIndexOf('[');
+  if (open !== -1) {
     const i = host.lastIndexOf(']');
     if (i === -1) throw new UrlError("missing ']' in host");
     if (!validPort(host.slice(i + 1))) throw new UrlError('invalid port after host');
+    const [, ip, zone] = /^(.*?)(?:%25(.*))?$/s.exec(host.slice(open + 1, i));
+    if (open !== 0 || zone === '' || !isIpv6(ip)) throw new UrlError('invalid IP-literal');
   } else {
-    const i = host.lastIndexOf(':');
+    const i = /^postgres(ql)?$/.test(scheme) ? host.lastIndexOf(':') : host.indexOf(':');
     if (i !== -1 && !validPort(host.slice(i))) throw new UrlError('invalid port after host');
   }
   return unescapeText(host, true);
@@ -517,7 +523,7 @@ function goParse(raw) {
       rest = slash === -1 ? '' : authority.slice(slash);
       if (slash !== -1) authority = authority.slice(0, slash);
       const at = authority.lastIndexOf('@');
-      url.host = goHost(at === -1 ? authority : authority.slice(at + 1));
+      url.host = goHost(at === -1 ? authority : authority.slice(at + 1), url.scheme);
       if (at !== -1) {
         const ui = authority.slice(0, at);
         if (!USERINFO.test(ui)) throw new UrlError('invalid userinfo');
@@ -552,17 +558,17 @@ function normPath(decoded) {
 
 // The engine's object has these keys, "" for a part the URL doesn't have, and password only when
 // the URL has one, as in user:pass@ or user:@. raw is the text URL_PARSE was given. host is the
-// host up to its first colon, so urn:isbn:123 gives the host urn and the port 123. An IPv6
-// address in brackets comes out whole when it starts with a hex digit and has only hex digits and
-// colons, as with [2001:db8::1]:8080, and then has no port key when the URL has no port. [::1]:80
-// and [::ffff:192.0.2.1] give the host [. A URL Go can't read, such as foo:bar or
-// javascript:alert(1) with their bad port, or one with a tab, gives every key "", password and
-// scheme included (checked in a lab tenant).
+// host up to its first colon. An IPv6 address in brackets comes out whole when it starts with a hex
+// digit and has only hex digits and colons, as with [2001:db8::1]:8080, and then has no port key
+// when the URL has no port. [::1]:80 and [::ffff:192.0.2.1] give the host [. A URL Go can't read,
+// such as foo:bar or javascript:alert(1) with their bad port, urn:isbn:123 or 2001:db8::1 with their
+// two colons, or one with a tab, gives every key "", password and scheme included (checked in a lab
+// tenant).
 const URL_KEYS = ['scheme', 'user', 'host_raw', 'host', 'port', 'path_raw', 'path', 'query_raw', 'query', 'fragment', 'raw'];
 
-export function urlParse(url, silent = false) {
-  const empty = () => new ObjValue(new Map(URL_KEYS.map((k) => [k, k === 'scheme' ? 'http' : ''])));
-  if (url === null || url === undefined) return silent ? empty() : null;
+export function urlParse(url) {
+  // NULL reads as "" does, with or without the second argument (checked on the engine, 2026-12-31).
+  if (url === null || url === undefined) return new ObjValue(new Map(URL_KEYS.map((k) => [k, k === 'scheme' ? 'http' : ''])));
   const raw = String(url);
   let s = raw.replace(/ /g, '+').replace(/\*/g, '');
   if (!/^[^/]*:\/\//.test(s)) s = `http://${s}`;
@@ -587,7 +593,7 @@ export function urlParse(url, silent = false) {
   out.set('host_raw', u.host);
   const v6 = /^\[([0-9A-Fa-f]+:[0-9A-Fa-f:]*)\](:\d*)?$/.exec(u.host);
   out.set('host', (v6 ? v6[1] : u.host.split(':')[0]).toLowerCase());
-  if (!v6 || v6[2] !== undefined) out.set('port', port);
+  if (!v6 || port) out.set('port', port);
   out.set('path_raw', u.pathRaw);
   out.set('path', u.path ? normPath(u.path) : '');
   out.set('query_raw', u.query);

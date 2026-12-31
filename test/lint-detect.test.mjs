@@ -39,7 +39,7 @@ test('lint: an unknown schema is an error, and fields set under it don\'t stop t
   assert.ok(!c.includes('warning:not-a-field'));
 });
 
-test('lint: field checks, sub-fields, DATETIME year, deprecated STRLEN', () => {
+test('lint: field checks, sub-fields, DATETIME year, STRLEN', () => {
   const t = `!CONFIRMWITH=PATTERN
 !CONFIRMSTRING=acme-firewall
 !SCHEMA=scwx.antivirus
@@ -54,10 +54,11 @@ actionTaken$ = LOWERCASE(originalData$)
 ok = 1 > 0 AND TRUE`;
   const r = lintParsers([{ name: 'ACME_FW_STANDALONE_AV', text: t }]);
   const c = codes(r);
-  for (const want of ['warning:not-a-field', 'error:sub-field', 'warning:datetime-year', 'warning:deprecated', 'warning:enum-raw', 'info:datetime-utc']) {
+  for (const want of ['warning:not-a-field', 'error:sub-field', 'warning:datetime-year', 'error:unknown-function', 'warning:enum-raw', 'info:datetime-utc']) {
     assert.ok(c.includes(want), `expected ${want} in ${c.join(', ')}`);
   }
   assert.equal(r.problems.find((p) => p.code === 'datetime-year').line, 9);
+  assert.match(r.problems.find((p) => p.code === 'unknown-function').message, /Run Test rejects a parser that calls STRLEN\(\)\. Use LENGTH/);
 });
 
 // Run Test in a lab tenant gave what the emulator gives for each of these operators.
@@ -73,7 +74,12 @@ test('lint: the DATETIME year warning says what else TRUE does', () => {
   assert.match(m, /Pass TRUE as the third argument/);
   assert.match(m, /drops fractional seconds/);
   assert.match(m, /replaces any year in the value/);
-  assert.match(m, /the year before when that would put the time more than 48 hours ahead/);
+  assert.match(m, /the latest year that puts the time no more than 48 hours ahead/);
+});
+
+test('lint: a JSON path with |preserve_structure finds nothing', () => {
+  const r = lintParsers([{ name: 'ACME_FW_STANDALONE_AV', text: '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=acme-firewall\n!SCHEMA=scwx.antivirus\nj = JSON(originalData$)\nthreatName$ = j["$.a.*.b|preserve_structure"]' }]);
+  assert.match(r.problems.find((p) => p.code === 'jsonpath').message, /reads \|preserve_structure as part of the key's name/);
 });
 
 test('lint: DATETIME with TRUE and a year in the layout warns that TRUE replaces the year', () => {
@@ -82,7 +88,7 @@ test('lint: DATETIME with TRUE and a year in the layout warns that TRUE replaces
   assert.equal(more.length, 0);
   assert.equal(w.level, 'warning');
   assert.equal(w.line, 4);
-  assert.match(w.message, /"2006\/01\/02-15:04:05" reads a year, but TRUE replaces it with the current year, or the year before/);
+  assert.match(w.message, /"2006\/01\/02-15:04:05" reads a year, but TRUE replaces it with the latest year that puts the time no more than 48 hours ahead/);
   assert.match(w.message, /Leave out TRUE to keep the year in the value/);
   assert.equal(lint('DATETIME("19/10/13-22:21:09", "06/01/02-15:04:05", TRUE)').length, 1);
   // No warning without TRUE, or with TRUE and no year in the layout.

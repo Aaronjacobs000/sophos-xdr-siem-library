@@ -3,10 +3,9 @@
 // coerced into each type follows what the engine did in a lab tenant; notes point out
 // values that change or fail on the way in.
 
-import { JsonValue, ObjValue, RecordValue, TimeValue, MatchValue, RuntimeError, toStr, toPlain, isList, hasOwn, wrapJson } from './values.js';
+import { JsonValue, ObjValue, RecordValue, TimeValue, MatchValue, RuntimeError, toStr, toPlain, isList, isJsonObject, hasOwn, wrapJson } from './values.js';
 import { fieldsByParser, schemaInfo, typeKind, enumMembers, enumNumbers, messageType, documentedRange, INT_TYPES } from './schemas.js';
 import { trimPairs, stringOf } from './functions.js';
-import { AUTH0_LOG_TYPES } from './auth0-log-types.js';
 
 // SANITIZE_ALL turns these into NULL, after trimming whitespace. Case-sensitive. "(null)" is
 // not in the docs but the engine does it.
@@ -54,14 +53,12 @@ function trimMembers(rec, where, notes) {
   return rec instanceof ObjValue ? new ObjValue(new Map(members), rec.header) : new RecordValue(new Map(members));
 }
 
-const isJsonObject = (v) => v instanceof JsonValue && !v.doc && v.value !== null && typeof v.value === 'object' && !Array.isArray(v.value);
-
 // Lists into a string field come out comma-joined without quotes. A list inside the list, a JSON
 // array part included, is joined the same way in its place, so [["a","<b>"],"c"] gives a,<b>,c
 // and [["a"],[],"c"] gives a,,c. A record, an object such as a CEF() value, or an object part of a
 // JSON value is written the way STRING() writes it: keys sorted, <, > and & escaped and a NULL
-// member as 0. The value JSON() returned is written as {}, whatever it holds, so ["x", JSON("5")]
-// gives x,{}. Nothing in a list is trimmed (checked in a lab tenant).
+// member as 0. The value JSON() returned is written as its JSON, so ["x", JSON("5")] gives x,5
+// (checked on the engine, 2026-12-31). Nothing in a list is trimmed (checked in a lab tenant).
 function joinList(list) {
   return list.map(joinItem).join(',');
 }
@@ -69,29 +66,32 @@ function joinList(list) {
 function joinItem(x) {
   if (x === null || x === undefined) return '';
   if (typeof x === 'string') return x;
-  if (x instanceof JsonValue && x.doc) return '{}';
   if (isList(x)) return joinList(x);
   if (x instanceof JsonValue && !x.doc && Array.isArray(x.value)) return joinList(x.value.map(wrapJson));
   if (x instanceof RecordValue || x instanceof ObjValue || isJsonObject(x)) return stringOf(x);
   return toStr(x);
 }
 
-// A number is written the way the engine writes a float as text (see goFloatText). The value
-// JSON() returned is written as {} whatever it holds, and an object, such as a CEF() value, a
-// part of a JSON value or a record, as STRING() writes it: keys sorted, <, > and & escaped and a
-// NULL member as 0 (checked in a lab tenant).
+// A list holding a DATETIME value, at any depth.
+const hasTime = (list) => list.some((x) => x instanceof TimeValue || (isList(x) && hasTime(x)));
+
+// A number is written the way the engine writes a float as text (see goFloatText). An object, such
+// as a CEF() value, a part of a JSON value or a record, is written as STRING() writes it: keys
+// sorted, <, > and & escaped and a NULL member as 0 (checked in a lab tenant). The value JSON()
+// returned is written as its JSON, with a null kept and its brackets and quotes left on by
+// TRIM_ALL, and JSON("null") leaves the field unset (checked on the engine, 2026-12-31).
 function asString(v, where, notes, opts, top) {
   if (typeof v === 'string') return top ? topLevelString(v, opts, where, notes) : v;
   if (typeof v === 'number' || typeof v === 'boolean') return toStr(v);
-  // A DATETIME value in a top-level string field, alone or in a list, fails the whole parser in
-  // the engine with "cannot convert time to string", so Run Test returns no events at all
-  // (checked in a lab tenant).
-  if (v instanceof TimeValue && (top || opts.topList)) throw new RuntimeError(`Field ${where}: cannot convert time to string. The engine fails the whole parser on this, not just the event. Use STRING() on the DATETIME value first.`, 'time-string');
+  // A DATETIME value in a top-level string field, alone or in a list, fails the event with "cannot
+  // convert time to string". Other lines in the test still get their records (checked on the engine,
+  // 2026-12-31).
+  if ((top || opts.topList) && (v instanceof TimeValue || (isList(v) && hasTime(v)))) throw new RuntimeError(`Field ${where}: cannot convert time to string. The engine fails the event. Use STRING() on the DATETIME value first.`, 'time-string');
   if (v instanceof TimeValue) {
     notes.push({ level: 'warning', code: 'type', field: where, message: `${where}: a DATETIME value in a string field comes out in Go's time format` });
     return toStr(v);
   }
-  if (v instanceof JsonValue && v.doc) return '{}';
+  if (v instanceof JsonValue && v.doc) return toStr(v);
   if ((v instanceof RecordValue || v instanceof ObjValue || isJsonObject(v)) && top && opts.trim) return stringOf(trimMembers(v, where, notes));
   if (isList(v)) return joinList(v);
   if (v instanceof JsonValue && Array.isArray(v.value)) return joinList(v.value.map(wrapJson));
@@ -99,10 +99,17 @@ function asString(v, where, notes, opts, top) {
   return toStr(v);
 }
 
+// The value JSON() returned fails the event in a number or bool field, whatever it holds: "cannot
+// convert json to a number". As the event time it is only ignored (checked on the engine, 2026-12-31).
+function noDoc(v, where, to) {
+  if (v instanceof JsonValue && v.doc && where !== 'event_time_usec') throw new RuntimeError(`Field ${where}: cannot convert json to ${to}. Read a part of the JSON with its path, as in json["$.a"].`, 'json-field');
+}
+
 // Strings into integer fields: the engine keeps the digits, "-" and ".", reads that as a
 // number and drops the fraction. Nothing left means the field stays unset; a lone "-" fails
 // the event. Negative values wrap in unsigned fields and big values wrap in 32-bit ones.
 function asInt(v, type, where, notes, opts, top) {
+  noDoc(v, where, 'a number');
   let n = v;
   if (v instanceof TimeValue) n = v.usec;
   if (typeof v === 'boolean') n = v ? 1 : 0;
@@ -143,6 +150,7 @@ function asInt(v, type, where, notes, opts, top) {
 
 // Strings into bool fields: "false" in any case is false, any other non-empty string is true.
 function asBool(v, where, notes, opts, top) {
+  noDoc(v, where, 'bool');
   if (typeof v === 'boolean') return v;
   if (typeof v === 'number') return v !== 0;
   if (typeof v === 'string') {
@@ -157,6 +165,7 @@ function asBool(v, where, notes, opts, top) {
 }
 
 function asFloat(v, type, where, notes, opts, top) {
+  noDoc(v, where, 'a number');
   if (typeof v === 'number') return v;
   if (typeof v === 'string') {
     const s = top ? topLevelString(v, opts, where, notes) : v;
@@ -256,18 +265,6 @@ export function coerce(v, field, where, notes, opts, top = true, parserField = f
   return asString(v, where, notes, opts, top);
 }
 
-// In the Auth schema the engine stores an event_metadata value that is an Auth0 log type code as
-// the code's description, whatever the key (see auth0-log-types.js).
-function auth0Codes(val, notes) {
-  if (!val || !Array.isArray(val.record)) return;
-  val.record.forEach((r, i) => {
-    const code = typeof r.value === 'string' ? r.value.toLowerCase() : null;
-    if (code === null || !hasOwn(AUTH0_LOG_TYPES, code)) return;
-    notes.push({ level: 'warning', code: 'auth0-code', field: `event_metadata.record[${i}].value`, message: `event_metadata.record[${i}].value: the Auth schema reads "${r.value}" as an Auth0 log type code, so the engine stores "${AUTH0_LOG_TYPES[code]}" instead` });
-    r.value = AUTH0_LOG_TYPES[code];
-  });
-}
-
 // vars: Map of every variable after the parser ran. Returns {record, notes}.
 export function normalize(vars, schemaId, opts = {}) {
   const info = schemaInfo(schemaId);
@@ -288,7 +285,6 @@ export function normalize(vars, schemaId, opts = {}) {
       continue;
     }
     const val = coerce(value, field, field.name, notes, o);
-    if (schemaId === 'scwx.auth' && field.name === 'event_metadata') auth0Codes(val, notes);
     // "" is the protobuf default, so it isn't stored.
     if (val === undefined || val === null || val === '') continue;
     // The engine stores a number outside the range the schema page gives, so a vendor scale copied

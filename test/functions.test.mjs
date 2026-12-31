@@ -87,7 +87,11 @@ test('JSON and JSONPath', () => {
   assert.equal(get('json = JSON(data)\nout = json["$.store.book[0][\\"id.category\\"]"]', 'out', { data: dotted }), 'reference');
   const items = JSON.stringify({ items: [{ id: 1, tag: 'a' }, { id: 2 }, { id: 3, tag: 'c' }] });
   assert.deepEqual(get('json = JSON(data)\nout = json["$.items.*.tag"]', 'out', { data: items }), ['a', 'c']);
-  assert.deepEqual(get('json = JSON(data)\nout = json["$.items.*.tag|preserve_structure"]', 'out', { data: items }), ['a', null, 'c']);
+  // The docs' |preserve_structure isn't an option: the | is part of the name (checked on the engine, 2026-12-31).
+  assert.equal(get('json = JSON(data)\nout = json["$.items.*.tag|preserve_structure"]', 'out', { data: items }), null);
+  const pipe = { data: '{"a|b":"pipe","a":"plain","o":{"x|preserve_structure":"hit","x":"no"},"l":[{"t":1,"t|q":7}]}' };
+  for (const [p, want] of [['$.a|b', 'pipe'], ['$.a', 'plain'], ['$.o.x|preserve_structure', 'hit'], ['$.l.*.t|q', 7], ['$..t|q', 7]]) assert.equal(get(`json = JSON(data)\nout = STRING(json["${p}"])`, 'out', pipe), String(want), p);
+  assert.throws(() => run('json = JSON(data)\nout = STRING(json["$.l[0]|x"])', pipe), /JSONPath/);
   assert.ok(run('json = JSON(data)\nobj = json["$.store"]', { data: store }).get('obj') instanceof JsonValue);
 });
 
@@ -151,17 +155,24 @@ test('REPLACE, REPLACE_REGEX, case, TRIM, CONTAINS', () => {
   assert.equal(v.get('h'), 'jdoe@example.com');
 });
 
-test('LENGTH and STRLEN', () => {
-  const v = run('data = "1234567890"\na = LENGTH(data)\nparts = SPLIT("a,b,c,d", ",")\nb = LENGTH(parts)\nobj = JSON("{\\"a\\":1,\\"b\\":2,\\"c\\":3}")\nc = LENGTH(obj)\nd = LENGTH(parts, "list")\ne = LENGTH(parts, "bytes")\nf = STRLEN(data)\ng = LENGTH("é")\nh = LENGTH(NULL)');
-  assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => v.get(k)), [10, 4, 3, 4, null, 10, 2, 0]);
+test('LENGTH', () => {
+  const v = run('data = "1234567890"\na = LENGTH(data)\nparts = SPLIT("a,b,c,d", ",")\nb = LENGTH(parts)\nobj = JSON("{\\"o\\":{\\"a\\":1,\\"b\\":2,\\"c\\":3}}")\nc = LENGTH(obj["$.o"])\nd = LENGTH(parts, "list")\ne = LENGTH(parts, "bytes")\ng = LENGTH("é")\nh = LENGTH(NULL)');
+  assert.deepEqual(['a', 'b', 'c', 'd', 'e', 'g', 'h'].map((k) => v.get(k)), [10, 4, 3, 4, null, 2, 0]);
+  // Checked on the engine, 2026-12-31: LENGTH() of the value JSON() returned fails the event, and
+  // STRLEN() and OBJVALS(), which the docs list, are unknown functions.
+  assert.throws(() => run('x = LENGTH(JSON("{}"))'), /LENGTH does not support value type: JSONDATA/);
+  assert.throws(() => run('x = STRLEN("abc")'), /STRLEN\(\)/);
+  assert.throws(() => run('x = OBJVALS(JSON("{}"))'), /OBJVALS\(\)/);
 });
 
 test('ADDFIELD, FLATTEN, OBJKEYS, OBJVALUES', () => {
   const json = JSON.stringify({ httpSourceName: 'web', httpSourceId: 'abc', values: { c: 'x', b: { foo: 'bar' }, a: 'z' }, val: { x: ['1', '2', '3'] } });
-  const v = run('json = JSON(data)\nkeys = ["httpSourceName", "httpSourceId"]\nvals = [json["$.httpSourceName"], json["$.httpSourceId"]]\nrec = ADDFIELD(NULL, "key$", keys)\nrec = ADDFIELD(rec, "value$", vals)\nok = OBJKEYS(json["$.values"])\nov = OBJVALS(json["$.values"])\nflat = FLATTEN(json["$.val"])', { data: json });
+  const v = run('json = JSON(data)\nkeys = ["httpSourceName", "httpSourceId"]\nvals = [json["$.httpSourceName"], json["$.httpSourceId"]]\nrec = ADDFIELD(NULL, "key$", keys)\nrec = ADDFIELD(rec, "value$", vals)\nok = OBJKEYS(json["$.values"])\nov = OBJVALUES(json["$.values"])\nflat = FLATTEN(json["$.val"])', { data: json });
   assert.deepEqual(toPlain(v.get('rec')), [{ key$: 'httpSourceName', value$: 'web' }, { key$: 'httpSourceId', value$: 'abc' }]);
   assert.deepEqual(v.get('ok'), ['a', 'b', 'c']);
   assert.deepEqual(v.get('ov'), ['z', '{"foo":"bar"}', 'x']);
+  // Of the value JSON() returned, an object or a list inside is NULL (checked on the engine, 2026-12-31).
+  assert.deepEqual(run('x = OBJVALUES(JSON(data))', { data: '{"o":{"b":1},"l":[1],"s":"x"}' }).get('x'), [null, null, 'x']);
   assert.deepEqual(toPlain(v.get('flat')), [{ key$: 'x.0', value$: '1' }, { key$: 'x.1', value$: '2' }, { key$: 'x.2', value$: '3' }]);
 });
 
@@ -244,12 +255,11 @@ root = STRING(j["$"])
 ostr = STRING(o)
 listo = STRING([o])
 star = STRING(j["$.o.*"])
-deep = STRING(j["$..c"])
-pres = STRING(j["$.o|preserve_structure"])`, { d: d2 });
+deep = STRING(j["$..c"])`, { d: d2 });
   const o2 = '{"a":"x\\u003e","b":1,"c":[0,{"z":0}],"n":0}';
   const want2 = {
     direct: '{"o":{"a":"x\\u003e","b":1,"c":[null,{"z":null}],"n":null},"top":null}', root: `{"o":${o2},"top":0}`, ostr: o2, listo: `[${o2}]`,
-    star: '[0,1,"x\\u003e",[0,{"z":0}]]', deep: '[0,{"z":0}]', pres: o2,
+    star: '[0,1,"x\\u003e",[0,{"z":0}]]', deep: '[0,{"z":0}]',
   };
   for (const [k, x] of Object.entries(want2)) assert.equal(w.get(k), x, k);
 });
@@ -954,6 +964,7 @@ test('URL_PARSE() has raw, password only when the URL has one, and "" for a miss
   ['URL_PARSE("https://user:@example.com/")', '[{"fragment":"","host":"example.com","host_raw":"example.com","password":"","path":"/","path_raw":"/","port":"","query":"","query_raw":"","raw":"https://user:@example.com/","scheme":"https","user":"user"}]'],
   ['URL_PARSE("https://:pass@example.com/")', '[{"fragment":"","host":"example.com","host_raw":"example.com","password":"pass","path":"/","path_raw":"/","port":"","query":"","query_raw":"","raw":"https://:pass@example.com/","scheme":"https","user":""}]'],
   ['URL_PARSE(NULL, TRUE)', '[{"fragment":"","host":"","host_raw":"","path":"","path_raw":"","port":"","query":"","query_raw":"","raw":"","scheme":"http","user":""}]'],
+  ['URL_PARSE(NULL)', '[{"fragment":"","host":"","host_raw":"","path":"","path_raw":"","port":"","query":"","query_raw":"","raw":"","scheme":"http","user":""}]'],
   ['URL_PARSE("HTTPS://EXAMPLE.COM/A?B=C")', '[{"fragment":"","host":"example.com","host_raw":"EXAMPLE.COM","path":"/A","path_raw":"/A","port":"","query":"B=C","query_raw":"B=C","raw":"HTTPS://EXAMPLE.COM/A?B=C","scheme":"https","user":""}]'],
   ['URL_PARSE("https://user:pass@example.com:8443/a/b?x=1&y=2#frag")["user"]', '["user"]'],
   ['URL_PARSE("https://user:pass@example.com:8443/a/b?x=1&y=2#frag")["password"]', '["pass"]'],
@@ -1115,12 +1126,10 @@ test('NOT binds looser than + and tighter than comparisons, and follows the engi
 
 test('a path that can select several nodes but selects one gives that node', () => {
   const d = JSON.stringify({ arr: ['x'], arr2: ['x', 'y'], items: [{ k: 'a', v: 'va' }, { k: 'b', v: 'vb' }], o: { deep: 'd1' }, tags: [{ tag: 'a' }] });
-  const v = run('json = JSON(d)\none = json["$.arr[*]"]\ns1 = STRING(one)\ns2 = STRING(json["$.items[?(@.k==\'a\')].v"])\ns3 = STRING(json["$..deep"])\ntwo = json["$.arr2[*]"]\npres = json["$.tags.*.tag|preserve_structure"]\nhit = IF one == "x" THEN "eq" ELSE "ne"', { d });
+  const v = run('json = JSON(d)\none = json["$.arr[*]"]\ns1 = STRING(one)\ns2 = STRING(json["$.items[?(@.k==\'a\')].v"])\ns3 = STRING(json["$..deep"])\ntwo = json["$.arr2[*]"]\nhit = IF one == "x" THEN "eq" ELSE "ne"', { d });
   assert.equal(v.get('one'), 'x');
   assert.deepEqual(['s1', 's2', 's3', 'hit'].map((k) => v.get(k)), ['x', 'va', 'd1', 'eq']);
   assert.deepEqual(v.get('two'), ['x', 'y']);
-  // |preserve_structure keeps the list.
-  assert.deepEqual(v.get('pres'), ['a']);
 });
 
 test('CEF resolves cs, cn, flexString and flexNumber labels and keeps \\n as two characters', () => {
@@ -1302,8 +1311,8 @@ test('UPPERCASE(number) and IS_VALID_IP(NULL) fail the event', () => {
   ['IS_VALID_IP("")', '[false]'],
   ['IS_VALID_IP("192.0.2.1")', '[true]'],
   ]);
-  assert.throws(() => run('x = UPPERCASE(5)'), /invalid data type for UPPERCASE\(\): NUMBER/);
-  assert.throws(() => run('n = NULL\nx = IS_VALID_IP(n)'), /expected a string, but received invalid data type for IS_VALID_IP\(\): NULL/);
+  assert.throws(() => run('x = UPPERCASE(5)'), /invalid argument type for UPPERCASE\(\): NUMBER/);
+  assert.throws(() => run('n = NULL\nx = IS_VALID_IP(n)'), /invalid argument type for IS_VALID_IP\(\) \(expected string\): NULL/);
 });
 
 test('a - in a name after a dot fails the event; the bracket form works', () => {
@@ -1322,28 +1331,37 @@ test('a - in a name after a dot fails the event; the bracket form works', () => 
 });
 
 test('a field set on a variable holding a capture result fails the event', () => {
-  assert.throws(() => run('r = originalData$|^(\\w+)\nr.key$ = "k"', { originalData$: 'abc' }), /variable r is not Object type/);
-  assert.throws(() => run('r = originalData$|^nomatch(x)\nr.key$ = "k"', { originalData$: 'abc' }), /variable r is not Object type/);
+  assert.throws(() => run('r = originalData$|^(\\w+)\nr.key$ = "k"', { originalData$: 'abc' }), /variable is not Object type: r/);
+  assert.throws(() => run('r = originalData$|^nomatch(x)\nr.key$ = "k"', { originalData$: 'abc' }), /variable is not Object type: r/);
   assert.deepEqual(toPlain(run('r.key$ = "k"\nr.value$ = "v"').get('r')), { key$: 'k', value$: 'v' });
 });
 
 test('a capture that matched nothing gives NULL, so IS_VALID_IP() fails on its groups', () => {
-  // IS_VALID_IP(c["g"]) failed the event with "received invalid data type for IS_VALID_IP(): NULL"
-  // (checked in a lab tenant).
+  // IS_VALID_IP(c["g"]) failed the event with "invalid argument type for IS_VALID_IP() (expected
+  // string): NULL" (checked on the engine, 2026-12-31).
   const v = { originalData$: 'ZZPROBER5E abc' };
   const code = 'm = originalData$|^ZZPROBER5E\\s+(?P<b>\\S+)\nc = m["b"]|^(?P<g>x)$\ng = c["g"]\nn = c[0]';
   assert.equal(run(code, v).get('g'), null);
   assert.equal(run(code, v).get('n'), null);
   assert.equal(get(`${code}\nx = STRING([g])`, 'x', v), '[0]');
-  assert.throws(() => run(`${code}\nx = IS_VALID_IP(g)`, v), /IS_VALID_IP\(\): NULL/);
+  assert.throws(() => run(`${code}\nx = IS_VALID_IP(g)`, v), /IS_VALID_IP\(\) \(expected string\): NULL/);
 });
 
-test('a field can be set on a record or an object, and on any other value it fails the event', () => {
-  // "variable r is not Object type at path element 0" (checked in a lab tenant).
+test('a field can be set on a record, an object or NULL, and on any other value it fails the event', () => {
+  // "variable is not Object type: r" (checked on the engine, 2026-12-31).
   const t = 'DATETIME("2026-10-14T01:02:03Z", "2006-01-02T15:04:05Z07:00")';
-  for (const init of ['"s"', 'NULL', '5', 'TRUE', '["a"]', 'JSON("{}")', t]) {
-    assert.throws(() => run(`r = ${init}\nr.key$ = "k"`), /variable r is not Object type at path element 0/, init);
+  for (const init of ['"s"', '""', '5', '0', 'TRUE', 'FALSE', '["a"]', 'JSON("{}")', 'JSON("null")', 'JSON("{\\"l\\":[1]}")["$.l"]', t]) {
+    assert.throws(() => run(`r = ${init}\nr.key$ = "k"`), /variable is not Object type: r/, init);
   }
+  // Each name in between is checked too.
+  assert.throws(() => run('r.b$ = "s"\nr.b$.c$ = "k"'), /variable is not Object type: b\$/);
+  // NULL becomes a record.
+  for (const init of ['NULL', 'JSON("{}")["$.nope"]', 'JSON("{\\"z\\":null}")["$.z"]', 'DATETIME("x", "2006")']) {
+    assert.equal(get(`r = ${init}\nr.key$ = "k"\nx = STRING(r)`, 'x'), '{"key$":"k"}', init);
+  }
+  assert.equal(get('r.b$ = NULL\nr.b$.c$ = "k"\nx = STRING(r)', 'x'), '{"b$":{"c$":"k"}}');
+  // An object part of a JSON value gains the key as a copy: the JSON stays as it was.
+  assert.equal(get('d = JSON("{\\"o\\":{\\"a\\":1}}")\nr = d["$.o"]\nr.key$ = "k"\nx = STRING(r) + STRING(d)', 'x'), '{"a":1,"key$":"k"}{"o":{"a":1}}');
   // An object gains the key, a nested one included, and a key it has is replaced.
   const cef = 'r = CEF("CEF:0|V|P|1|100|N|5|a=b")\n';
   assert.equal(get(`${cef}r.key$ = "k"\nx = STRING(r)`, 'x'), '{"0":"CEF:0","1":"V","2":"P","3":"1","4":"100","5":"N","6":"5","a":"b","key$":"k"}');
@@ -1364,12 +1382,12 @@ test('IS_VALID_IP() and IS_PRIVATE_IP() take text only', () => {
   ['IS_PRIVATE_IP("")', '[false]'],
   ['IS_VALID_IP("")', '[false]'],
   ]);
-  assert.throws(() => run('x = IS_VALID_IP(5)'), /expected a string, but received invalid data type for IS_VALID_IP\(\): NUMBER/);
-  assert.throws(() => run('x = IS_PRIVATE_IP(NULL)'), /expected a string, but received invalid data type for IS_PRIVATE_IP\(\): NULL/);
-  assert.throws(() => run('x = IS_VALID_IP(["192.0.2.1"])'), /IS_VALID_IP\(\): LIST/);
+  assert.throws(() => run('x = IS_VALID_IP(5)'), /invalid argument type for IS_VALID_IP\(\) \(expected string\): NUMBER/);
+  assert.throws(() => run('x = IS_PRIVATE_IP(NULL)'), /invalid argument type for IS_PRIVATE_IP\(\) \(expected string\): NULL/);
+  assert.throws(() => run('x = IS_VALID_IP(["192.0.2.1"])'), /IS_VALID_IP\(\) \(expected string\): LIST/);
 });
 
-test('UPPERCASE() and LOWERCASE() take text, and NULL gives ""', () => {
+test('UPPERCASE() and LOWERCASE() take text, and NULL gives NULL', () => {
   engineTable([
   ['LOWERCASE(5)', null],
   ['UPPERCASE(TRUE)', null],
@@ -1377,13 +1395,13 @@ test('UPPERCASE() and LOWERCASE() take text, and NULL gives ""', () => {
   ['UPPERCASE(["a"])', null],
   ['UPPERCASE(JSON("{\\"o\\":{\\"a\\":\\"b\\"}}")["$.o"])', null],
   ['UPPERCASE(DATETIME("2026-10-14T01:02:03Z", "2006-01-02T15:04:05Z07:00"))', null],
-  ['UPPERCASE(NULL)', '[""]'],
-  ['LOWERCASE(NULL)', '[""]'],
+  ['UPPERCASE(NULL)', '[0]'],
+  ['LOWERCASE(NULL)', '[0]'],
   ['LOWERCASE("AbC")', '["abc"]'],
   ]);
-  assert.throws(() => run('x = LOWERCASE(5)'), /invalid data type for LOWERCASE\(\): NUMBER/);
-  assert.throws(() => run('x = UPPERCASE(TRUE)'), /invalid data type for UPPERCASE\(\): BOOLEAN/);
-  assert.throws(() => run('x = UPPERCASE(["a"])'), /invalid data type for UPPERCASE\(\): LIST/);
+  assert.throws(() => run('x = LOWERCASE(5)'), /invalid argument type for LOWERCASE\(\): NUMBER/);
+  assert.throws(() => run('x = UPPERCASE(TRUE)'), /invalid argument type for UPPERCASE\(\): BOOLEAN/);
+  assert.throws(() => run('x = UPPERCASE(["a"])'), /invalid argument type for UPPERCASE\(\): LIST/);
 });
 
 test('single-quoted strings work like double-quoted ones', () => {
@@ -1408,8 +1426,11 @@ test('URL_PARSE() reads the URL as Go does, after turning spaces into +, droppin
   engineTable([
   ['URL_PARSE("http://us%20er:p%41ss@example.com/a%20b/c%2Fd/../e?q=a+b%20c&r=%26#fr%20ag")', '[{"fragment":"fr ag","host":"example.com","host_raw":"example.com","password":"pAss","path":"/a b/c/e","path_raw":"/a%20b/c%2Fd/../e","port":"","query":"q=a b c\\u0026r=\\u0026","query_raw":"q=a+b%20c\\u0026r=%26","raw":"http://us%20er:p%41ss@example.com/a%20b/c%2Fd/../e?q=a+b%20c\\u0026r=%26#fr%20ag","scheme":"http","user":"us er"}]'],
   ['URL_PARSE("http://example.com/#a+b%20c")', '[{"fragment":"a+b c","host":"example.com","host_raw":"example.com","path":"/","path_raw":"/","port":"","query":"","query_raw":"","raw":"http://example.com/#a+b%20c","scheme":"http","user":""}]'],
-  ['URL_PARSE("urn:isbn:123")', '[{"fragment":"","host":"urn","host_raw":"urn:isbn:123","path":"","path_raw":"","port":"123","query":"","query_raw":"","raw":"urn:isbn:123","scheme":"http","user":""}]'],
-  ['URL_PARSE("http://a:b:123/")', '[{"fragment":"","host":"a","host_raw":"a:b:123","path":"/","path_raw":"/","port":"123","query":"","query_raw":"","raw":"http://a:b:123/","scheme":"http","user":""}]'],
+  // Two colons outside brackets, or brackets with no IPv6 address (checked on the engine, 2026-12-31).
+  ['URL_PARSE("urn:isbn:123")', '[{"fragment":"","host":"","host_raw":"","password":"","path":"","path_raw":"","port":"","query":"","query_raw":"","raw":"urn:isbn:123","scheme":"","user":""}]'],
+  ['URL_PARSE("http://a:b:123/")', '[{"fragment":"","host":"","host_raw":"","password":"","path":"","path_raw":"","port":"","query":"","query_raw":"","raw":"http://a:b:123/","scheme":"","user":""}]'],
+  ['URL_PARSE("http://[192.0.2.1]/x")', '[{"fragment":"","host":"","host_raw":"","password":"","path":"","path_raw":"","port":"","query":"","query_raw":"","raw":"http://[192.0.2.1]/x","scheme":"","user":""}]'],
+  ['URL_PARSE("http://[abc]/x")', '[{"fragment":"","host":"","host_raw":"","password":"","path":"","path_raw":"","port":"","query":"","query_raw":"","raw":"http://[abc]/x","scheme":"","user":""}]'],
   ['URL_PARSE("foo:bar")', '[{"fragment":"","host":"","host_raw":"","password":"","path":"","path_raw":"","port":"","query":"","query_raw":"","raw":"foo:bar","scheme":"","user":""}]'],
   ['URL_PARSE("javascript:alert(1)")', '[{"fragment":"","host":"","host_raw":"","password":"","path":"","path_raw":"","port":"","query":"","query_raw":"","raw":"javascript:alert(1)","scheme":"","user":""}]'],
   ['URL_PARSE("http://example.com:abc/")', '[{"fragment":"","host":"","host_raw":"","password":"","path":"","path_raw":"","port":"","query":"","query_raw":"","raw":"http://example.com:abc/","scheme":"","user":""}]'],
@@ -1557,33 +1578,52 @@ test('CEF(NULL) fails the event, as CEF("") does', () => {
   assert.throws(() => run('j = JSON("{\\"a\\":1}")\nx = CEF(j["$.missing"])'), /message is not in LEEF format/);
 });
 
-test('JSON() of a capture that didn\'t match fails the event, as JSON(NULL), a number and TRUE do', () => {
-  // The engine failed each with "data type for JSON must be string", and "" with "unexpected end of
-  // JSON input". A capture checked first, as the studio writes it, gave NULL instead (checked in a
-  // lab tenant).
-  const vars = { originalData$: 'zzacme status line' };
-  for (const expr of ['JSON(m[1])', 'JSON(NULL)', 'JSON(5)', 'JSON(TRUE)']) {
-    assert.throws(() => run(`m = originalData$|NOPE(\\{.*})$\nx = ${expr}`, vars), /data type for JSON must be string/, expr);
-  }
-  for (const expr of ['JSON("")', 'JSON(STRING(m[1]))']) assert.throws(() => run(`m = originalData$|NOPE(\\{.*})$\nx = ${expr}`, vars), /JSON could not read the data/, expr);
-  const v = run('m = originalData$|NOPE(\\{.*})$\nj = IF m[1] != "" THEN JSON(m[1]) ELSE NULL\nx = STRING(j["$.a"])', vars);
-  assert.equal(v.get('j'), null);
-  assert.equal(v.get('x'), '');
-});
-
-test('JSON() takes text only: a JSON value or a part of one, a list, an object or a time fails the event', () => {
-  // The engine failed each with "data type for JSON must be string", and read a part that holds
-  // text, JSON or a number (checked in a lab tenant).
+test('JSON() gives NULL for anything it can\'t read, and the value JSON() returned comes back as it is', () => {
+  // The engine failed the event on each of these in October 2026 and gives NULL now (checked on the
+  // engine, 2026-12-31).
   const vars = { originalData$: '{"o":{"x":"1"},"arr":[{"x":"2"}],"s":"{\\"x\\":\\"3\\"}","num":5,"nul":null,"t":true,"emptyo":{},"arrs":["a","b"]}' };
-  const pre = 'j = JSON(originalData$)\nm = originalData$|"o":(?P<o>\\{[^}]*})\n';
-  for (const expr of ['JSON(j["$.o"])', 'JSON(j["$.arr"])', 'JSON(j)', 'JSON(j["$.num"])', 'JSON(j["$.nul"])', 'JSON(j["$.t"])', 'JSON(j["$.emptyo"])', 'JSON(j["$.arrs"])',
+  const pre = 'j = JSON(originalData$)\nm = originalData$|"o":(?P<o>\\{[^}]*})\nno = originalData$|NOPE(\\{.*})$\n';
+  for (const expr of ['JSON(no[1])', 'JSON(NULL)', 'JSON(5)', 'JSON(TRUE)', 'JSON("")', 'JSON(" ")', 'JSON("nope")', 'JSON("{} x")', 'JSON(STRING(no[1]))',
+    'JSON(j["$.o"])', 'JSON(j["$.arr"])', 'JSON(j["$.num"])', 'JSON(j["$.nul"])', 'JSON(j["$.t"])', 'JSON(j["$.emptyo"])', 'JSON(j["$.arrs"])',
     'JSON(SPLIT("a,b", ","))', 'JSON(SPLIT_NAME_VALUES("a=1 b=2", " ", "=", "\\""))', 'JSON(DATETIME("2026-10-30T00:00:00Z", "2006-01-02T15:04:05Z07:00"))', 'JSON(m)', 'JSON(CEF("CEF:0|a|b|1|2|n|3|src=192.0.2.4"))']) {
-    assert.throws(() => run(`${pre}x = ${expr}`, vars), /data type for JSON must be string/, expr);
+    assert.equal(get(`${pre}x = ${expr}`, 'x', vars), null, expr);
+    assert.equal(get(`${pre}x = ${expr}\ny = STRING(x["$.a"])`, 'y', vars), '', expr);
   }
+  const { notes } = execute('x = JSON("nope")', {});
+  assert.deepEqual(notes.map((n) => n.code), ['json-failed']);
+  assert.equal(get(`${pre}x = JSON(j)\ny = STRING(x["$.o.x"])`, 'y', vars), '1');
   assert.equal(get(`${pre}x = JSON(j["$.s"])\ny = STRING(x["$.x"])`, 'y', vars), '3');
   assert.equal(get(`${pre}x = JSON(STRING(j["$.o"]))\ny = STRING(x["$.x"])`, 'y', vars), '1');
   assert.equal(get(`${pre}x = JSON(m["o"])\ny = STRING(x["$.x"])`, 'y', vars), '1');
-  assert.doesNotThrow(() => run(`${pre}x = JSON(j["$.o.x"])`, vars));
+});
+
+test('BASE64_DECODE() takes standard base64 with its padding', () => {
+  // What the engine returned, 2026-12-31.
+  engineTable([
+  ['BASE64_DECODE("aGk=")', '["hi"]'],
+  ['BASE64_DECODE("YWJj\\n")', '["abc"]'],
+  ['BASE64_DECODE("")', '[""]'],
+  ['BASE64_DECODE(NULL)', '[""]'],
+  ['BASE64_DECODE("aGk")', null],
+  ['BASE64_DECODE("aG k=")', null],
+  ['BASE64_DECODE("5")', null],
+  ['BASE64_DECODE("aGk==")', null],
+  ['BASE64_DECODE("_-8=")', null],
+  ]);
+});
+
+test('TRIM() and a capture pattern read text only', () => {
+  // Checked on the engine, 2026-12-31: TRIM() returns anything else as it is, and a pattern finds
+  // nothing in it, though this one takes empty text.
+  for (const init of ['NULL', '5', 'TRUE', '["5"]', 'JSON("5")', 'JSON("{\\"o\\":{\\"a\\":5}}")["$.o"]', 'CEF("CEF:0|V|P|1|100|N|5|a=b")']) {
+    assert.equal(get(`v = ${init}\nm = v|(5|x*)\nx = STRING([m[0]])`, 'x'), '[0]', init);
+  }
+  engineTable([
+  ['TRIM("([5])")', '["5"]'],
+  ['TRIM(["5"])', '[["5"]]'],
+  ['TRIM(TRUE)', '[true]'],
+  ['TRIM(JSON("{\\"o\\":{\\"a\\":5}}")["$.o"])', '[{"a":5}]'],
+  ]);
 });
 
 test('LEEF(NULL) fails the event, with or without a delimiter', () => {
@@ -2002,7 +2042,7 @@ test('DATETIME() with TRUE drops the fractional seconds, whatever the layout', (
   ]) assert.equal(usec(expr), want, expr);
 });
 
-test('DATETIME() with TRUE sets the current year, whatever the value holds, or the year before past 48 hours ahead', () => {
+test('DATETIME() with TRUE sets the latest year no more than 48 hours ahead, whatever the value holds', () => {
   // What the engine returned in a lab tenant, as Go's time String() and in microseconds.
   const at = (now) => (expr) => {
     const vars = execute(`t = ${expr}\nx = STRING(t)\nu = STRING(t + 0)`, {}, { now }).vars;
@@ -2031,7 +2071,7 @@ test('DATETIME() with TRUE sets the current year, whatever the value holds, or t
     // Feb 29 becomes Mar 1 in a year that has none, with or without a year in the layout.
     ['DATETIME("2024/02/29-10:00:00", "2006/01/02-15:04:05", TRUE)', '2026-03-01 10:00:00 +0000 UTC|1772359200000000'],
     ['DATETIME("Feb 29 10:00:00", "Jan _2 15:04:05", TRUE)', '2026-03-01 10:00:00 +0000 UTC|1772359200000000'],
-    // More than 48 hours ahead in the current year means the year before.
+    // More than 48 hours ahead this year means the year before.
     ['DATETIME("2019/12/31-22:21:09", "2006/01/02-15:04:05", TRUE)', '2025-12-31 22:21:09 +0000 UTC|1767219669000000'],
     ['DATETIME("Dec 31 22:21:09", "Jan _2 15:04:05", TRUE)', '2025-12-31 22:21:09 +0000 UTC|1767219669000000'],
     ['DATETIME("2019-12-31T23:30:00-05:00", "2006-01-02T15:04:05Z07:00", TRUE)', '2025-12-31 23:30:00 -0500 -0500|1767241800000000'],
@@ -2054,6 +2094,58 @@ test('DATETIME() with TRUE sets the current year, whatever the value holds, or t
   const root = (line, now) => new Map(rootVars(line, now)).get('eventTimeUsec$').usec;
   assert.equal(root('Oct 15 21:48:01 zzhost ZZPROBER9E root', '2026-10-14T20:48:36Z'), 1792100881000000);
   assert.equal(root('Oct 19 20:48:01 zzhost ZZPROBER9E root', '2026-10-14T20:48:36Z'), 1760906881000000);
+});
+
+test('DATETIME() with TRUE takes next year late on Dec 31, in any zone', () => {
+  // What the engine returned on 2026-12-31 at 10:11 UTC, when only zones from +14:00 on were in 2027.
+  // The current year in UTC would make every Jan 1 here 2026, and the zone's own year all but the two at +14:00.
+  const at = (now) => (value, layout) => execute(`t = DATETIME("${value}", "${layout}", TRUE)\nx = STRING(t)`, {}, { now }).vars.get('x');
+  const read = at('2026-12-31T10:11:29Z');
+  const zone = 'Jan _2 15:04:05 -0700';
+  for (const [value, layout, want] of [
+    ['Jan  1 00:05:00 +1400', zone, '2027-01-01 00:05:00 +1400 +1400'],
+    ['Jan  1 00:05:00 +1300', zone, '2027-01-01 00:05:00 +1300 +1300'],
+    ['Jan  1 00:05:00', 'Jan _2 15:04:05', '2027-01-01 00:05:00 +0000 UTC'],
+    ['Jan  1 00:05:00 -1200', zone, '2027-01-01 00:05:00 -1200 -1200'],
+    ['2019-01-01T00:05:00+14:00', '2006-01-02T15:04:05Z07:00', '2027-01-01 00:05:00 +1400 +1400'],
+    ['Dec 31 23:59:59 +1400', zone, '2026-12-31 23:59:59 +1400 +1400'],
+    ['Dec 31 23:59:59', 'Jan _2 15:04:05', '2026-12-31 23:59:59 +0000 UTC'],
+    ['Dec 31 23:59:59 -1200', zone, '2026-12-31 23:59:59 -1200 -1200'],
+  ]) assert.equal(read(value, layout), want, value);
+  // 47.9 hours ahead is next year and 48.1 hours ahead is this year, by the instant.
+  const edge = at('2026-12-31T10:13:12Z');
+  for (const [value, want] of [
+    ['Jan  2 10:07:09 +0000', '2027-01-02 10:07:09 +0000 UTC'],
+    ['Jan  2 10:19:09 +0000', '2026-01-02 10:19:09 +0000 UTC'],
+    ['Jan  3 00:07:09 +1400', '2027-01-03 00:07:09 +1400 +1400'],
+    ['Jan  3 00:19:09 +1400', '2026-01-03 00:19:09 +1400 +1400'],
+    ['Jan  1 22:07:09 -1200', '2027-01-01 22:07:09 -1200 -1200'],
+    ['Jan  1 22:19:09 -1200', '2026-01-01 22:19:09 -1200 -1200'],
+  ]) assert.equal(edge(value, zone), want, value);
+  // So does a plain BSD syslog header.
+  const root = (line) => new Map(rootVars(line, '2026-12-31T10:13:15Z')).get('eventTimeUsec$').usec;
+  assert.equal(root('Jan  1 00:05:01 zzhost ZZPROBER13 root'), Date.UTC(2027, 0, 1, 0, 5, 1) * 1000);
+  assert.equal(root('Jan  9 12:00:00 zzhost ZZPROBER13 root'), Date.UTC(2026, 0, 9, 12) * 1000);
+});
+
+test('DATETIME() reads the zone names Go does, and GMT+3 as UTC shown at +3', () => {
+  // What the engine returned, 2026-12-31.
+  const read = (zone) => get(`x = STRING(DATETIME("2026-10-13 22:21:09 ${zone}", "2006-01-02 15:04:05 MST"))`, 'x');
+  for (const [zone, want] of [
+    ['GMT+3', '2026-10-14 01:21:09 +0300 GMT+3'],
+    ['GMT-5', '2026-10-13 17:21:09 -0500 GMT-5'],
+    ['GMT+0', '2026-10-13 22:21:09 +0000 GMT+0'],
+    ['GMT', '2026-10-13 22:21:09 +0000 GMT'],
+    ['AEDT', '2026-10-13 22:21:09 +0000 AEDT'],
+    ['ACWST', '2026-10-13 22:21:09 +0000 ACWST'],
+    ['ChST', '2026-10-13 22:21:09 +0000 ChST'],
+    ['-03', '2026-10-13 22:21:09 +0000 -03'],
+    ...['GMT+24', 'ABCD', 'ABCDEF', 'AB', 'aest', '+0530', '+24'].map((z) => [z, '']),
+  ]) assert.equal(read(zone), want, zone);
+  // A numeric offset beside the name wins.
+  assert.equal(get('x = STRING(DATETIME("2026-10-13 22:21:09 +0300 GMT+3", "2006-01-02 15:04:05 -0700 MST"))', 'x'), '2026-10-13 22:21:09 +0300 GMT+3');
+  // A time in year 0 keeps its microseconds as text.
+  assert.equal(get('x = STRING(DATETIME("10/13-22:21:09.461230", "01/02-15:04:05.999999"))', 'x'), '0000-10-13 22:21:09.46123 +0000 UTC');
 });
 
 test('STRING() of a DATETIME value with a numeric zone writes the offset again as the zone name', () => {

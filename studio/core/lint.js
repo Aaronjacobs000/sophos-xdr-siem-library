@@ -7,7 +7,7 @@ import { walk } from './language.js';
 import { checkRe2, compileGo, groupCount, groupNames } from './goregex.js';
 import { validatePath } from './jsonpath.js';
 import { hasYear, hasZone, layoutChunks } from './gotime.js';
-import { FUNCTION_NAMES, ARITY, DEPRECATED } from './functions.js';
+import { FUNCTION_NAMES, ARITY, REJECTED } from './functions.js';
 import { schemaInfo, fieldsByParser, typeKind, enumMembers, enumNumbers, messageType, docMisspellings, GENERIC } from './schemas.js';
 import { toStr, truthy, toBool } from './values.js';
 
@@ -168,11 +168,10 @@ export function lintParsers(parsers, opts = {}) {
       });
       walk(st.expr, (n) => {
         if (n.t === 'call') {
-          if (!FUNCTION_NAMES.has(n.name)) add('error', 'unknown-function', `${n.name}() is not a documented function`, p.name, st.line);
+          if (!FUNCTION_NAMES.has(n.name)) add('error', 'unknown-function', REJECTED[n.name] ?? `${n.name}() is not a documented function`, p.name, st.line);
           else {
             const [min, max] = ARITY[n.name];
             if (n.args.length < min || n.args.length > max) add('error', 'arity', `${n.name}() takes ${min === max ? min : max === Infinity ? `at least ${min}` : `${min} to ${max}`} arguments, not ${n.args.length}`, p.name, st.line);
-            if (DEPRECATED[n.name]) add('warning', 'deprecated', DEPRECATED[n.name], p.name, st.line);
           }
           if (n.name === 'DATETIME') checkDatetime(n, p, st, add);
           if (n.name === 'REPLACE_REGEX' && n.args[1] && n.args[1].t === 'lit' && typeof n.args[1].v === 'string') {
@@ -275,8 +274,8 @@ function checkDatetime(n, p, st, add) {
   if (!chunks.some((c) => c.std)) add('error', 'datetime-layout', `DATETIME layout "${layout.v}" has no Go reference fields. Write the reference time Mon Jan 2 15:04:05 MST 2006 in your format, for example "Jan 02 2006 15:04:05".`, p.name, st.line);
   const two = n.args[2];
   const twoOn = two && two.t === 'lit' && truthy(two.v);
-  if (!hasYear(layout.v) && !twoOn) add('warning', 'datetime-year', `DATETIME layout "${layout.v}" has no year, so Go reads year 0 and the engine stores a huge number. Pass TRUE as the third argument so the engine sets the year. TRUE uses the current year, or the year before when that would put the time more than 48 hours ahead, and replaces any year in the value. It also drops fractional seconds.`, p.name, st.line);
-  if (hasYear(layout.v) && twoOn) add('warning', 'datetime-year', `DATETIME layout "${layout.v}" reads a year, but TRUE replaces it with the current year, or the year before when that would put the time more than 48 hours ahead. Leave out TRUE to keep the year in the value.`, p.name, st.line);
+  if (!hasYear(layout.v) && !twoOn) add('warning', 'datetime-year', `DATETIME layout "${layout.v}" has no year, so Go reads year 0 and the engine stores a huge number. Pass TRUE as the third argument so the engine sets the year. TRUE uses the latest year that puts the time no more than 48 hours ahead, and replaces any year in the value. It also drops fractional seconds.`, p.name, st.line);
+  if (hasYear(layout.v) && twoOn) add('warning', 'datetime-year', `DATETIME layout "${layout.v}" reads a year, but TRUE replaces it with the latest year that puts the time no more than 48 hours ahead. Leave out TRUE to keep the year in the value.`, p.name, st.line);
   if (!hasZone(layout.v)) add('info', 'datetime-utc', `DATETIME layout "${layout.v}" has no zone, so the engine reads the time as UTC`, p.name, st.line);
 }
 

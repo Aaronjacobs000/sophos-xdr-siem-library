@@ -119,37 +119,12 @@ test('TRIM_ALL takes the brackets off STRING() of a list in a top-level field', 
   assert.equal(runParsers([{ name: 'A_B', text: t.replace('!SCHEMA=scwx.auth', '!SCHEMA=scwx.auth\n!TRIMALLOFF') }], ['x'])[0].normalized.target_user_name, '["a","b"]');
 });
 
-test('the Auth schema stores Auth0 log type codes in event_metadata as their descriptions', () => {
-  const t = '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=x\n!SCHEMA=scwx.auth\nstatus$ = "f"\na.key$ = "type"\na.value$ = "f"\nb.key$ = "other"\nb.value$ = "FS"\nc.key$ = "k"\nc.value$ = " f"\nd.key$ = "f"\nd.value$ = "x"\ne.key$ = "k"\ne.value$ = "acls_summary"\neventMetadata$.record$ = [a, b, c, d, e]\nafter = a.value$';
+test('the Auth schema stores Auth0 log type codes in event_metadata as they are', () => {
+  // The engine did this for all 104 codes it replaced with their descriptions in October 2026
+  // (checked on the engine, 2026-12-31).
+  const t = '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=x\n!SCHEMA=scwx.auth\na.key$ = "type"\na.value$ = "f"\nb.key$ = "other"\nb.value$ = "FS"\neventMetadata$.record$ = [a, b]';
   const [r] = runParsers([{ name: 'A_B', text: t }], ['x']);
-  assert.deepEqual(r.normalized.event_metadata.record.map((x) => x.value), ['Failed Login', 'Failed Signup', ' f', 'x', 'acls_summary']);
-  assert.equal(r.normalized.status, 'f');
-  assert.deepEqual(r.notes.filter((n) => n.code === 'auth0-code').map((n) => n.field), ['event_metadata.record[0].value', 'event_metadata.record[1].value']);
-  // Only the Auth schema does it.
-  for (const schema of ['scwx.netflow', 'scwx.nids', 'scwx.http']) {
-    const [o] = runParsers([{ name: 'A_B', text: t.replace('scwx.auth', schema).replace('status$ = "f"\n', '') }], ['x']);
-    assert.deepEqual(o.normalized.event_metadata.record.map((x) => x.value), ['f', 'FS', ' f', 'x', 'acls_summary'], schema);
-  }
-});
-
-// Every other code in Auth0's tenant log catalog; the engine stored each one as it was.
-test('the Auth schema leaves the Auth0 codes its list doesn\'t have as they are', () => {
-  const kept = `acls_summary actions_execution_failed acul_sdk_notice api_limit_warning appi ciba_exchange_failed ciba_exchange_succeeded ciba_start_failed
-ciba_start_succeeded connected_accounts_connection_failed connected_accounts_connection_succeeded connected_accounts_delete_failed connected_accounts_delete_succeeded
-custom_domain_verification_failed directory_sync_completed directory_sync_failed directory_sync_started failed_on_behalf_of_token_exchange fdeleacft fdelsa fecte
-federated_logout_failed feta flows_execution_completed flows_execution_failed forms_submission_failed forms_submission_succeeded fpar fpurh fscim
-gd_auth_email_verification gd_email_settings_update gd_phone_settings_update gd_send_email gd_send_email_verification gd_send_pn_failure gd_start_enroll_failed
-gd_webauthn_challenge_failed gd_webauthn_enrollment_failed idjag_exchange_failed idjag_exchange_succeeded jwt_bearer_exchange_failed kms_key_management_failure
-kms_key_management_success kms_key_state_changed limit_phone my_account_authentication_method_failed my_account_authentication_method_succeeded
-oidc_backchannel_logout_failed oidc_backchannel_logout_succeeded organization_member_added passkey_challenge_failed passkey_challenge_started reset_pwd_leak
-resource_cleanup rich_consents_access_error scv sdel sdeleacft sdelsa secte sepkoobft sepkotpft sepkrcft seta signup_pwd_leak ss_sso_failure ss_sso_info
-ss_sso_success sscim success_on_behalf_of_token_exchange universal_logout_failed universal_logout_succeeded wn wum`.split(/\s+/);
-  assert.equal(kept.length, 75);
-  const recs = kept.map((c, i) => `r${i}.key$ = "k${i}"\nr${i}.value$ = "${c}"`).join('\n');
-  const t = `!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=x\n!SCHEMA=scwx.auth\n${recs}\neventMetadata$.record$ = [${kept.map((_, i) => `r${i}`).join(', ')}]`;
-  const [r] = runParsers([{ name: 'A_B', text: t }], ['x']);
-  assert.deepEqual(r.normalized.event_metadata.record.map((x) => x.value), kept);
-  assert.ok(!r.notes.some((n) => n.code === 'auth0-code'));
+  assert.deepEqual(r.normalized.event_metadata.record.map((x) => x.value), ['f', 'FS']);
 });
 
 test('the docs\' append pattern fails until the list exists', () => {
@@ -514,8 +489,8 @@ test('the generic schema stores sensorVersion$ as sensor_version', () => {
   assert.equal(r.normalized.sensor_version, '1.2.3');
 });
 
-test('a string field stores the value JSON() returned as {}, and an object the way STRING() writes it, alone or joined to text', () => {
-  // What the engine stored for each field in a lab tenant, with and without !TRIMALLOFF.
+test('a string field stores the value JSON() returned as its JSON, and an object the way STRING() writes it, alone or joined to text', () => {
+  // What the engine stored for each field, with and without !TRIMALLOFF, 2026-12-31.
   const code = `!CONFIRMWITH=PATTERN
 !CONFIRMSTRING=ZZPROBER5C
 !SCHEMA=scwx.thirdpartyalert
@@ -542,12 +517,12 @@ sessionId$ = "pre-" + r
 status$ = "pre-" + j["$.c"]`;
   const line = 'ZZPROBER5C {"b":"<x>&","a":null,"c":[1,null,"y<"],"d":{"z":1,"y":true,"x":null,"w":"q>"},"e":{}} CEF:0|V<|P|1|100|N|5|src=192.0.2.1 msg=a<b>&c act=x';
   const want = {
-    title: '{}',
-    summary: 'pre-{}',
+    title: '{"a":null,"b":"\\u003cx\\u003e\\u0026","c":[1,null,"y\\u003c"],"d":{"w":"q\\u003e","x":null,"y":true,"z":1},"e":{}}',
+    summary: 'pre-{"a":null,"b":"\\u003cx\\u003e\\u0026","c":[1,null,"y\\u003c"],"d":{"w":"q\\u003e","x":null,"y":true,"z":1},"e":{}}',
     alert_category: '{"w":"q\\u003e","x":0,"y":true,"z":1}',
     vendor: '{"0":"CEF:0","1":"V\\u003c","2":"P","3":"1","4":"100","5":"N","6":"5","act":"x","msg":"a\\u003cb\\u003e\\u0026c","src":"192.0.2.1"}',
-    sub_provider: 'pre-{}',
-    provider_version: '{}',
+    sub_provider: 'pre-5',
+    provider_version: '5',
     ontology: '{"a$":0,"b$":"\\u003cr\\u003e"}',
     domain_name: '1,,y<',
     confidence: '{}',
@@ -672,20 +647,55 @@ test('a list in a string field joins a list inside it in its place, and writes a
   ]) assert.equal(run8('', body), want, body);
 });
 
-test('a list in a string field writes the value JSON() returned as {}, whatever it holds', () => {
-  // What the engine stored in a lab tenant.
+test('a list in a string field writes the value JSON() returned as its JSON', () => {
+  // What the engine stored, 2026-12-31.
   for (const [flags, body, want] of [
-    ['', 'd = JSON("{\\"a\\":\\"<1>\\"}")\nontology$ = ["x", d]', 'x,{}'],
-    ['', 'd = JSON("[1,\\"<2>\\"]")\nontology$ = ["x", d]', 'x,{}'],
-    ['', 'd = JSON("5")\nontology$ = ["x", d]', 'x,{}'],
-    ['', 'd = JSON("\\"s\\"")\nontology$ = ["x", d]', 'x,{}'],
-    ['', 'd = JSON("null")\nontology$ = ["x", d, "y"]', 'x,{},y'],
-    ['', 'd = JSON("{\\"a\\":1}")\nontology$ = [["x", d], "y"]', 'x,{},y'],
+    ['', 'd = JSON("{\\"a\\":\\"<1>\\"}")\nontology$ = ["x", d]', 'x,{"a":"\\u003c1\\u003e"}'],
+    ['', 'd = JSON("[1,\\"<2>\\"]")\nontology$ = ["x", d]', 'x,[1,"\\u003c2\\u003e"]'],
+    ['', 'd = JSON("5")\nontology$ = ["x", d]', 'x,5'],
+    ['', 'd = JSON("\\"s\\"")\nontology$ = ["x", d]', 'x,"s"'],
+    ['', 'd = JSON("null")\nontology$ = ["x", d, "y"]', 'x,,y'],
+    ['', 'd = JSON("{\\"a\\":1}")\nontology$ = [["x", d], "y"]', 'x,{"a":1},y'],
     ['', 'd = JSON("{\\"a\\":1}")\nr.j$ = d\nontology$ = ["x", r]', 'x,{"j$":{}}'],
-    ['', 'd = JSON("{\\"a\\":1}")\nontology$ = [d]', '{}'],
-    ['!TRIMALLOFF', 'd = JSON("{\\"a\\":1}")\nontology$ = ["x", d]', 'x,{}'],
-    ['', 'd = JSON("{\\"o\\":{\\"a\\":1}}")\nontology$ = ["x", d["$.o"], d]', 'x,{"a":1},{}'],
+    ['', 'd = JSON("{\\"a\\":1}")\nontology$ = [d]', '{"a":1}'],
+    ['!TRIMALLOFF', 'd = JSON("{\\"a\\":1}")\nontology$ = ["x", d]', 'x,{"a":1}'],
+    ['', 'd = JSON("{\\"o\\":{\\"a\\":1}}")\nontology$ = ["x", d["$.o"], d]', 'x,{"a":1},{"o":{"a":1}}'],
   ]) assert.equal(run8(flags, body), want, body);
+});
+
+test('the value JSON() returned fails the event in a number or bool field', () => {
+  // Checked on the engine, 2026-12-31: "cannot convert json to a number" and "to bool".
+  const run13 = (schema, body) => runParsers([{ name: 'P', text: `!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBER13\n!SCHEMA=${schema}\nd = JSON("5")\n${body}` }], ['ZZPROBER13 line'], { now: NOW })[0];
+  assert.match(run13('scwx.netflow', 'sourcePort$ = d').error, /cannot convert json to a number/);
+  assert.match(run13('scwx.auth', 'mfaUsed$ = d').error, /cannot convert json to bool/);
+  // As the event time it is ignored, and JSON("null") leaves a string field unset.
+  assert.equal(run13('scwx.thirdpartyalert', 'summary$ = "ok"\neventTimeUsec$ = d').error, undefined);
+  assert.equal(run13('scwx.thirdpartyalert', 'summary$ = "ok"\ntitle$ = JSON("null")').normalized.title, undefined);
+});
+
+test('a DATETIME value in a string field fails that line only, in a list too', () => {
+  // The other line in the test kept its record (checked on the engine, 2026-12-31).
+  const t = 'DATETIME("2026-10-13", "2006-01-02")';
+  for (const value of [`title$ = IF originalData$ == "ZZPROBER13 bad" THEN ${t} ELSE "x"`, `ontology$ = IF originalData$ == "ZZPROBER13 bad" THEN ["a", ${t}] ELSE "x"`, `ontology$ = IF originalData$ == "ZZPROBER13 bad" THEN ["a", ["b", ${t}]] ELSE "x"`]) {
+    const [bad, good] = runParsers([{ name: 'P', text: `!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBER13\n!SCHEMA=scwx.thirdpartyalert\nsummary$ = "ok"\n${value}` }], ['ZZPROBER13 bad', 'ZZPROBER13 good'], { now: NOW });
+    assert.match(bad.error, /cannot convert time to string/, value);
+    assert.equal(good.normalized.summary, 'ok', value);
+  }
+});
+
+test('the spaces, tabs and newlines around a line go before any parser reads it', () => {
+  // What Run Test gave the parser for each line (checked 2026-12-31).
+  const text = '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBER13\n!SCHEMA=scwx.thirdpartyalert\n!TRIMALLOFF\ntitle$ = "[" + originalData$ + "]"';
+  for (const [line, want] of [
+    ['ZZPROBER13 x', '[ZZPROBER13 x]'],
+    [' \t\nZZPROBER13 x \n\t', '[ZZPROBER13 x]'],
+    ['ZZPROBER13 x\r\n', '[ZZPROBER13 x\r]'],
+    ['\rZZPROBER13 x', '[\rZZPROBER13 x]'],
+    ['ZZPROBER13 x\v\f', '[ZZPROBER13 x\v\f]'],
+    ['ZZPROBER13 x\u00a0', '[ZZPROBER13 x\u00a0]'],
+    ['ZZPROBER13  a\t\tb \n c', '[ZZPROBER13  a\t\tb \n c]'],
+    ['  Dec 30 12:00:00 zzhost ZZPROBER13 x', '[Dec 30 12:00:00 zzhost ZZPROBER13 x]'],
+  ]) assert.equal(runParsers([{ name: 'P', text }], [line], { now: NOW })[0].normalized.title, want, JSON.stringify(line));
 });
 
 test('a list plus the value JSON() returned fails the event, whichever side the list is on', () => {

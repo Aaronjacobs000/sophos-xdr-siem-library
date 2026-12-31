@@ -4,7 +4,7 @@
 
 import {
   JsonValue, ObjValue, RecordValue, TimeValue, MatchValue, RuntimeError, ParseErrorSignal,
-  toStr, toPlain, wrapJson, isList, typeName, truthy,
+  toStr, toPlain, wrapJson, isList, typeName, truthy, goJson, goJsonList, goJsonPlain,
 } from './values.js';
 import { exists } from './jsonpath.js';
 import { goParse, goParseAuto } from './gotime.js';
@@ -37,6 +37,7 @@ function lengthOf(v, mode) {
     throw new RuntimeError(`LENGTH mode "${mode}" is not one of list, bytes, string, keys, object`);
   }
   if (v === null) return 0;
+  if (v instanceof JsonValue && v.doc) throw new RuntimeError('LENGTH does not support value type: JSONDATA. Count a part of the JSON, as in LENGTH(json["$.items"]), or use LENGTH(STRING(json)).', 'type');
   if (typeof v === 'string') return utf8Length(v);
   if (isList(v)) return v.length;
   if (v instanceof ObjValue) return v.map.size;
@@ -129,45 +130,6 @@ export function stringOf(v) {
   return toStr(v);
 }
 
-const GO_HTML = { '<': '\\u003c', '>': '\\u003e', '&': '\\u0026', '\u2028': '\\u2028', '\u2029': '\\u2029' };
-const goQuote = (s) => JSON.stringify(typeof s.toWellFormed === 'function' ? s.toWellFormed() : s).replace(/[<>&\u2028\u2029]/g, (ch) => GO_HTML[ch]);
-
-function goJsonList(list) {
-  return `[${list.map(goJson).join(',')}]`;
-}
-
-// A float the way Go's encoding/json writes it, which JavaScript's String() matches: 1e-7, 1e+21,
-// 9223372036854776000. 0 / -1 is -0, which Go writes as -0.
-const goJsonNumber = (n) => (Object.is(n, -0) ? '-0' : String(n));
-
-// An item of a list or a member of an object or record.
-function goJson(v) {
-  if (v === null || v === undefined) return '0';
-  if (typeof v === 'string') return goQuote(v);
-  if (typeof v === 'number') return goJsonNumber(v);
-  if (typeof v === 'boolean') return toStr(v);
-  if (isList(v)) return goJsonList(v);
-  if (v instanceof TimeValue) return '{}';
-  if (v instanceof JsonValue) return v.doc ? '{}' : goJsonPlain(v.value, '0');
-  if (v instanceof ObjValue) return goJsonObject([...v.map]);
-  if (v instanceof RecordValue) return goJsonObject([...v.fields]);
-  return goJsonPlain(toPlain(v));
-}
-
-// Parsed JSON, with each NULL written as nul. Its numbers are float64 in Go, so a whole number
-// past 2^53 prints rounded, the way JavaScript prints it.
-function goJsonPlain(v, nul = 'null') {
-  if (v === null || v === undefined) return nul;
-  if (Array.isArray(v)) return `[${v.map((x) => goJsonPlain(x, nul)).join(',')}]`;
-  if (typeof v === 'object') return goJsonObject(Object.entries(v), (x) => goJsonPlain(x, nul));
-  if (typeof v === 'number') return goJsonNumber(v);
-  return goJson(v);
-}
-
-function goJsonObject(entries, write = goJson) {
-  return `{${entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, x]) => `${goQuote(k)}:${write(x)}`).join(',')}}`;
-}
-
 // CEF() and LEEF() objects also hold their header fields under the keys "0", "1" and on, so
 // STRING() writes them, LENGTH() and OBJKEYS() count them and values["0"] reads one. An extension
 // with the same key, such as 0=x, takes its place (checked in a lab tenant).
@@ -175,33 +137,34 @@ function withHeaderKeys(o) {
   return o ? new ObjValue(new Map([...o.header.map((h, i) => [String(i), h]), ...o.map]), o.header) : o;
 }
 
-// The engine's name for a value's type in its "invalid data type" errors (checked in a lab
-// tenant for NULL, NUMBER, BOOLEAN, LIST, OBJECT and TIME).
+// The engine's name for a value's type in its "invalid argument type" errors (checked in a lab
+// tenant for NULL, NUMBER, BOOLEAN, LIST, OBJECT and TIME). The value JSON() returned is JSONDATA.
 function engineType(v) {
   if (v === null || v === undefined) return 'NULL';
   if (typeof v === 'string') return 'STRING';
   if (typeof v === 'number') return 'NUMBER';
   if (typeof v === 'boolean') return 'BOOLEAN';
+  if (v instanceof JsonValue && v.doc) return 'JSONDATA';
   if (isList(v) || (v instanceof JsonValue && Array.isArray(v.value))) return 'LIST';
   if (v instanceof TimeValue) return 'TIME';
   return 'OBJECT';
 }
 
 // IS_VALID_IP() and IS_PRIVATE_IP() take text only. NULL, a number, TRUE or a list fails the
-// event: "expected a string, but received invalid data type for IS_VALID_IP(): NULL" (checked in
-// a lab tenant).
+// event: "invalid argument type for IS_VALID_IP() (expected string): NULL" (checked on the engine,
+// 2026-12-31).
 function ipText(fn, v) {
   if (typeof v === 'string') return v;
-  throw new RuntimeError(`expected a string, but received invalid data type for ${fn}(): ${engineType(v)}. Check the value is set and use STRING() on anything that isn't text.`, 'type');
+  throw new RuntimeError(`invalid argument type for ${fn}() (expected string): ${engineType(v)}. Check the value is set and use STRING() on anything that isn't text.`, 'type');
 }
 
-// UPPERCASE() and LOWERCASE() take text, and NULL, which gives "". A number, TRUE, a list, an
-// object or a DATETIME value fails the event: "invalid data type for UPPERCASE(): NUMBER"
-// (checked in a lab tenant).
+// UPPERCASE() and LOWERCASE() take text, and NULL, which gives NULL. A number, TRUE, a list, an
+// object or a DATETIME value fails the event: "invalid argument type for UPPERCASE(): NUMBER"
+// (checked on the engine, 2026-12-31).
 function caseText(fn, v) {
-  if (v === null || v === undefined) return '';
-  if (typeof v === 'string') return v;
-  throw new RuntimeError(`invalid data type for ${fn}(): ${engineType(v)}. Use STRING() on the value first.`, 'type');
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'string') return fn === 'UPPERCASE' ? v.toUpperCase() : v.toLowerCase();
+  throw new RuntimeError(`invalid argument type for ${fn}(): ${engineType(v)}. Use STRING() on the value first.`, 'type');
 }
 
 export const FUNCTIONS = {
@@ -214,13 +177,19 @@ export const FUNCTIONS = {
   // The quote character is required: the engine rejects a parser that calls SPLIT_NAME_VALUES
   // with 3 arguments ("requires 4 parameters", checked in a lab tenant).
   SPLIT_NAME_VALUES: [4, 4, (c, [s, d, sep, q]) => splitNameValues(str(s), str(d), str(sep), str(q))],
-  // JSON() takes text only. NULL, as from a capture that didn't match, fails the event with "data
-  // type for JSON must be string", and so does a number, TRUE or FALSE, a list, an object (a JSON
-  // value or a part of one included) and a DATETIME value; "" fails with "unexpected end of JSON
-  // input" (checked in a lab tenant).
+  // JSON() reads text and gives NULL for anything it can't read: "", text that isn't JSON or has more
+  // after it, NULL, a number, TRUE, a list, an object, a part of a JSON value and a DATETIME value.
+  // The value JSON() returned comes back as it is (checked on the engine, 2026-12-31; in October 2026
+  // all of these failed the event).
   JSON: [1, 1, (c, [s]) => {
-    if (typeof s !== 'string') throw new RuntimeError(`data type for JSON must be string: JSON() got ${engineType(s)}. ${s === null || s === undefined ? 'A capture that didn\'t match gives NULL, so check it matched first, as in IF m[1] != "" THEN JSON(m[1]) ELSE NULL.' : 'Read a part of a JSON value with its path, as in json["$.a.b"], or use STRING() on the value first.'}`, 'json-type');
-    try { return new JsonValue(JSON.parse(s), true); } catch (e) { throw new RuntimeError(`JSON could not read the data: ${e.message}`, 'json'); }
+    if (s === null || s === undefined || (s instanceof JsonValue && s.doc)) return s ?? null;
+    try {
+      if (typeof s !== 'string') throw new Error(`it got ${engineType(s)}, not text`);
+      return new JsonValue(JSON.parse(s), true);
+    } catch (e) {
+      c.note('warning', 'json-failed', `JSON() could not read the data: ${e.message}. The engine leaves the result NULL.`);
+      return null;
+    }
   }],
   // CEF(NULL) fails the event the way CEF("") does (checked in a lab tenant).
   CEF: [1, 1, (c, [s]) => {
@@ -253,14 +222,10 @@ export const FUNCTIONS = {
   REPLACE: [3, 3, (c, [s, a, b]) => (s === null ? null : toStr(s).split(toStr(a) ?? '').join(toStr(b) ?? ''))],
   REPLACE_REGEX: [3, 3, (c, [s, p, b]) => (s === null ? null : goReplaceAll(toStr(s), toStr(p), toStr(b) ?? ''))],
   LENGTH: [1, 2, (c, [v, mode]) => lengthOf(v, mode)],
-  STRLEN: [1, 1, (c, [v]) => {
-    if (v === null) return 0;
-    if (typeof v !== 'string') throw new RuntimeError(`STRLEN takes a STRING, not ${typeName(v)}`);
-    return utf8Length(v);
-  }],
-  UPPERCASE: [1, 1, (c, [s]) => caseText('UPPERCASE', s).toUpperCase()],
-  LOWERCASE: [1, 1, (c, [s]) => caseText('LOWERCASE', s).toLowerCase()],
-  TRIM: [1, 1, (c, [s]) => (s === null ? null : trimPairs(toStr(s), true))],
+  UPPERCASE: [1, 1, (c, [s]) => caseText('UPPERCASE', s)],
+  LOWERCASE: [1, 1, (c, [s]) => caseText('LOWERCASE', s)],
+  // Anything but text comes back as it is (checked on the engine, 2026-12-31).
+  TRIM: [1, 1, (c, [s]) => (typeof s === 'string' ? trimPairs(s, true) : s)],
   SANITIZE_ALL: [0, 0, (c) => { c.sanitizeNow(); return null; }],
   TRIM_ALL: [0, 0, (c) => { c.trimNow(); return null; }],
   ADDFIELD: [3, 3, (c, [coll, name, values]) => {
@@ -274,15 +239,16 @@ export const FUNCTIONS = {
       return r;
     });
   }],
-  URL_PARSE: [1, 2, (c, [u, silent]) => urlParse(str(u), truthy(silent ?? false))],
+  URL_PARSE: [1, 2, (c, [u]) => urlParse(str(u))],
   CONTAINS: [2, 2, (c, [s, sub]) => (s === null ? false : toStr(s).includes(toStr(sub) ?? ''))],
   IDX_OF_TLD: [1, 1, (c, [s]) => { c.note('inferred', 'idx-of-tld', 'IDX_OF_TLD(): the docs give examples but no algorithm; the emulator guesses'); return idxOfTld(str(s)); }],
   PARSE_ERROR: [1, 2, (c, [text, generic]) => { throw new ParseErrorSignal(toStr(text) ?? '', generic === undefined ? true : truthy(generic)); }],
+  // Strict, like Go's base64.StdEncoding: "aGk", "_-8=" and "aG k=" fail the event with "illegal
+  // base64 data", a line break inside is skipped, and NULL gives "" (checked on the engine, 2026-12-31).
   BASE64_DECODE: [1, 1, (c, [s]) => {
-    if (s === null) return null;
-    const t = toStr(s).trim().replace(/-/g, '+').replace(/_/g, '/');
-    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(t)) throw new RuntimeError('BASE64_DECODE: not base64');
-    const bin = typeof atob === 'function' ? atob(t.padEnd(Math.ceil(t.length / 4) * 4, '=')) : Buffer.from(t, 'base64').toString('binary');
+    const t = (str(s) ?? '').replace(/[\r\n]/g, '');
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(t)) throw new RuntimeError(`illegal base64 data: BASE64_DECODE() can't read ${JSON.stringify(t.slice(0, 40))}. It takes standard base64 with its = padding.`, 'base64');
+    const bin = typeof atob === 'function' ? atob(t) : Buffer.from(t, 'base64').toString('binary');
     return new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)));
   }],
   INT: [2, 2, (c, [s, base]) => parseIntGo(s, base)],
@@ -291,7 +257,10 @@ export const FUNCTIONS = {
   OBJVALUES: [1, 1, (c, [v]) => {
     const e = objectEntries(v);
     if (!e) return null;
-    return e.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, x]) => (x !== null && typeof x === 'object' ? toStr(wrapJson(toPlain(x))) : x));
+    // An object or a list inside the value JSON() returned comes out as NULL (checked on the engine,
+    // 2026-12-31).
+    const doc = v instanceof JsonValue && v.doc;
+    return e.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, x]) => (x !== null && typeof x === 'object' ? (doc ? null : toStr(wrapJson(toPlain(x)))) : x));
   }],
   FLATTEN: [1, 3, (c, [v, k, val]) => flatten(v, k === undefined ? null : toStr(k), val === undefined ? null : toStr(val))],
   // Every argument is a path, and the JSON it checks is always originalData$'s, from its first {
@@ -314,7 +283,6 @@ export const FUNCTIONS = {
     return true;
   }],
 };
-FUNCTIONS.OBJVALS = FUNCTIONS.OBJVALUES;
 
 // TENANT_LOOKUP evaluates its default lazily. The emulator has no tenant directory, so it
 // always takes the default.
@@ -328,7 +296,12 @@ export const LAZY = {
 };
 
 export const FUNCTION_NAMES = new Set([...Object.keys(FUNCTIONS), ...Object.keys(LAZY)]);
-export const DEPRECATED = { STRLEN: 'STRLEN() is deprecated; use LENGTH(value) or LENGTH(value, "bytes")' };
+// In the docs, but the engine rejects a parser that calls one: "unknown function: STRLEN" (checked on
+// the engine, 2026-12-31).
+export const REJECTED = {
+  STRLEN: 'Run Test rejects a parser that calls STRLEN(). Use LENGTH(value) or LENGTH(value, "bytes")',
+  OBJVALS: 'Run Test rejects a parser that calls OBJVALS(). Use OBJVALUES(value)',
+};
 export const ARITY = Object.fromEntries([...Object.entries(FUNCTIONS), ...Object.entries(LAZY)].map(([k, [a, b]]) => [k, [a, b]]));
 
 export { MatchValue };

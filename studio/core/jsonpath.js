@@ -1,6 +1,8 @@
 // JSONPath for JSON() values. Covers the Goessner syntax the docs link to and that the
 // engine's library (ohler55/ojg) reads: $.a.b, $['a.b'], $.a[0], $.a[-1], $.a[*], $.a.*,
-// $..a, $.a[0,2], $.a[1:3], simple filters $.a[?(@.b == 'x')], and |preserve_structure.
+// $..a, $.a[0,2], $.a[1:3] and simple filters $.a[?(@.b == 'x')]. The docs' |preserve_structure
+// isn't an option in the engine: the | belongs to the name, so $.a|b reads the key "a|b", and after a
+// * or a ] it is a parse error (checked on the engine, 2026-12-31).
 
 import { RuntimeError, hasOwn } from './values.js';
 
@@ -16,7 +18,7 @@ function parsePath(path) {
   if (!path.startsWith('$')) throw new RuntimeError(`JSONPath must start with $: ${path}`);
   const steps = [];
   let i = 1;
-  const nameRe = /^[^.[\]()\s|]+/;
+  const nameRe = /^[^.[\]()\s]+/;
   while (i < path.length) {
     const r = path.slice(i);
     if (r.startsWith('..')) {
@@ -90,8 +92,6 @@ function splitTop(body) {
   return out;
 }
 
-const MISSING = Symbol('missing');
-
 function children(node) {
   if (Array.isArray(node)) return node;
   if (node && typeof node === 'object') return Object.values(node);
@@ -134,14 +134,7 @@ function filterValue(node, expr) {
 
 // Returns the value, a list for multi-valued paths, or null when nothing matches.
 export function query(root, rawPath) {
-  const preserve = rawPath.endsWith('|preserve_structure');
-  const path = preserve ? rawPath.slice(0, -'|preserve_structure'.length) : rawPath;
-  const { nodes, multi } = select(root, parsePath(path.trim()), preserve);
-  if (preserve) {
-    const vals = nodes.map((x) => (x === MISSING ? null : x));
-    if (!multi) return vals.length ? vals[0] : null;
-    return vals.length ? vals : null;
-  }
+  const { nodes, multi } = select(root, parsePath(rawPath.trim()));
   if (!nodes.length) return null;
   return multi ? nodes : nodes[0];
 }
@@ -149,26 +142,24 @@ export function query(root, rawPath) {
 // True when the path selects at least one node; a null value counts, where query() can't tell it
 // from a path that selects nothing. A path it can't read throws, as in query().
 export function exists(root, path) {
-  return select(root, parsePath(path.trim()), false).nodes.length > 0;
+  return select(root, parsePath(path.trim())).nodes.length > 0;
 }
 
-function select(root, steps, preserve) {
+function select(root, steps) {
   let nodes = [root];
   let multi = false;
   for (const step of steps) {
     const next = [];
     for (const n of nodes) {
-      if (n === MISSING) { if (preserve) next.push(MISSING); continue; }
       switch (step.kind) {
         case 'key':
           if (n && typeof n === 'object' && !Array.isArray(n) && hasOwn(n, step.key)) next.push(n[step.key]);
-          else if (preserve) next.push(MISSING);
           break;
         case 'idx':
           if (Array.isArray(n)) {
             const k = step.idx < 0 ? n.length + step.idx : step.idx;
-            if (k >= 0 && k < n.length) next.push(n[k]); else if (preserve) next.push(MISSING);
-          } else if (preserve) next.push(MISSING);
+            if (k >= 0 && k < n.length) next.push(n[k]);
+          }
           break;
         case 'wild':
           multi = true;
@@ -211,7 +202,7 @@ function select(root, steps, preserve) {
 // True when the path can select more than one node, so the result is a list.
 export function isMultiPath(rawPath) {
   try {
-    const steps = parsePath(rawPath.replace(/\|preserve_structure$/, '').trim());
+    const steps = parsePath(rawPath.trim());
     return steps.some((s) => s.kind !== 'key' && s.kind !== 'idx');
   } catch {
     return false;
@@ -219,5 +210,6 @@ export function isMultiPath(rawPath) {
 }
 
 export function validatePath(path) {
-  try { parsePath(path.replace(/\|preserve_structure$/, '').trim()); return null; } catch (e) { return e.message; }
+  if (/\|preserve_structure\s*$/.test(path)) return `${path}: the engine reads |preserve_structure as part of the key's name, so the path finds nothing. Leave it out.`;
+  try { parsePath(path.trim()); return null; } catch (e) { return e.message; }
 }
