@@ -7,10 +7,10 @@
 
 import {
   JsonValue, ObjValue, MatchValue, RecordValue, TimeValue, RuntimeError, ParseErrorSignal,
-  toStr, toBool, looseEqual, wrapJson, isList, typeName, hasOwn, asNumber, parseGoFloat,
+  toStr, toBool, looseEqual, wrapJson, isList, isJsonObject, typeName, hasOwn, asNumber, parseGoFloat,
 } from './values.js';
 import { parseScript, parseExpression, walk } from './language.js';
-import { FUNCTIONS, LAZY, stringOf } from './functions.js';
+import { FUNCTIONS, LAZY, REJECTED, stringOf } from './functions.js';
 import { compileGo } from './goregex.js';
 import { query, isMultiPath } from './jsonpath.js';
 import { rootSplit } from './formats.js';
@@ -42,21 +42,23 @@ class Ctx {
   set(target, value) {
     const parts = target.split('.');
     if (parts.length === 1) { this.vars.set(target, value); return; }
-    let rec = this.vars.get(parts[0]);
-    // A field can be set on a record or on an object such as a CEF(), URL_PARSE() or
-    // SPLIT_NAME_VALUES() value, which gains the key. On a variable that holds anything else, such
-    // as a capture result, text, NULL, a number, TRUE, a list, a DATETIME or a JSON value, it fails
-    // the event: "variable r is not Object type at path element 0" (checked in a lab tenant).
-    if (this.vars.has(parts[0]) && !(rec instanceof RecordValue || rec instanceof ObjValue)) {
-      const holds = rec instanceof MatchValue ? 'a capture result' : `a value of type ${typeName(rec)}`;
-      throw new RuntimeError(`variable ${parts[0]} is not Object type at path element 0: it holds ${holds}, so ${target} can't set a field on it. Use another name for the record.`, 'not-object');
-    }
-    if (!rec) { rec = new RecordValue(); this.vars.set(parts[0], rec); }
-    let fields = rec instanceof ObjValue ? rec.map : rec.fields;
-    for (const p of parts.slice(1, -1)) {
-      let next = fields.get(p);
-      if (!(next instanceof RecordValue)) { next = new RecordValue(); fields.set(p, next); }
-      fields = next.fields;
+    // A field can be set on a record, and on an object such as a CEF(), URL_PARSE() or
+    // SPLIT_NAME_VALUES() value or an object part of a JSON value, which gains the key. A variable
+    // that isn't set or holds NULL becomes a record. On one that holds anything else, such as a
+    // capture result, text, a number, TRUE, a list, a DATETIME or the value JSON() returned, it
+    // fails the event: "variable is not Object type: r". A name in between, as b$ in r.b$.c$, works
+    // the same way (checked on the engine, 2026-12-31).
+    let fields = this.vars;
+    for (const p of parts.slice(0, -1)) {
+      let next = fields.get(p) ?? null;
+      if (next === null) next = new RecordValue();
+      else if (isJsonObject(next)) next = new ObjValue(new Map(Object.entries(next.value).map(([k, x]) => [k, wrapJson(x)])));
+      else if (!(next instanceof RecordValue || next instanceof ObjValue)) {
+        const holds = next instanceof MatchValue ? 'a capture result' : `a value of type ${typeName(next)}`;
+        throw new RuntimeError(`variable is not Object type: ${p}. It holds ${holds}, so ${target} can't set a field on it. Use another name for the record.`, 'not-object');
+      }
+      fields.set(p, next);
+      fields = next instanceof ObjValue ? next.map : next.fields;
     }
     fields.set(parts[parts.length - 1], value);
   }
@@ -85,9 +87,9 @@ function index(base, idx) {
       const r = query(base.value, idx);
       if (r === null) return null;
       if (!Array.isArray(r) || !isMultiPath(idx)) return wrapJson(r);
-      // A path that can select several nodes but selects one gives that node, not a list of one;
-      // |preserve_structure keeps the list (checked in a lab tenant).
-      if (r.length === 1 && !/\|preserve_structure\s*$/.test(idx)) return wrapJson(r[0]);
+      // A path that can select several nodes but selects one gives that node, not a list of one
+      // (checked in a lab tenant).
+      if (r.length === 1) return wrapJson(r[0]);
       return r.map(wrapJson);
     }
     if (typeof idx === 'number' && Array.isArray(base.value)) return wrapJson(base.value[idx < 0 ? base.value.length + idx : idx]);
@@ -194,10 +196,10 @@ function plus(a, b) {
   return joinText(a) + joinText(b);
 }
 
-// The value JSON() returned joins to text as {}, whatever it holds: "a" + JSON("5") is "a{}". An
-// object, such as a CEF() or URL_PARSE() value, a record or an object part of a JSON value, joins
-// as STRING() writes it: keys sorted, <, > and & escaped and NULL as 0 (checked in a lab tenant).
-const joinText = (v) => (v instanceof JsonValue && v.doc ? '{}' : v instanceof JsonValue || v instanceof ObjValue || v instanceof RecordValue ? stringOf(v) : toStr(v));
+// The value JSON() returned, or an object, such as a CEF() or URL_PARSE() value, a record or an
+// object part of a JSON value, joins as STRING() writes it: keys sorted and <, > and & escaped, with
+// a NULL inside an object as 0 (checked in a lab tenant). JSON("null") joins as "".
+const joinText = (v) => (!isDoc(v) && (v instanceof JsonValue || v instanceof ObjValue || v instanceof RecordValue) ? stringOf(v) : toStr(v));
 
 // An array part of a JSON value adds like a list: "pre-" + json["$.c"] with [1,null,"y"] gives
 // ["pre-",1,NULL,"y"], which a string field stores as pre-,1,,y (checked in a lab tenant).
@@ -270,7 +272,7 @@ export function evaluate(ctx, e) {
         return fn(ctx, e.args, (a) => evaluate(ctx, a));
       }
       const f = FUNCTIONS[e.name];
-      if (!f) throw new RuntimeError(`${e.name}() is not a documented function`, 'unknown-function');
+      if (!f) throw new RuntimeError(REJECTED[e.name] ?? `${e.name}() is not a documented function`, 'unknown-function');
       const [min, max, fn] = f;
       if (e.args.length < min || e.args.length > max) throw new RuntimeError(`${e.name}() takes ${min === max ? min : max === Infinity ? `at least ${min}` : `${min} to ${max}`} arguments, got ${e.args.length}`);
       return fn(ctx, e.args.map((a) => evaluate(ctx, a)));
@@ -375,7 +377,9 @@ function runStatementsInner(p, ctx, byName, depth) {
     }
     if (st.kind === 'capture') {
       const src = st.sourceExpr ? evaluate(ctx, st.sourceExpr) : ctx.get(st.source);
-      const match = capture(st.pattern, src === null ? '' : toStr(src));
+      // Only text matches. NULL, a number, a list, an object or the value JSON() returned finds
+      // nothing, even with a pattern that takes empty text (checked on the engine, 2026-12-31).
+      const match = typeof src === 'string' ? capture(st.pattern, src) : new MatchValue([], {}, 0);
       ctx.set(st.target, match);
       if (match.nomatch) ctx.note('info', 'capture-miss', `${st.target}: the capture pattern matched nothing in ${st.sourceText || st.source}, so ${st.target}[n] gives NULL`);
       continue;
@@ -643,12 +647,14 @@ function ingestUsec(now) {
 export const ROOT_FIELDS = new Set(['sensor_type', 'sensor_id', 'event_time_usec', 'event_time_fidelity']);
 
 // What the engine's root parser sets before custom parsers run (checked in a lab tenant):
-// sensorType$ "Generic", sensorId$ the syslog host, eventTimeUsec$ the syslog time in UTC and
-// the current year, eventTimeFidelity$ "MICRO", and message, the line after the BSD header.
-// With no plain BSD header, eventTimeUsec$ is the ingest time in microseconds, a number rather
-// than a DATETIME value.
+// sensorType$ "Generic", sensorId$ the syslog host, eventTimeUsec$ the syslog time in UTC, with the
+// year DATETIME(value, layout, TRUE) would give it, eventTimeFidelity$ "MICRO", and message, the
+// line after the BSD header. With no plain BSD header, eventTimeUsec$ is the ingest time in
+// microseconds, a number rather than a DATETIME value. Spaces, tabs and newlines around the line go
+// first, but a carriage return or a no-break space stays (checked in Run Test, 2026-12-31).
 export function rootVars(sample, now) {
-  const rs = rootSplit(sample);
+  const line = sample.replace(/^[ \t\n]+|[ \t\n]+$/g, '');
+  const rs = rootSplit(line);
   let time = null;
   if (rs.time) {
     try { time = goParse('Jan _2 15:04:05', rs.time, { handle2DigitYear: true, now }); } catch { time = null; }
@@ -656,7 +662,7 @@ export function rootVars(sample, now) {
     const usec = ingestUsec(now);
     time = Number.isFinite(usec) ? usec : null;
   }
-  return [['originalData$', sample], ['message', rs.message], ['sensorType$', 'Generic'], ['sensorId$', rs.host], ['eventTimeUsec$', time], ['eventTimeFidelity$', 'MICRO']];
+  return [['originalData$', line], ['message', rs.message], ['sensorType$', 'Generic'], ['sensorId$', rs.host], ['eventTimeUsec$', time], ['eventTimeFidelity$', 'MICRO']];
 }
 
 // Run one script's statements with some starting variables and return every variable.

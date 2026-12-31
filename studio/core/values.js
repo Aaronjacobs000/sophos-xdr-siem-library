@@ -44,6 +44,9 @@ export class ParseErrorSignal extends Error {
 
 export const isList = Array.isArray;
 
+// An object part of a JSON value, such as json["$.o"].
+export const isJsonObject = (v) => v instanceof JsonValue && !v.doc && v.value !== null && typeof v.value === 'object' && !Array.isArray(v.value);
+
 export function typeName(v) {
   if (v === null || v === undefined) return 'NULL';
   if (typeof v === 'string') return 'STRING';
@@ -78,7 +81,7 @@ const pad = (n, w = 2) => String(Math.abs(n)).padStart(w, '0');
 export function formatTime(t) {
   const ms = Math.floor(t.usec / 1000) + t.offset * 60000;
   const d = new Date(ms);
-  const frac = ((t.usec % 1_000_000) + 1_000_000) % 1_000_000;
+  const frac = t.micros ?? ((t.usec % 1_000_000) + 1_000_000) % 1_000_000;
   const f = frac ? '.' + String(frac).padStart(6, '0').replace(/0+$/, '') : '';
   const sign = t.offset < 0 ? '-' : '+';
   const off = `${sign}${pad(Math.trunc(Math.abs(t.offset) / 60))}${pad(Math.abs(t.offset) % 60)}`;
@@ -89,13 +92,55 @@ export function compactJson(v) {
   return JSON.stringify(v);
 }
 
-// String form used by + concatenation and comparisons with mixed types.
+// Values as JSON the way Go's encoding/json writes it (see STRING() in functions.js).
+const GO_HTML = { '<': '\\u003c', '>': '\\u003e', '&': '\\u0026', '\u2028': '\\u2028', '\u2029': '\\u2029' };
+const goQuote = (s) => JSON.stringify(typeof s.toWellFormed === 'function' ? s.toWellFormed() : s).replace(/[<>&\u2028\u2029]/g, (ch) => GO_HTML[ch]);
+
+export function goJsonList(list) {
+  return `[${list.map(goJson).join(',')}]`;
+}
+
+// A float the way Go's encoding/json writes it, which JavaScript's String() matches: 1e-7, 1e+21,
+// 9223372036854776000. 0 / -1 is -0, which Go writes as -0.
+const goJsonNumber = (n) => (Object.is(n, -0) ? '-0' : String(n));
+
+// An item of a list or a member of an object or record.
+export function goJson(v) {
+  if (v === null || v === undefined) return '0';
+  if (typeof v === 'string') return goQuote(v);
+  if (typeof v === 'number') return goJsonNumber(v);
+  if (typeof v === 'boolean') return toStr(v);
+  if (isList(v)) return goJsonList(v);
+  if (v instanceof TimeValue) return '{}';
+  if (v instanceof JsonValue) return v.doc ? '{}' : goJsonPlain(v.value, '0');
+  if (v instanceof ObjValue) return goJsonObject([...v.map]);
+  if (v instanceof RecordValue) return goJsonObject([...v.fields]);
+  return goJsonPlain(toPlain(v));
+}
+
+// Parsed JSON, with each NULL written as nul. Its numbers are float64 in Go, so a whole number
+// past 2^53 prints rounded, the way JavaScript prints it.
+export function goJsonPlain(v, nul = 'null') {
+  if (v === null || v === undefined) return nul;
+  if (Array.isArray(v)) return `[${v.map((x) => goJsonPlain(x, nul)).join(',')}]`;
+  if (typeof v === 'object') return goJsonObject(Object.entries(v), (x) => goJsonPlain(x, nul));
+  if (typeof v === 'number') return goJsonNumber(v);
+  return goJson(v);
+}
+
+function goJsonObject(entries, write = goJson) {
+  return `{${entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, x]) => `${goQuote(k)}:${write(x)}`).join(',')}}`;
+}
+
+// String form used by + concatenation and comparisons with mixed types. The value JSON() returned is
+// its JSON as STRING() writes it, and "" when it holds null (checked on the engine, 2026-12-31).
 export function toStr(v) {
   if (v === null || v === undefined) return null;
   if (typeof v === 'string') return v;
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'number') return goFloatText(v);
   if (v instanceof TimeValue) return formatTime(v);
+  if (v instanceof JsonValue && v.doc) return v.value === null ? '' : goJsonPlain(v.value);
   return compactJson(toPlain(v));
 }
 

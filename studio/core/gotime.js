@@ -181,7 +181,9 @@ export function goParse(layout, value, opts = {}) {
         pm = s === 'PM'; v = v.slice(2); break;
       }
       case 'MST': {
-        const m = /^(UTC|GMT[+-]\d{1,2}|GMT|[A-Z]{3,5})/.exec(v);
+        // Go's parseTimeZone: 3 capitals, 4 or 5 that end in T, WITA, ChST, MeST, GMT with up to 23
+        // hours, or a bare offset such as -03, which is only a name (checked on the engine, 2026-12-31).
+        const m = /^(UTC|ChST|MeST|GMT[+-]0*(?:2[0-3]|1?\d)(?!\d)|GMT|[+-]0*(?:2[0-3]|1?\d)(?!\d)|(?:[A-Z]{3}|[A-Z]{3,4}T|WITA)(?![A-Z]))/.exec(v);
         if (!m) throw fail(layout, value, `expected a zone abbreviation at "${v}"`);
         if (m[1] === 'UTC') utc = true;
         else zone = m[1];
@@ -233,26 +235,37 @@ export function goParse(layout, value, opts = {}) {
   if (at(year).getUTCDate() !== day) throw fail(layout, value, 'day out of range for the month');
   // Go's time.Parse: UTC or Z in the value wins. Otherwise a numeric offset wins, and a zone name
   // beside it stays the name: "-0700 MST" is -0700 MST, not +0000 MST. A zone name alone gets a
-  // zero offset, or GMT+3's three hours, since Go can't look up an unknown abbreviation (checked
-  // in a lab tenant: "+1000 AEST" is +1000 AEST, "-0700 UTC" is +0000 UTC).
+  // zero offset, since Go can't look up an unknown abbreviation (checked in a lab tenant:
+  // "+1000 AEST" is +1000 AEST, "-0700 UTC" is +0000 UTC). GMT+3 alone is read as UTC and only
+  // shown at +3, so 22:21:09 GMT+3 is 01:21:09 +0300 the next day (checked on the engine, 2026-12-31).
   let off = 0;
   let name = 'UTC';
   if (!utc && offset !== null) { off = offset; name = zone ?? (offset ? '' : 'UTC'); }
-  else if (!utc && zone !== null) { off = zone.startsWith('GMT') && zone.length > 3 ? Number(zone.slice(3)) * 60 : 0; name = zone; }
+  else if (!utc && zone !== null) {
+    name = zone;
+    if (/^GMT[+-]/.test(zone)) {
+      off = Number(zone.slice(3)) * 60;
+      const shown = new Date(at(year).getTime() + off * 60000);
+      [year, month, day, hour] = [shown.getUTCFullYear(), shown.getUTCMonth() + 1, shown.getUTCDate(), shown.getUTCHours()];
+    }
+  }
   let ms = at(year).getTime() - off * 60000;
-  // With handle2DigitYear the engine sets the year to the current one, whatever the value held:
-  // 2019, 19 and no year all become this year, with the month, day, time and zone kept, and Feb 29
-  // becomes Mar 1 in a year that has none. When that puts the time more than 48 hours ahead, it
-  // takes the year before. It also drops the fractional seconds: 22:21:09.461230 becomes 22:21:09
-  // (checked in a lab tenant).
+  // With handle2DigitYear the engine sets the year, whatever the value held: 2019, 19 and no year
+  // all become the latest year that puts the time no more than 48 hours ahead, with the month, day,
+  // time and zone kept, and Feb 29 becomes Mar 1 in a year that has none. So late on Dec 31 UTC,
+  // Jan 1 reads as next year in any zone. Neither UTC's year nor the zone's decides it (checked on
+  // the engine, 2026-12-31, with the two in different years). It also drops the fractional seconds:
+  // 22:21:09.461230 becomes 22:21:09 (checked in a lab tenant).
   if (opts.handle2DigitYear) {
     const now = opts.now ? new Date(opts.now).getTime() : Date.now();
-    const thisYear = new Date(now).getUTCFullYear();
-    ms = at(thisYear).getTime() - off * 60000;
-    if (ms - now > 48 * 3600000) ms = at(thisYear - 1).getTime() - off * 60000;
+    let y = new Date(now).getUTCFullYear() + 1;
+    do ms = at(y--).getTime() - off * 60000; while (ms - now > 48 * 3600000);
   }
-  const usec = ms * 1000 + (opts.handle2DigitYear ? 0 : Math.floor(nanos / 1000));
-  return new TimeValue(usec, off, name);
+  const micros = opts.handle2DigitYear ? 0 : Math.floor(nanos / 1000);
+  const t = new TimeValue(ms * 1000 + micros, off, name);
+  // As text the time keeps its microseconds, which a year 0 count is too big for a float to hold.
+  t.micros = micros;
+  return t;
 }
 
 // DATETIME(data) with no layout: try the common shapes. INFERRED: the docs call the layout
