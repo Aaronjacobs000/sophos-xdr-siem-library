@@ -2221,3 +2221,126 @@ test('a DATETIME value compares with a list of none or one item as that item, an
     [T, 't > ["abc"]'], [T, 't > [1, 2]'], [T, 't > [NULL]'], [T, 't == ["abc"]'], [T, 't == [NULL]'], [T1, 't == SPLIT("1x", ",")'], [T, 't == "abc"'],
   ]) assert.throws(() => run(`${pre}x = ${expr}`), /unable to compare: cannot convert time to string/, expr);
 });
+
+// Values of the wrong type, and what the engine returned for each, 2027-01-01.
+test('a function that takes text reads a list as its items joined with commas, and NULL as ""', () => {
+  engineTable([
+  ['CONTAINS(["5","6"], "5,")', '[true]'],
+  ['CONTAINS("x5,6", ["5","6"])', '[true]'],
+  ['CONTAINS(JSON("{\\"l\\":[5,6]}")["$.l"], "5,6")', '[true]'],
+  ['CONTAINS(NULL, "")', '[true]'],
+  ['REPLACE("x5", "5", ["5","6"])', '["x5,6"]'],
+  ['REPLACE("ab", "", "-")', '["-a-b-"]'],
+  ['REPLACE(NULL, "a", "b")', '[""]'],
+  ['REPLACE(["5","6"], "5", "7")', '[["7","6"]]'],
+  ['REPLACE(["a", NULL, 5], "a", "b")', '[["b","","5"]]'],
+  ['REPLACE([["a"],"a"], "a", "b")', '[["b","b"]]'],
+  ['REPLACE([], "a", "b")', '[[]]'],
+  ['REPLACE_REGEX(["5","6"], "5", "7")', '["7,6"]'],
+  ['REPLACE_REGEX("a5", NULL, "x")', '["xax5x"]'],
+  ['SPLIT(["a,b","c"], ",")', '[[["a","b"],["c"]]]'],
+  ['SPLIT(["a,,b"], ",", TRUE)', '[[["a","b"]]]'],
+  ['SPLIT([NULL], ",")', '[[[]]]'],
+  ['SPLIT(NULL, ",")', '[[]]'],
+  ['SPLIT("5,6", [","])', '[["5","6"]]'],
+  ['SPLIT(["a\\nb,c"], ",")', null],
+  ['SPLIT_NAME_VALUES(["a=1","b=2"], ",", "=", "\\"")', '[{"a":"1","b":"2"}]'],
+  ['SPLIT_NAME_VALUES(NULL, ",", "=", "")', '[{}]'],
+  ['SPLIT_NAME_VALUES("a=1", NULL, "=", "")', '[{}]'],
+  ['SPLIT_NAME_VALUES("a=1", ",", "", "")', '[{}]'],
+  ['SPLIT_NAME_VALUES("5=a", ",", "=", "")[5]', '["a"]'],
+  ['CEF(["CEF:0|V|P|1|100|N|5|a=b"])', '[{"0":"CEF:0","1":"V","2":"P","3":"1","4":"100","5":"N","6":"5","a":"b"}]'],
+  ['LEEF(["LEEF:1.0|V|P|1|E|a=b"])', '[{"0":"LEEF:1.0","1":"V","2":"P","3":"1","4":"E","a":"b"}]'],
+  ['BASE64_DECODE(["aGk="])', '["hi"]'],
+  ['BASE64_DECODE([NULL])', '[""]'],
+  ]);
+  // A DATETIME value, in a list too, or a capture result has no text.
+  const pre = 't = DATETIME("2026-10-13", "2006-01-02")\nc = "x"\nm = c|(x)\n';
+  for (const v of ['t', '[t]']) for (const f of ['CONTAINS(V, "a")', 'REPLACE(V, "a", "b")', 'SPLIT(V, ",")', 'BASE64_DECODE(V)', 'FLATTEN(V)', 'DATETIME(V, "2006")']) assert.throws(() => run(`${pre}x = ${f.replace('V', v)}`), /cannot convert time to string/, f + v);
+  for (const f of ['CONTAINS(m, "a")', 'REPLACE(m, "a", "b")', 'SPLIT(m, ",")', 'FLATTEN(m)']) assert.throws(() => run(`${pre}x = ${f}`), /cannot convert regex to string/, f);
+});
+
+test('INT() takes text only, and NULL gives 0', () => {
+  const vars = { originalData$: '{"n":5,"t":true,"l":["5"],"o":{}}' };
+  for (const [v, type] of [['5', 'NUMBER'], ['j["$.n"]', 'NUMBER'], ['j["$.t"]', 'BOOLEAN'], ['j["$.l"]', 'LIST'], ['["5"]', 'LIST'], ['j["$.o"]', 'OBJECT'], ['j', 'JSONDATA'], ['DATETIME("2026", "2006")', 'TIME']]) {
+    assert.throws(() => run(`j = JSON(originalData$)\nx = INT(${v}, 10)`, vars), new RegExp(`invalid argument type for INT\\(\\) argument 1: ${type}`), v);
+  }
+  for (const base of ['"10"', 'TRUE']) assert.throws(() => run(`x = INT("5", ${base})`), /argument 2/, base);
+  for (const [expr, want] of [['INT(NULL, 10)', 0], ['INT("5", NULL)', 0], ['INT(NULL, 10) == NULL', false], ['"p" + INT(NULL, 10)', 'p0'], ['INT(STRING(5), 10)', 5], ['INT("+5", 10)', 5], ['INT("FF", 16)', 255],
+    ['INT("0x1f", 0)', 31], ['INT("010", 0)', 8], ['INT("1_0", 0)', 10], ['INT("0", 0)', 0], ['INT("12", 0)', 12]]) assert.equal(get(`x = ${expr}`, 'x'), want, expr);
+  for (const expr of ['INT("0x1f", 16)', 'INT("1_0", 10)', 'INT("5", 1)', 'INT("5", 37)', 'INT(" 5", 10)', 'INT("5.0", 10)', 'INT("99999999999999999999", 10)', 'INT("-99999999999999999999", 10)', 'INT("1__0", 0)']) assert.throws(() => run(`x = ${expr}`), /INT could not read/, expr);
+});
+
+test('LENGTH(), OBJKEYS() and OBJVALUES() on a value of another type', () => {
+  const pre = 'r.a$ = "5"\nj = JSON("{\\"o\\":{\\"a\\":0,\\"n\\":{\\"z\\":1,\\"y\\":\\"<\\"}},\\"l\\":[\\"5\\"]}")\n';
+  for (const [v, type] of [['5', 'NUMBER'], ['TRUE', 'BOOLEAN'], ['DATETIME("2026", "2006")', 'TIME'], ['j', 'JSONDATA']]) assert.throws(() => run(`${pre}x = LENGTH(${v})`), new RegExp(`LENGTH does not support value type: ${type}`), v);
+  for (const v of ['5', '"x"', 'TRUE', 'j["$.l"]', '["a"]', 'DATETIME("2026", "2006")']) {
+    assert.throws(() => run(`${pre}x = OBJKEYS(${v})`), /invalid data type for OBJKEYS/, v);
+    assert.equal(get(`${pre}x = OBJVALUES(${v})`, 'x'), null, v);
+  }
+  for (const [expr, want] of [['LENGTH(r)', 1], ['LENGTH(r, "object")', 1], ['LENGTH(j["$.o"], "keys")', 2], ['LENGTH(j, "keys")', null], ['LENGTH(5, "bytes")', null], ['LENGTH(["a"], "object")', null],
+    ['OBJKEYS(r)', ['a$']], ['OBJKEYS(NULL)', null], ['OBJKEYS(JSON("[1]"))', null], ['OBJVALUES(r)', ['5']], ['OBJVALUES(j["$.o"])', [0, '{"y":"\\u003c","z":1}']]]) assert.deepEqual(get(`${pre}x = ${expr}`, 'x'), want, expr);
+  assert.throws(() => run('x = LENGTH("a", NULL)'), /LENGTH mode/);
+});
+
+test('FLATTEN() reads its value as text holding one JSON object', () => {
+  const pre = 'r.a$ = "5"\nj = JSON("{\\"o\\":{\\"b\\":\\"<x>\\",\\"n\\":1},\\"lo\\":[{\\"k\\":\\"v\\"}],\\"lo2\\":[{\\"k\\":\\"v\\"},{\\"k\\":\\"w\\"}],\\"l\\":[\\"a\\",\\"b\\"],\\"n\\":5}")\n';
+  for (const [expr, want] of [
+    ['FLATTEN("{\\"a\\":\\"b\\",\\"n\\":1}")', [{ key$: 'a', value$: 'b' }]],
+    ['FLATTEN(j["$.o"])', [{ key$: 'b', value$: '<x>' }]],
+    ['FLATTEN(j["$.o"], "k", "v")', [{ k: 'b', v: '<x>' }]],
+    ['FLATTEN(j["$.o"], NULL, NULL)', [{ key$: 'b', value$: '<x>' }]],
+    ['FLATTEN(j["$.lo"])', [{ key$: 'k', value$: 'v' }]],
+    ['FLATTEN(r)', [{ key$: 'a$', value$: '5' }]],
+    ['FLATTEN(NULL)', []], ['FLATTEN("")', []], ['FLATTEN([])', []], ['FLATTEN([NULL])', []], ['FLATTEN("null")', []], ['FLATTEN(JSON("null"))', []],
+  ]) assert.deepEqual(get(`${pre}x = ${expr}`, 'x'), want, expr);
+  for (const v of ['5', 'TRUE', '"x"', '" "', '"[]"', 'JSON("[]")', 'j["$.lo2"]', 'j["$.l"]', 'j["$.n"]']) assert.throws(() => run(`${pre}x = FLATTEN(${v})`), /failed json.Unmarshal/, v);
+});
+
+test('URL_PARSE() of a list gives a list, and of anything else that isn\'t text an object of NULLs', () => {
+  engineTable([
+  ['URL_PARSE(["http://u:p@h.example:81/p%2Fa/../b?q=%20a#f"])', '[[{"httpMethod":"","l7Protocol":"h.example:81","uriHost":"h.example","uriPath":"/p/b","uriPort":"81","uriQuery":"q= a","uriScheme":"http","uriUserinfo":"u:p","url":"http://u:p@h.example:81/p%2Fa/../b?q=%20a#f"}]]'],
+  ['URL_PARSE([5, "www.example.com"])', '[[{"httpMethod":0,"l7Protocol":0,"uriHost":0,"uriPath":0,"uriPort":0,"uriQuery":0,"uriScheme":0,"uriUserinfo":0,"url":0},{"httpMethod":"","l7Protocol":"www.example.com","uriHost":"www.example.com","uriPath":"","uriPort":"","uriQuery":"","uriScheme":"http","uriUserinfo":"","url":"www.example.com"}]]'],
+  ['URL_PARSE(["http://a:b:1/"])', '[[{"httpMethod":"","l7Protocol":"","uriHost":"","uriPath":"","uriPort":"","uriQuery":"","uriScheme":"","uriUserinfo":"","url":"http://a:b:1/"}]]'],
+  ['URL_PARSE([])', '[[]]'],
+  ['URL_PARSE(5)', '[{"fragment":0,"host":0,"host_raw":0,"password":0,"path":0,"path_raw":0,"port":0,"query":0,"query_raw":0,"raw":0,"scheme":0,"user":0}]'],
+  ]);
+  assert.equal(get('u = URL_PARSE(NULL)\nx = u["host"]', 'x'), '');
+});
+
+test('ADDFIELD() keeps an object\'s keys, adds records for extra values and fails on anything else', () => {
+  const pre = 'r.a$ = "5"\nj = JSON("{\\"lo\\":[{\\"k\\":\\"v\\"},{\\"k\\":\\"w\\"}]}")\n';
+  for (const [expr, want] of [
+    ['ADDFIELD(j["$.lo"], "k2$", ["a"])', [{ k: 'v', k2$: 'a' }, { k: 'w' }]],
+    ['ADDFIELD([r], "k2$", ["5","6"])', [{ a$: '5', k2$: '5' }, { k2$: '6' }]],
+    ['ADDFIELD(r, "k2$", "a")', [{ a$: '5', k2$: 'a' }]],
+    ['ADDFIELD([SPLIT_NAME_VALUES("a=1", ",", "=", "")], "k$", ["b"])', [{ a: '1', k$: 'b' }]],
+    ['ADDFIELD([], "k$", ["a"])', [{ k$: 'a' }]],
+    ['ADDFIELD([["a"]], "k$", ["a"])', [['a']]],
+  ]) assert.deepEqual(get(`${pre}x = ${expr}`, 'x'), want, expr);
+  for (const [v, type] of [['5', 'int'], ['["x"]', 'string'], ['TRUE', 'bool'], ['[NULL]', 'null'], ['[DATETIME("2026", "2006")]', 'time']]) assert.throws(() => run(`x = ADDFIELD(${v}, "k$", ["a"])`), new RegExp(`cannot convert ${type} to object`), v);
+  assert.throws(() => run(`${pre}x = ADDFIELD(j, "k$", ["a"])`), /cannot convert json to list/);
+});
+
+test('a list index is a number, and one below 0, NULL or other text fails the event', () => {
+  const vars = { originalData$: '{"l":["5","6"],"lo":[{"k":"v"}]}' };
+  const pre = 'j = JSON(originalData$)\ns = SPLIT("5,6", ",")\n';
+  for (const l of ['j["$.l"]', 's', '["5","6"]']) {
+    for (const [i, want] of [['0', '5'], ['"0"', '5'], ['"1.9"', '6'], ['TRUE', '6'], ['["0"]', '5'], ['9', null]]) assert.equal(get(`${pre}l = ${l}\nx = l[${i}]`, 'x', vars), want, l + i);
+    for (const [i, error] of [['0 - 1', /list index is out of range/], ['LENGTH("") - 1', /list index is out of range/], ['NULL', /cannot convert null to int/], ['"b"', /strconv.ParseFloat/], ['"$[0]"', /strconv.ParseFloat/], ['""', /strconv.ParseFloat/]]) assert.throws(() => run(`${pre}l = ${l}\nx = l[${i}]`, vars), error, l + i);
+  }
+});
+
+test('a JSONPath works on the value JSON() returned, not on a part of it', () => {
+  const vars = { originalData$: '{"o":{"b":"x","n":{"m":"deep"}},"lo":[{"k":"v"}]}' };
+  for (const [expr, want] of [['j["$.o"]["$.b"]', null], ['j["$.o"]["$.n.m"]', null], ['j["$.lo"][0]["$.k"]', null], ['j["o"]["$.b"]', null], ['j["$.o"]["b"]', 'x'], ['j["$.o"]["n"]["m"]', 'deep'], ['j["$.lo"][0]["k"]', 'v'], ['j["$.o.n.m"]', 'deep']]) assert.equal(get(`j = JSON(originalData$)\nx = ${expr}`, 'x', vars), want, expr);
+  const { notes } = execute('j = JSON(originalData$)\no = j["$.o"]\nx = o["$.b"]\ny = o["b"]', vars);
+  assert.deepEqual(notes.map((n) => n.code), ['json-part-path']);
+  for (const [i, type] of [['0', 'int'], ['TRUE', 'bool'], ['NULL', 'null'], ['["0"]', 'list']]) assert.throws(() => run(`j = JSON("[5,6]")\nx = j[${i}]`), new RegExp(`cannot convert ${type} to json path`), i);
+});
+
+test('DATETIME() with no layout reads text only, a date on its own included', () => {
+  for (const [v, want] of [['"2026-10-13"', '2026-10-13 00:00:00 +0000 UTC'], ['"10/13/2026"', '2026-10-13 00:00:00 +0000 UTC'], ['"Oct 13 10:11:12 2026"', '2026-10-13 10:11:12 +0000 UTC'], ['"20261013"', '2026-10-13 00:00:00 +0000 UTC'], ['"2026"', '2026-01-01 00:00:00 +0000 UTC'], ['"1798713737"', '2026-12-31 10:42:17 +0000 UTC'],
+    ['1798713737', ''], ['TRUE', ''], ['["2026-10-13"]', ''], ['"13/10/2026"', ''], ['"2026-10-13", NULL', ''], ['"2026-10-13", ["2006-01-02"]', '2026-10-13 00:00:00 +0000 UTC'], ['["2026-10-13"], "2006-01-02"', '2026-10-13 00:00:00 +0000 UTC']]) assert.equal(get(`x = STRING(DATETIME(${v}))`, 'x'), want, v);
+  assert.throws(() => run('x = DATETIME(DATETIME("2026", "2006"))'), /cannot convert time to string/);
+});
