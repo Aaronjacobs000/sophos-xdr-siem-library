@@ -228,6 +228,27 @@ test('reset health: only a run that ended SUCCESS counts as already run for the 
   }
 });
 
+test('canary: a case with more detections than were read blocks the address it found and ends PARTIAL', () => {
+  const name = 'thinkst/thinkst-canary-containment';
+  const touch = { sensor_type: 'Thinkst Canary', title: 'SSH Login Attempt', source_address: '192.0.2.7', created_time_usec: Date.parse('2027-01-15T07:50:00Z') * 1000 };
+  const blocked = [];
+  const read = (held, got) => run(name, {
+    held, detections: { outputs: { detections: Array.from({ length: got }, (_, i) => ({ id: `d${i}`, event_ids: [{ id: `e${i}` }] })) } },
+    configuration: { allowed_addresses: ['198.51.100.0/24'], block_source_address: true, block_public_addresses: true, dry_run: false },
+    'Taegis.Event.events': (i) => ({ outputs: i.ids.map(() => ({ values: touch })) }),
+    'Taegis.ExecuteEndpointCommand': (i) => {
+      const find = i.command === 'find_devices';
+      if (!find) blocked.push(i.params.ip_address);
+      return { outputs: [{ connections: ['Servers'], outputs: { success: true, details: { devices: [], results: [{ id: '', status: find ? 'read' : 'done' }], until: '2027-01-16 08:00:00 UTC', block_id: 'b1' } } }] };
+    },
+  });
+  const short = read(3, 2);
+  assert.equal(short.status, 'PARTIAL');
+  assert.match(short.message, /^The case has 3 detections; only 2 were read\. Blocked 192\.0\.2\.7 /);
+  assert.equal(read(2, 2).status, 'SUCCESS');
+  assert.deepEqual(blocked, ['192.0.2.7', '192.0.2.7']);
+});
+
 // The playbooks that read a case but not its detections: the event that starts each, and what each says when the case can't be read.
 const DECISION = '[chat-sync] Approval decision: approve AP-7K2M9QX4 by Jane Analyst via Teams.';
 const CASE_READERS = {
