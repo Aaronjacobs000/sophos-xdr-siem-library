@@ -37,7 +37,11 @@ The emulator handles the syslog header the way Run Test does: it takes a plain B
 
 Numbers work the way the engine's do. Every number is a 64-bit float, so a whole number past 9007199254740992 rounds: `9007199254740993` is `9007199254740992`. Text that reads as a number adds to a number or `TRUE`, so `"5" + 5` is `10`, but two texts still join: `"5" + "5"` is `"55"`. A minus sign only works as part of a number such as `-5`. The engine rejects `-x`, `-(3 / 2)` and `x-1`, so write `0 - x` and put spaces around a minus: `x - 1`.
 
+A value of the wrong type often fails the event, and the emulator fails it too. `INT()` reads text only, so a number straight from the JSON fails; use it as it is. A list of one works in a number, bool or enum field, and a longer list fails. A function that takes text joins a list with commas. And a JSONPath only works on the value `JSON()` returned: `json["$.a"]["$.b"]` is NULL, so write `json["$.a.b"]`.
+
 Run Test has a few habits the emulator only reports. Its error messages give line numbers 3 higher than the line in your parser (5 higher in October 2026); the emulator gives your own line numbers. When two children of one parent both match a line, the engine picks one at random the first time, then tries first whichever child took the last line, while the emulator always takes the first one in the file and warns. Reading a field a record doesn't have, such as `r.y$` after only `r.x$ = "1"`, makes Run Test answer only "Internal system error", with no record for any line. And after a parser is deleted or turned off, Run Test can keep using it for about 4.5 minutes, so wait before you test again.
+
+Run Test also leaves out a bool or number field the parser set to `false` or `0`. The live event reads `false` or `0` there, so the emulator and the library's expected records keep it. A field the parser never set reads the same in a live event: `mfa_used = false` finds both, and `mfa_used is null` finds neither. If a detection needs to know which it was, store the value as text too.
 
 A parser whose `!SCHEMA` lists two schemas, such as `scwx.thirdpartyalert,scwx.auth`, writes one record to each. The emulator, the lint and the library checks handle both, and a library entry's `meta.json` can list both. An enum value has to suit each schema that has the field, so use the number where their names differ.
 

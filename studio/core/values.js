@@ -47,6 +47,9 @@ export const isList = Array.isArray;
 // An object part of a JSON value, such as json["$.o"].
 export const isJsonObject = (v) => v instanceof JsonValue && !v.doc && v.value !== null && typeof v.value === 'object' && !Array.isArray(v.value);
 
+// A list, or an array part of a JSON value as a list; null for anything else.
+export const listOf = (v) => (isList(v) ? v : v instanceof JsonValue && !v.doc && Array.isArray(v.value) ? v.value.map(wrapJson) : null);
+
 export function typeName(v) {
   if (v === null || v === undefined) return 'NULL';
   if (typeof v === 'string') return 'STRING';
@@ -59,6 +62,16 @@ export function typeName(v) {
   if (v instanceof RecordValue) return 'RECORD';
   if (v instanceof TimeValue) return 'TIME';
   return 'UNKNOWN';
+}
+
+// What the engine calls a value in its "cannot convert int to object" errors.
+export function goType(v) {
+  if (v === null || v === undefined) return 'null';
+  if (typeof v === 'string') return 'string';
+  if (typeof v === 'number') return 'int';
+  if (typeof v === 'boolean') return 'bool';
+  if (v instanceof JsonValue && v.doc) return 'json';
+  return listOf(v) ? 'list' : v instanceof TimeValue ? 'time' : v instanceof MatchValue ? 'regex' : 'object';
 }
 
 // Plain JSON-able form of any value, for display and for STRING().
@@ -217,6 +230,12 @@ function underscoreOK(s) {
     saw = '!';
   }
   return saw !== '_';
+}
+
+// Go's float64 to int64 conversion: the whole part, or the minimum int64 when it doesn't fit.
+export function toInt64(n) {
+  const t = Math.trunc(n);
+  return t < 2 ** 63 && t >= -(2 ** 63) ? BigInt(t) : -(2n ** 63n);
 }
 
 // A number, TRUE or FALSE (1 or 0), or text that reads as a number, as a float; otherwise null.

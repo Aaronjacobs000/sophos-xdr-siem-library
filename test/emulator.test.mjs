@@ -806,3 +806,96 @@ test('the engine drops rule_context from Registry events and keeps sensor_event_
   const [gen] = runParsers([{ name: 'P', text: '!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBE\n!SCHEMA=scwx.generic\nsensorType$ = "PROBE"\nsensorEventId$ = "12"\nhostId$ = "h1"' }], ['ZZPROBE'], { now: NOW });
   assert.deepEqual([gen.normalized.sensor_event_id, gen.normalized.host_id], ['12', 'h1']);
 });
+
+// One field set to a value on one line, for the tests below. Gives its stored value.
+const typed = (schema, field, body, flags = '') => {
+  const [r] = runParsers([{ name: 'P', text: `!CONFIRMWITH=PATTERN\n!CONFIRMSTRING=ZZPROBER14\n!SCHEMA=${schema}\n${flags}\nd = JSON("{\\"o\\":{\\"a\\":1},\\"e\\":{},\\"l0\\":[],\\"l\\":[\\"5\\"],\\"l2\\":[5,6],\\"h\\":{\\"sha1\\":\\"aa\\"},\\"hd\\":{\\"sha1$\\":\\"aa\\"}}")\nr.a$ = "5"\n${body}` }], ['ZZPROBER14 line'], { now: NOW });
+  return r.error ? new Error(r.error) : r.normalized[field];
+};
+const TIME = 'DATETIME("2026-10-13", "2006-01-02")';
+
+test('a bool or number field a parser sets to FALSE or 0 is kept, though Run Test leaves it out', () => {
+  // A live event reads false and 0 there (checked in stored Auth and Process events, 2027-01-01).
+  assert.equal(typed('scwx.auth', 'mfa_used', 'mfaUsed$ = FALSE'), false);
+  assert.equal(typed('scwx.auth', 'mfa_used', 'mfaUsed$ = "false"'), false);
+  assert.equal(typed('scwx.auth', 'extra_keylength', 'extraKeylength$ = 0'), 0);
+  assert.equal(typed('scwx.netflow', 'rx_byte_count', 'rxByteCount$ = "0"'), 0);
+  assert.equal(typed('scwx.thirdpartyalert', 'risk_score', 'riskScore$ = 0'), 0);
+  assert.equal(typed('scwx.auth', 'mfa_used', 'mfaUsed$ = NULL'), undefined);
+});
+
+// The next tests hold what the engine stored for each value, 2027-01-01.
+test('a number field takes TRUE, a DATETIME value, numeric text and a list of one, and fails on a longer list or an object', () => {
+  const port = (v, flags) => typed('scwx.netflow', 'source_port', `sourcePort$ = ${v}`, flags);
+  for (const [v, want] of [
+    ['TRUE', 1], ['["5"]', 5], ['d["$.l"]', 5], ['[["5"]]', 5], ['["1e3"]', 1000], ['[TRUE]', 1], ['[]', undefined], ['[[]]', undefined], ['d["$.l0"]', undefined], [TIME, 2129010688],
+    ['"1e3"', 1000], ['"1_000"', 1000], ['"0x1p4"', 16], ['"+5"', 5], ['"5.9"', 5], ['"5%"', 5], ['"1,000"', 1000], ['"5 6"', 56], ['"1e3x"', 13], ['"5-3"', 53], ['"2026-10-13"', 20261013], ['"5-"', 5], ['"x-5"', 4294967291], ['"--5"', 4294967291], ['"-5x"', 4294967291], ['"5.x"', 5], ['"inf"', undefined], ['"N/A"', undefined],
+    ['4294967301', 5], ['0 - 2147483649', 2147483647], ['100000000000000000000', 0],
+  ]) assert.equal(port(v), want, v);
+  for (const [v, error] of [
+    ['["5","6"]', /cannot convert list to integer/], ['d["$.l2"]', /cannot convert list to integer/], ['[NULL]', /cannot convert null to int/], ['d["$.o"]', /cannot convert object to number/], ['r', /cannot convert object to number/], ['CEF("CEF:0|V|P|1|100|N|5|a=b")', /cannot convert object to number/],
+    ['["x5"]', /strconv.ParseFloat/], ['["1,000"]', /strconv.ParseFloat/], ['[" 5"]', /strconv.ParseFloat/], ['[""]', /strconv.ParseFloat/], ['"1.2.3"', /strconv.ParseFloat/], ['"a-b"', /strconv.ParseFloat/], ['"."', /strconv.ParseFloat/], ['[d]', /cannot convert json to a number/],
+  ]) assert.match(String(port(v)), error, v);
+  assert.match(String(port('"-"', '!SANITIZEALLOFF')), /strconv.ParseFloat/);
+  // Too big for the field.
+  for (const [v, want] of [['4294967301', -2147483648], ['2147483648', -2147483648], ['0 - 2147483649', -2147483648], ['"-5"', -5]]) assert.equal(typed('scwx.auth', 'extra_keylength', `extraKeylength$ = ${v}`), want, v);
+  for (const [v, want] of [['4294967301', 4294967301], ['100000000000000000000', 2 ** 63], ['10000000000000000000', 1e19]]) assert.equal(typed('scwx.netflow', 'rx_byte_count', `rxByteCount$ = ${v}`), want, v);
+});
+
+test('a float field holds a float32 and reads its value like the other number fields', () => {
+  for (const [v, want] of [['200 / 3', 66.666664], ['1 / 3', 0.33333334], ['"66.66666666666667"', 66.666664], ['"9.8"', 9.8], ['1 / 10000000', 1e-7], ['16777217', 16777216], ['["7.5"]', 7.5], ['"1,000.5"', 1000.5], ['"-5.5x"', -5.5], ['TRUE', 1], ['0 - 5', -5]]) assert.equal(typed('scwx.thirdpartyalert', 'risk_score', `riskScore$ = ${v}`), want, v);
+  assert.match(String(typed('scwx.thirdpartyalert', 'risk_score', 'riskScore$ = ["5","6"]')), /cannot convert list to integer/);
+  assert.match(String(typed('scwx.thirdpartyalert', 'risk_score', 'riskScore$ = r')), /cannot convert object to number/);
+});
+
+test('a bool field reads a value the way IF does', () => {
+  const mfa = (v, flags) => typed('scwx.auth', 'mfa_used', `mfaUsed$ = ${v}`, flags);
+  for (const [v, want] of [['5', true], ['0', false], ['"0"', true], ['"FALSE"', false], ['"fAlSe"', true], ['" false "', false], ['["FALSE"]', false], ['["fAlSe"]', true], ['[" false "]', true], ['["N/A"]', true], ['[TRUE]', true], ['r', true], ['[r]', true], ['d["$.o"]', true], ['d["$.e"]', false], [TIME, true], ['[]', undefined], ['d["$.l0"]', undefined]]) assert.equal(mfa(v), want, v);
+  for (const v of ['["true","true"]', 'd["$.l2"]', '[NULL, TRUE]']) assert.match(String(mfa(v)), /cannot convert list to bool/, v);
+});
+
+test('an enum field takes a list of one, text that reads as a number and TRUE as 1', () => {
+  const sev = (v) => typed('scwx.thirdpartyalert', 'severity', `severity$ = ${v}`);
+  const one = sev('1');
+  for (const [v, want] of [['["HIGH"]', 'HIGH'], ['["high"]', 'HIGH'], ['[["HIGH"]]', 'HIGH'], ['["4"]', 'HIGH'], ['"4."', 'HIGH'], ['" 4 "', 'HIGH'], ['"1.9"', one], ['"1e0"', one], ['TRUE', one], ['[TRUE]', one], ['[]', undefined], ['[[]]', undefined], ['""', undefined]]) assert.equal(sev(v), want, v);
+  for (const v of ['[" HIGH "]', '["-"]', '[""]', '[NULL]', '["HIGH","LOW"]', '99', '"99"', '"-1"', '"4x"', '"0x4"', '"true"', 'r', 'd["$.o"]']) assert.match(String(sev(v)), /not a .* name or number/, v);
+});
+
+test('the event time takes text that is a number as it is, and otherwise gets the ingest time', () => {
+  const at = (v) => typed('scwx.thirdpartyalert', 'event_time_usec', `summary$ = "ok"\neventTimeUsec$ = ${v}`);
+  const now = Date.parse(NOW) * 1000;
+  for (const v of ['"1791849600000000"', '" 1791849600000000"', '"(1791849600000000)"', '"1.7918496e15"', '["1791849600000000"]', '1791849600000000', TIME]) assert.equal(at(v), 1791849600000000, v);
+  for (const v of ['"1791849600000000us"', '"t=1791849600000000"', '["1791849600000000us"]', '"5 6"', '"x5"', '0', '"0"', 'FALSE', 'NULL', '[]', '["5","6"]', 'r', 'd["$.o"]']) assert.equal(at(v), now, v);
+});
+
+test('a record field takes a record or a JSON object, and fails on text, a number, TRUE or a DATETIME value', () => {
+  const hash = (body) => typed('scwx.process', 'program_hash', body);
+  for (const v of ['d["$.h"]', 'd["$.hd"]']) assert.deepEqual(hash(`programHash$ = ${v}`), { sha1: 'aa' }, v);
+  for (const [v, want] of [['5', '5'], ['["aa","bb"]', 'aa,bb'], ['["aa"]', 'aa']]) assert.deepEqual(hash(`programHash$.sha1$ = ${v}`), { sha1: want }, v);
+  for (const v of ['NULL', '""', '"N/A"', '["aa"]', 'd["$.l0"]']) assert.equal(hash(`programHash$ = ${v}`), undefined, v);
+  for (const [v, type] of [['"aa"', 'string'], ['5', 'int'], ['0', 'int'], ['TRUE', 'bool'], [TIME, 'time'], ['d', 'json']]) assert.match(String(hash(`programHash$ = ${v}`)), new RegExp(`cannot convert ${type} to object`), v);
+  assert.match(String(hash(`programHash$.sha1$ = ${TIME}`)), /cannot convert time to string/);
+  const program = (body, flags) => typed('scwx.process', 'host_program', body, flags);
+  assert.deepEqual(program('hostProgram$.path$ = "p"\nhostProgram$.size$ = [5]'), { path: 'p', size: 5 });
+  assert.match(String(program('hostProgram$.size$ = [5,6]')), /cannot convert list to integer/);
+  assert.match(String(program('hostProgram$.fileHash$ = "aa"')), /cannot convert string to object/);
+});
+
+test('TRIM_ALL trims a record\'s own text in a record field, and nothing deeper', () => {
+  const program = (body, flags) => typed('scwx.process', 'host_program', body, flags);
+  assert.deepEqual(program('hostProgram$.path$ = " p "\nhostProgram$.fileHash$.sha1$ = " aa "'), { path: 'p', file_hash: { sha1: ' aa ' } });
+  assert.deepEqual(program('hostProgram$.path$ = " ( p ) "'), { path: ' p ' });
+  assert.deepEqual(program('hostProgram$.path$ = "N/A"'), { path: 'N/A' });
+  assert.deepEqual(program('hostProgram$.path$ = " p "', '!TRIMALLOFF'), { path: ' p ' });
+  const resources = (v) => typed('scwx.cloudaudit', 'resources', `q.resourceId$ = " a "\nresources$ = ${v}`);
+  assert.deepEqual(resources('q'), [{ resource_id: 'a' }]);
+  assert.deepEqual(resources('[q]'), [{ resource_id: ' a ' }]);
+});
+
+test('a NULL in a list is "" in a text list and fails the event in a record list', () => {
+  const to = (v) => typed('scwx.email', 'to_email_address', `toEmailAddress$ = ${v}`);
+  for (const [v, want] of [['["a", NULL]', ['a', '']], ['[NULL]', ['']], ['[[]]', ['']], ['[5, TRUE, "a"]', ['5', 'true', 'a']], ['[["5","6"]]', ['5,6']], ['NULL', undefined], ['[]', undefined]]) assert.deepEqual(to(v), want, v);
+  const meta = (v) => typed('scwx.netflow', 'event_metadata', `q.key$ = "k"\nq.value$ = "v"\neventMetadata$.record$ = ${v}`);
+  assert.deepEqual(meta('q'), { record: [{ key: 'k', value: 'v' }] });
+  for (const [v, type] of [['[q, NULL]', 'null'], ['["a"]', 'string'], ['[5]', 'int'], ['"a"', 'string'], ['[d]', 'json']]) assert.match(String(meta(v)), new RegExp(`cannot convert ${type} to object`), v);
+});

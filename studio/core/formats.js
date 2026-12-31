@@ -374,11 +374,13 @@ export function parseLeef(line, delimiterOverride = null) {
 // the quote character, two characters or more, loses both: a="x" "y" gives 'x" "y', while a="
 // keeps '"', a= "x;y" keeps ' "x y"' and a=x"y;z"w keeps 'x"y z"w'. A backslash quote character,
 // as in the docs examples, leaves the quotes on (checked in a lab tenant).
+// An empty or NULL delimiter or separator gives an empty object, and so does empty or NULL data
+// (checked on the engine, 2027-01-01).
 export function splitNameValues(data, delimiter, separator, quoteChar) {
-  if (data === null || data === undefined) return null;
+  if (!data || !delimiter || !separator) return new ObjValue();
   const s = String(data);
-  const d = delimiter || ' ';
-  const sep = separator || '=';
+  const d = delimiter;
+  const sep = separator;
   const q = quoteChar && quoteChar !== '\\' ? quoteChar : null;
   const map = new Map();
   let key = null;

@@ -7,10 +7,10 @@
 
 import {
   JsonValue, ObjValue, MatchValue, RecordValue, TimeValue, RuntimeError, ParseErrorSignal,
-  toStr, toBool, looseEqual, wrapJson, isList, isJsonObject, typeName, hasOwn, asNumber, parseGoFloat,
+  toStr, toBool, looseEqual, wrapJson, isList, isJsonObject, listOf, typeName, goType, hasOwn, asNumber, parseGoFloat, toInt64,
 } from './values.js';
 import { parseScript, parseExpression, walk } from './language.js';
-import { FUNCTIONS, LAZY, REJECTED, stringOf } from './functions.js';
+import { FUNCTIONS, LAZY, REJECTED, stringOf, textOf } from './functions.js';
 import { compileGo } from './goregex.js';
 import { query, isMultiPath } from './jsonpath.js';
 import { rootSplit } from './formats.js';
@@ -66,8 +66,23 @@ class Ctx {
   trimNow() { this.flagsNow = { ...(this.flagsNow || {}), trim: true }; }
 }
 
+// A list, or an array part of a JSON value, takes a whole number as its index, or text or a list of one
+// that reads as one, and TRUE is 1. Past the end gives NULL. A number below 0, NULL or other text, a
+// JSONPath included, fails the event (checked on the engine, 2027-01-01).
+function listIndex(list, idx) {
+  const one = listOf(idx);
+  if (one && one.length === 1) return listIndex(list, one[0]);
+  if (idx === null || idx === undefined) throw new RuntimeError('cannot convert null to int: the list index is NULL', 'list-index');
+  const n = asNumber(idx);
+  if (n === null) throw new RuntimeError(typeof idx === 'string' ? `strconv.ParseFloat: parsing ${JSON.stringify(idx)}: invalid syntax. A list takes a number as its index, as in list[0]` : `a list takes a number as its index, not ${typeName(idx)}`, 'list-index');
+  if (Math.trunc(n) < 0) throw new RuntimeError(`list index ${Math.trunc(n)}: list index is out of range`, 'list-index');
+  return list[Math.trunc(n)] ?? null;
+}
+
 function index(base, idx) {
   if (base === null || base === undefined) return null;
+  const items = listOf(base);
+  if (items) return listIndex(items, idx);
   if (base instanceof MatchValue) {
     if (base.nomatch) return null;
     if (typeof idx === 'number') {
@@ -78,33 +93,27 @@ function index(base, idx) {
     return base.named[idx] ?? '';
   }
   if (base instanceof JsonValue) {
-    // j["key"] without "$." is a plain key lookup (checked in a lab tenant).
-    if (typeof idx === 'string' && !idx.trimStart().startsWith('$')) {
+    // The value JSON() returned takes text only, so JSON("[1]")[0] fails the event (checked on the
+    // engine, 2027-01-01).
+    if (base.doc && typeof idx !== 'string') throw new RuntimeError(`cannot convert ${goType(idx)} to json path: the value JSON() returned takes a path or a key, as in json["$[0]"]`, 'json-path-type');
+    // j["key"] without "$." is a plain key lookup (checked in a lab tenant). A part such as j["$.o"]
+    // takes a key only, so j["$.o"]["$.b"] is NULL (checked on the engine, 2027-01-01).
+    if (!base.doc || !idx.trimStart().startsWith('$')) {
       const o = base.value;
       return o && typeof o === 'object' && !Array.isArray(o) && hasOwn(o, idx) ? wrapJson(o[idx]) : null;
     }
-    if (typeof idx === 'string') {
-      const r = query(base.value, idx);
-      if (r === null) return null;
-      if (!Array.isArray(r) || !isMultiPath(idx)) return wrapJson(r);
-      // A path that can select several nodes but selects one gives that node, not a list of one
-      // (checked in a lab tenant).
-      if (r.length === 1) return wrapJson(r[0]);
-      return r.map(wrapJson);
-    }
-    if (typeof idx === 'number' && Array.isArray(base.value)) return wrapJson(base.value[idx < 0 ? base.value.length + idx : idx]);
-    return null;
+    const r = query(base.value, idx);
+    if (r === null) return null;
+    if (!Array.isArray(r) || !isMultiPath(idx)) return wrapJson(r);
+    // A path that can select several nodes but selects one gives that node, not a list of one
+    // (checked in a lab tenant).
+    if (r.length === 1) return wrapJson(r[0]);
+    return r.map(wrapJson);
   }
-  if (base instanceof ObjValue) {
-    // A number reads a CEF or LEEF header field by its key, "0" and on (see withHeaderKeys).
-    if (typeof idx === 'number') return base.header ? base.get(String(idx)) : null;
-    return base.get(toStr(idx));
-  }
-  if (isList(base)) {
-    if (typeof idx !== 'number') return null;
-    const k = idx < 0 ? base.length + idx : idx;
-    return k >= 0 && k < base.length ? base[k] ?? null : null;
-  }
+  // An object's key is the index as text, so a number reads a CEF or LEEF header field by its key, "0"
+  // and on (see withHeaderKeys), and SPLIT_NAME_VALUES("5=a", ...)[5] is "a" (checked on the engine,
+  // 2027-01-01).
+  if (base instanceof ObjValue) return base.get(textOf(idx));
   return null;
 }
 
@@ -232,12 +241,6 @@ function num(v, op) {
   return n;
 }
 
-// Go's float64 to int64 conversion: the whole part, or the minimum int64 when it doesn't fit.
-function toInt64(n) {
-  const t = Math.trunc(n);
-  return t < 2 ** 63 && t >= -(2 ** 63) ? BigInt(t) : -(2n ** 63n);
-}
-
 export function evaluate(ctx, e) {
   switch (e.t) {
     case 'lit': return e.v;
@@ -264,7 +267,11 @@ export function evaluate(ctx, e) {
       }
       throw new RuntimeError(`variable does not exist: ${label}`, 'unset-var');
     }
-    case 'index': return index(evaluate(ctx, e.e), evaluate(ctx, e.i));
+    case 'index': {
+      const base = evaluate(ctx, e.e), idx = evaluate(ctx, e.i);
+      if (isJsonObject(base) && typeof idx === 'string' && idx.startsWith('$') && !hasOwn(base.value, idx)) ctx.note('warning', 'json-part-path', `["${idx}"] gives NULL here: only the value JSON() returned takes a JSONPath, and a part of it takes a key. Use one path, as in json["$.a.b"], or a key, as in part["b"].`);
+      return index(base, idx);
+    }
     case 'call': {
       if (LAZY[e.name]) {
         const [min, max, fn] = LAZY[e.name];
