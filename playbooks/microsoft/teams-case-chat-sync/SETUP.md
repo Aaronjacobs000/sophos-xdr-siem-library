@@ -32,7 +32,7 @@ On the template, choose Use this Template, then set:
 - **Bridge name:** leave it empty unless you run the chat bridge (step 5), then use your outgoing webhook's name; with it empty, the card has no reply line.
 - **Show case details, Show key findings, Show recommendations:** on by default. Turn off any section the channel shouldn't see.
 - **Show tenant name, Show case link:** on by default. The case link's address holds the tenant ID and the case ID.
-- **Recent comments:** how many of the latest comments the card shows, 3 by default; 0 leaves them out. Internal comments are never shown.
+- **Recent comments:** how many of the latest comments the card shows, 3 by default; 0 leaves them out. Internal comments are never shown. If the comments can't be read, the card says so.
 - **Section length:** the most characters shown for key findings and for recommendations, 600 by default.
 - **Version:** pin the template version. A configured playbook picks up minor and patch template versions on its own, so pin it to stop a library update from changing what runs.
 

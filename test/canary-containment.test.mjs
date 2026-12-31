@@ -98,7 +98,7 @@ const PC = { id: 'a1', hostname: 'WKS-0042', type: 'computer', online: true, ipv
 const ON = { block_source_address: true, isolate_source_device: true, dry_run: false };
 
 // One run of the playbook over the given tenants, from the lists on, with every setting but `settings` as it ships.
-function run(tenants, { ips = [IP], hosts = [], age = 10, ...settings } = {}) {
+function run(tenants, { ips = [IP], hosts = [], age = 10, cut = '', ...settings } = {}) {
   const configuration = { allowed_addresses: ['10.9.0.0/16'], ...ON, post_to_chat: true, ...settings };
   const posts = [];
   const comments = [];
@@ -114,7 +114,7 @@ function run(tenants, { ips = [IP], hosts = [], age = 10, ...settings } = {}) {
     return { outputs: { comment: { id: 'x' } } };
   };
   runTasks(PLAYBOOK, vars, null, 'check', call);
-  vars.detections_read = { variables: { failed: false, cut: '' } };
+  vars.detections_read = { variables: { failed: false, cut } };
   vars.touches = { variables: { list: [{}] } };
   vars.source = { variables: { ips, ip: ips.length === 1 ? ips[0] : '', hosts, touched: NOW - age * 60, show: { what: 'SSH Login Attempt', canary: 'files01', item: '', user: '' } } };
   runTasks(PLAYBOOK, vars, 'lists', null, call);
@@ -204,6 +204,19 @@ test('canary, one tenant: dry run and a block already there change nothing', () 
   const b = new Tenant('Servers', { blocked: [{ item: IP, blockedUntil: null }] });
   assert.equal(run([b]).block[0], `Already blocked: ${IP}, until someone removes it.`);
   assert.ok(nothingDone(b));
+});
+
+test('canary: when only some of the case\'s detections were read, it acts on what it read and ends PARTIAL, or FAIL when something failed', () => {
+  const cut = 'The case has 3 detections; only 2 were read.';
+  const t = new Tenant('Servers', { devices: [PC] });
+  const live = run([t], { cut });
+  assert.deepEqual(live.codes, ['block Servers done', 'isolate Servers done']);
+  assert.deepEqual([t.blocked.length, t.isolated], [1, ['a1']]);
+  assert.ok(live.comment.includes(cut));
+  assert.equal(live.status, 'PARTIAL');
+  assert.equal(run([new Tenant('Servers', { devices: [PC] })], { cut, dry_run: true }).status, 'PARTIAL');
+  assert.equal(run([new Tenant('Servers', { devices: [PC], fail: { blockAddress: DENIED } })], { cut }).status, 'FAIL');
+  assert.equal(run([new Tenant('Servers', { devices: [PC] })]).status, 'SUCCESS');
 });
 
 // ---------------------------------------------------------------- two tenants in one run

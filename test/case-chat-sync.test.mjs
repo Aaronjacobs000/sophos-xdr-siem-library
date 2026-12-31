@@ -35,8 +35,9 @@ const FNS = {
 };
 
 // Runs the template's tasks in order up to finish. Action tasks are stood in for: the case read
-// returns `kase`, the comment read returns `comments`, and a post is recorded, not sent.
-function run(template, { event = 'manual', kase, comments = [], settings = SETTINGS, comment, tenant } = {}) {
+// returns `kase`, the comment read returns `comments`, and a post is recorded, not sent. The reads
+// named in `fail` end in an error, or answer what it gives for them.
+function run(template, { event = 'manual', kase, comments = [], settings = SETTINGS, comment, tenant, fail = {} } = {}) {
   const inputs = { event, settings, case: { id: kase.id, title: kase.title, tenantId: '1', ...(comment ? { delta: { comment, updatedFields: ['comment'] } } : {}) }, ...(tenant ? { tenant } : {}) };
   const vars = { inputs };
   const posts = [];
@@ -44,6 +45,7 @@ function run(template, { event = 'manual', kase, comments = [], settings = SETTI
   for (const task of template.dsl.tasks) {
     if (task.name === 'finish') break;
     if (task.condition && !evalCel(task.condition, vars, FNS)) { vars[task.name] = {}; continue; }
+    if (fail[task.name]) { vars[task.name] = fail[task.name]; continue; }
     if (task.let) {
       vars[task.name] = { variables: {} };
       for (const [k, expr] of Object.entries(task.let)) vars[task.name].variables[k] = evalCel(String(expr), vars, FNS);
@@ -339,6 +341,30 @@ test('Teams: the card names the tenant and links the case, and each can be turne
   // No name anywhere leaves the row out.
   const none = run(TEAMS, { kase: caseWith(MDR, { tenant: null }) });
   assert.equal(facts(none)[0].title, 'Severity');
+});
+
+test('Teams: the card says when the tenant name or the comments could not be read', () => {
+  const ERROR = { status: { error: 'Taegis API Error (503): upstream unavailable' } };
+  const text = (r) => r.body.filter((b) => b.type === 'TextBlock').map((b) => b.text);
+  const tenantRow = (r) => r.body.find((b) => b.type === 'FactSet').facts.find((f) => f.title === 'Tenant');
+  const UNREAD = 'The case comments could not be read.';
+  const kase = caseWith(MDR);
+  for (const answer of [ERROR, { outputs: {} }, {}]) {
+    const comments = run(TEAMS, { kase, fail: { fetch_comments: answer } });
+    assert.deepEqual(text(comments).slice(-2), ['Recent comments', UNREAD]);
+    assert.deepEqual(tenantRow(comments), { title: 'Tenant', value: 'AJ Test Tenant' });
+    const tenant = run(TEAMS, { kase, fail: { fetch_tenant: answer } });
+    assert.deepEqual(tenantRow(tenant), { title: 'Tenant', value: 'Could not be read' });
+    assert.ok(!text(tenant).includes(UNREAD));
+    // The rest of the card still posts.
+    for (const r of [comments, tenant]) assert.deepEqual([r.skip, r.posts], ['', ['Taegis.MicrosoftTeams.sendWorkflowMessage']]);
+  }
+  // Nothing to say when the reads answer with no comments, or weren't needed.
+  for (const none of [{ outputs: { comments: [] } }, { outputs: { comments: null } }]) assert.ok(!text(run(TEAMS, { kase, fail: { fetch_comments: none } })).includes('Recent comments'));
+  const off = run(TEAMS, { kase, settings: { ...SETTINGS, show_tenant: false, recent_comments: 0 } });
+  assert.ok(!text(off).includes('Recent comments'));
+  assert.equal(tenantRow(off), undefined);
+  assert.deepEqual(tenantRow(run(TEAMS, { kase, tenant: { name: 'AJ Test Event Tenant' }, fail: { fetch_tenant: ERROR } })), { title: 'Tenant', value: 'AJ Test Event Tenant' });
 });
 
 test('Teams: with a bridge name the reply line names the statuses a Sophos MDR tenant uses, and without one there is none', () => {

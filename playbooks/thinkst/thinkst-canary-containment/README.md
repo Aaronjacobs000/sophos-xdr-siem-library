@@ -43,6 +43,8 @@ It neither blocks nor isolates when:
 - The device lookup fails, in any tenant it acts in.
 - Two connection sets have connections with the same name.
 
+When only some of the case's detections can be read, it acts on the touches it read and the run finishes as PARTIAL. Check the rest of the case for another source address.
+
 It also doesn't block an address on Never block, or a public one while Block public addresses is off. It doesn't isolate a device that's offline.
 
 ## What it doesn't cover
