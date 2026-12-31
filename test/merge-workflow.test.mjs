@@ -172,14 +172,14 @@ test('merge workflow: the run to take the pull request number from is the Parser
     const { env, run } = jobStep(jobs()[name], 'Find the Parser checks run for the commit');
     assert.equal(env.RUN_PATH, '${{ github.event.workflow_run.path }}', name);
     assert.ok(!run.includes('${{'), name);
-    const base = { RUN_ID: '111', HEAD_SHA: 'abc123' };
+    const base = { RUN_ID: '111', RUN_CONCLUSION: 'success', HEAD_SHA: 'abc123' };
     // Started by Parser checks: that run, and no lookup.
     const own = await runStep(run, { ...base, RUN_PATH: PARSER_CHECKS, GH_ANSWER: '999' });
     assert.equal(own.status, 0, own.out);
     assert.deepEqual(own.output, { id: '111', skip: 'false' }, name);
     assert.deepEqual(own.calls, []);
     // Started by CI: the newest finished Parser checks run on the same commit.
-    const ci = await runStep(run, { ...base, RUN_PATH: CI, GH_ANSWER: '222' });
+    const ci = await runStep(run, { ...base, RUN_PATH: CI, GH_ANSWER: '222\\tsuccess' });
     assert.equal(ci.status, 0, ci.out);
     assert.deepEqual(ci.output, { id: '222', skip: 'false' }, name);
     assert.equal(ci.calls.length, 1);
@@ -189,6 +189,39 @@ test('merge workflow: the run to take the pull request number from is the Parser
     assert.equal(none.status, 0, none.out);
     assert.deepEqual(none.output, { skip: 'true' }, name);
   }
+});
+
+test('merge workflow: a canceled Parser checks run is skipped, and any other result goes on as before', { skip: process.platform === 'win32' }, async () => {
+  for (const name of ['check', 'gate']) {
+    const { env, run } = jobStep(jobs()[name], 'Find the Parser checks run for the commit');
+    assert.equal(env.RUN_CONCLUSION, '${{ github.event.workflow_run.conclusion }}', name);
+    const base = { RUN_ID: '111', HEAD_SHA: 'abc123' };
+    // Started by the canceled run itself, and by CI when the newest finished run was canceled.
+    for (const start of [
+      { RUN_PATH: PARSER_CHECKS, RUN_CONCLUSION: 'cancelled', GH_ANSWER: '999\\tsuccess' },
+      { RUN_PATH: CI, RUN_CONCLUSION: 'success', GH_ANSWER: '222\\tcancelled' },
+      { RUN_PATH: CI, RUN_CONCLUSION: 'failure', GH_ANSWER: '222\\tcancelled' },
+    ]) {
+      const r = await runStep(run, { ...base, ...start });
+      assert.equal(r.status, 0, r.out);
+      assert.deepEqual(r.output, { skip: 'true' }, `${name} ${JSON.stringify(start)}`);
+      assert.match(r.out, /was canceled; skipping/);
+    }
+    // CI's own result doesn't stand in for the Parser checks run's.
+    const ci = await runStep(run, { ...base, RUN_PATH: CI, RUN_CONCLUSION: 'cancelled', GH_ANSWER: '222\\tsuccess' });
+    assert.deepEqual(ci.output, { id: '222', skip: 'false' }, name);
+    for (const conclusion of ['success', 'failure', 'timed_out']) {
+      const own = await runStep(run, { ...base, RUN_PATH: PARSER_CHECKS, RUN_CONCLUSION: conclusion });
+      assert.deepEqual(own.output, { id: '111', skip: 'false' }, `${name}: Parser checks ${conclusion}`);
+      const held = await runStep(run, { ...base, RUN_PATH: CI, RUN_CONCLUSION: 'success', GH_ANSWER: `222\\t${conclusion}` });
+      assert.deepEqual(held.output, { id: '222', skip: 'false' }, `${name}: Parser checks ${conclusion}, started by CI`);
+    }
+    // A skip here stops the rest: the download and the match run only when it says false, and a
+    // skipped match leaves the check job's skip empty, which the gate job doesn't take for false.
+    const steps = jobs()[name].join('\n');
+    assert.equal(steps.match(/^ {8}if: steps\.run\.outputs\.skip == 'false'$/gm)?.length, 2, name);
+  }
+  assert.ok(jobs().gate.includes("    if: needs.check.outputs.skip == 'false'"));
 });
 
 test('merge workflow: a run CI started goes on only if the gate\'s report holds the commit for CI', { skip: process.platform === 'win32' }, async () => {
