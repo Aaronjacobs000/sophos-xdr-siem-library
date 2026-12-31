@@ -98,7 +98,7 @@ const PC = { id: 'a1', hostname: 'WKS-0042', type: 'computer', online: true, ipv
 const ON = { block_source_address: true, isolate_source_device: true, dry_run: false };
 
 // One run of the playbook over the given tenants, from the lists on, with every setting but `settings` as it ships.
-function run(tenants, { ips = [IP], hosts = [], age = 10, cut = '', ...settings } = {}) {
+function run(tenants, { ips = [IP], hosts = [], age = 10, cut = '', eventsCut = '', ...settings } = {}) {
   const configuration = { allowed_addresses: ['10.9.0.0/16'], ...ON, post_to_chat: true, ...settings };
   const posts = [];
   const comments = [];
@@ -115,6 +115,7 @@ function run(tenants, { ips = [IP], hosts = [], age = 10, cut = '', ...settings 
   };
   runTasks(PLAYBOOK, vars, null, 'check', call);
   vars.detections_read = { variables: { failed: false, cut } };
+  vars.events_read = { variables: { cut: eventsCut } };
   vars.touches = { variables: { list: [{}] } };
   vars.source = { variables: { ips, ip: ips.length === 1 ? ips[0] : '', hosts, touched: NOW - age * 60, show: { what: 'SSH Login Attempt', canary: 'files01', item: '', user: '' } } };
   runTasks(PLAYBOOK, vars, 'lists', null, call);
@@ -206,16 +207,17 @@ test('canary, one tenant: dry run and a block already there change nothing', () 
   assert.ok(nothingDone(b));
 });
 
-test('canary: when only some of the case\'s detections were read, it acts on what it read and ends PARTIAL, or FAIL when something failed', () => {
-  const cut = 'The case has 3 detections; only 2 were read.';
-  const t = new Tenant('Servers', { devices: [PC] });
-  const live = run([t], { cut });
-  assert.deepEqual(live.codes, ['block Servers done', 'isolate Servers done']);
-  assert.deepEqual([t.blocked.length, t.isolated], [1, ['a1']]);
-  assert.ok(live.comment.includes(cut));
-  assert.equal(live.status, 'PARTIAL');
-  assert.equal(run([new Tenant('Servers', { devices: [PC] })], { cut, dry_run: true }).status, 'PARTIAL');
-  assert.equal(run([new Tenant('Servers', { devices: [PC], fail: { blockAddress: DENIED } })], { cut }).status, 'FAIL');
+test('canary: when only some of the case\'s detections or events were read, it acts on what it read and ends PARTIAL, or FAIL when something failed', () => {
+  for (const short of [{ cut: 'The case has 3 detections; only 2 were read.' }, { eventsCut: 'The case has 3 events; only 2 were read.' }]) {
+    const t = new Tenant('Servers', { devices: [PC] });
+    const live = run([t], short);
+    assert.deepEqual(live.codes, ['block Servers done', 'isolate Servers done']);
+    assert.deepEqual([t.blocked.length, t.isolated], [1, ['a1']]);
+    for (const text of [live.comment, live.message]) assert.ok(text.includes(Object.values(short)[0]), text);
+    assert.equal(live.status, 'PARTIAL');
+    assert.equal(run([new Tenant('Servers', { devices: [PC] })], { ...short, dry_run: true }).status, 'PARTIAL');
+    assert.equal(run([new Tenant('Servers', { devices: [PC], fail: { blockAddress: DENIED } })], short).status, 'FAIL');
+  }
   assert.equal(run([new Tenant('Servers', { devices: [PC] })]).status, 'SUCCESS');
 });
 

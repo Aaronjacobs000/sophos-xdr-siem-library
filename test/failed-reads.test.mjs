@@ -228,25 +228,72 @@ test('reset health: only a run that ended SUCCESS counts as already run for the 
   }
 });
 
-test('canary: a case with more detections than were read blocks the address it found and ends PARTIAL', () => {
-  const name = 'thinkst/thinkst-canary-containment';
+// One live Canary run on a case with `held` detections, of which `got` are read, with `events` events between
+// them. answer: what the event read gives back for the events asked for, all from one source address.
+function canary({ held, got = held, events = got, answer = (l) => ({ outputs: l }) }) {
   const touch = { sensor_type: 'Thinkst Canary', title: 'SSH Login Attempt', source_address: '192.0.2.7', created_time_usec: Date.parse('2027-01-15T07:50:00Z') * 1000 };
+  const ids = Array.from({ length: events }, (_, i) => ({ id: `e${i}` }));
   const blocked = [];
-  const read = (held, got) => run(name, {
-    held, detections: { outputs: { detections: Array.from({ length: got }, (_, i) => ({ id: `d${i}`, event_ids: [{ id: `e${i}` }] })) } },
+  let asked = 0;
+  const r = run('thinkst/thinkst-canary-containment', {
+    held, detections: { outputs: { detections: Array.from({ length: got }, (_, i) => ({ id: `d${i}`, event_ids: ids.filter((_e, n) => n % got === i) })) } },
     configuration: { allowed_addresses: ['198.51.100.0/24'], block_source_address: true, block_public_addresses: true, dry_run: false },
-    'Taegis.Event.events': (i) => ({ outputs: i.ids.map(() => ({ values: touch })) }),
+    'Taegis.Event.events': (i) => { asked = i.ids.length; return answer(i.ids.map((id) => ({ id, values: touch }))); },
     'Taegis.ExecuteEndpointCommand': (i) => {
       const find = i.command === 'find_devices';
       if (!find) blocked.push(i.params.ip_address);
       return { outputs: [{ connections: ['Servers'], outputs: { success: true, details: { devices: [], results: [{ id: '', status: find ? 'read' : 'done' }], until: '2027-01-16 08:00:00 UTC', block_id: 'b1' } } }] };
     },
   });
-  const short = read(3, 2);
-  assert.equal(short.status, 'PARTIAL');
-  assert.match(short.message, /^The case has 3 detections; only 2 were read\. Blocked 192\.0\.2\.7 /);
-  assert.equal(read(2, 2).status, 'SUCCESS');
-  assert.deepEqual(blocked, ['192.0.2.7', '192.0.2.7']);
+  return { ...r, asked, blocked };
+}
+const BLOCKED = 'Blocked 192.0.2.7 on every Windows and Linux device running Sophos Endpoint until 2027-01-16 08:00:00 UTC. Not isolated: Isolate the source device is off. Posted to chat. Recorded on the case.';
+
+test('canary: a case with more detections than were read blocks the address it found and ends PARTIAL', () => {
+  const short = canary({ held: 3, got: 2 });
+  assert.deepEqual([short.status, short.message, short.blocked], ['PARTIAL', `The case has 3 detections; only 2 were read. ${BLOCKED}`, ['192.0.2.7']]);
+});
+
+test('canary: a case with more than 100 events blocks the address it found, says how many were read and ends PARTIAL', () => {
+  const over = canary({ held: 2, events: 101 });
+  const note = 'The case has 101 events; only the first 100 were read.';
+  assert.deepEqual([over.status, over.message, over.asked, over.blocked], ['PARTIAL', `${note} ${BLOCKED}`, 100, ['192.0.2.7']]);
+  assert.ok(over.comment.includes(`- ${note}\n`), over.comment);
+  // With the detections short as well, the events counted are only those of the detections it read.
+  const both = canary({ held: 3, got: 2, events: 101 });
+  assert.deepEqual([both.status, both.message], ['PARTIAL', `The case has 3 detections; only 2 were read. The detections that were read have 101 events; only the first 100 were read. ${BLOCKED}`]);
+});
+
+test('canary: when fewer events come back than were asked for, it blocks the address it found, says how many were read and ends PARTIAL', () => {
+  const drop = (n) => (l) => ({ outputs: l.slice(n) });
+  for (const [events, answer, note] of [
+    [3, drop(1), 'The case has 3 events; only 2 were read.'],
+    [2, drop(1), 'The case has 2 events; only 1 was read.'],
+    [100, drop(1), 'The case has 100 events; only 99 were read.'],
+    [140, drop(3), 'The case has 140 events; only 97 were read.'],
+    [3, (l) => ({ outputs: [l[0], null, { id: l[2].id }] }), 'The case has 3 events; only 1 was read.'],
+  ]) {
+    const short = canary({ held: 2, events, answer });
+    assert.deepEqual([short.status, short.message, short.blocked], ['PARTIAL', `${note} ${BLOCKED}`, ['192.0.2.7']]);
+    assert.ok(short.comment.includes(`- ${note}\n`), short.comment);
+  }
+});
+
+test('canary: with none of the events read, it says so, blocks nothing and still ends FAIL', () => {
+  for (const answer of [() => ERROR, () => ({ outputs: [] }), () => ({ outputs: null })]) {
+    const none = canary({ held: 2, answer });
+    assert.equal(none.status, 'FAIL');
+    assert.match(none.message, /^The case has 2 events; none could be read\. Not blocked: the case has no Thinkst Canary touch that could be read\. /);
+    assert.deepEqual(none.blocked, []);
+  }
+});
+
+test('canary: with every event read, up to exactly 100, it says nothing about the read and ends SUCCESS', () => {
+  for (const events of [1, 2, 99, 100]) {
+    const all = canary({ held: 1, events });
+    assert.deepEqual([all.status, all.message, all.asked, all.blocked], ['SUCCESS', BLOCKED, events, ['192.0.2.7']]);
+    assert.doesNotMatch(all.comment, /The case has|were read|was read|could be read/);
+  }
 });
 
 // The playbooks that read a case but not its detections: the event that starts each, and what each says when the case can't be read.
